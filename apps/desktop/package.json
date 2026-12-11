@@ -16,7 +16,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:vite": "node scripts/dev.mjs --vite",
-    "build:web": "corepack pnpm --filter @wengu/web build",
+    "build:web": "corepack pnpm --filter @wengu/runtime build:frame && corepack pnpm --filter @wengu/web build",
     "build": "corepack pnpm run build:web && node scripts/build.mjs",
     "dist": "corepack pnpm run build && node scripts/package.mjs",
     "dist:linux": "corepack pnpm run build && node scripts/package.mjs --linux --x64",
