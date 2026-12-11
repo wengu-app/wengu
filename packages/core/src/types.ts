@@ -563,8 +563,16 @@ export interface Stats {
   };
   /** Review items due per day from today: index 0 = today (incl. overdue), up to `days` entries. */
   upcoming: number[];
+  /** Daily review counts ending today (chronological, oldest first), up to `historyDays` entries (default 168 = 24 weeks). */
+  history: DailyReviewCount[];
   overdue: number;
   totals: { new: number; learning: number; review: number; suspended: number; buried: number; knowledgePoints: number };
+}
+
+export interface DailyReviewCount {
+  /** Start of the scheduler day (at rollover hour), unix ms. */
+  dayStartMs: number;
+  reviews: number;
 }
 
 export interface RetentionSample {
@@ -672,7 +680,7 @@ export interface WenguApi {
   moveItems(itemIds: Id[], deckId: Id): void;
 
   // statistics
-  stats(options?: { deckId?: Id; days?: number }): Stats;
+  stats(options?: { deckId?: Id; days?: number; historyDays?: number }): Stats;
 
   // media
   /** Media files by name: a Blob (`File` from OPFS in the browser), or null when missing. */

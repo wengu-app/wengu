@@ -1,23 +1,21 @@
 #!/usr/bin/env node
 /**
- * Generates the app icons from the Leitner card-box master artwork (resources/icon-master.png) into resources/:
+ * Generates the desktop app icons from the vector Retention W mark into resources/:
  *   icons/<n>x<n>.png  Linux (and the window icon), 16…1024
  *   icon.png           1024, full bleed squircle (electron-builder's generic icon)
  *   icon.ico           Windows (PNG-compressed entries 16…256)
  *   icon.icns          macOS (Apple's icon grid: 824 px continuous squircle + shadow on 1024 px canvas, 16…1024)
  *
  * Renders with Playwright's Chromium so the superellipse mask, inner bevel and macOS drop shadow match across
- * platforms. The outputs are committed; run this only when icon-master.png changes:  node scripts/icons.mjs
+ * platforms. The outputs are committed; re-run whenever the mark changes:  node scripts/icons.mjs
  */
 import { chromium } from "@playwright/test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = path.join(root, "resources");
-const masterPath = path.join(out, "icon-master.png");
-const masterDataUri = `data:image/png;base64,${readFileSync(masterPath).toString("base64")}`;
 mkdirSync(path.join(out, "icons"), { recursive: true });
 
 // Apple-style continuous superellipse (squircle) on a 0..256 coordinate box.
@@ -26,42 +24,57 @@ const SQUIRCLE =
 const SQUIRCLE_INSET =
   "M128,1.5 C195.2,1.5 220.8,1.5 237.6,18.4 C254.5,35.2 254.5,60.8 254.5,128 C254.5,195.2 254.5,220.8 237.6,237.6 C220.8,254.5 195.2,254.5 128,254.5 C60.8,254.5 35.2,254.5 18.4,237.6 C1.5,220.8 1.5,195.2 1.5,128 C1.5,60.8 1.5,35.2 18.4,18.4 C35.2,1.5 60.8,1.5 128,1.5 Z";
 
-// Slightly zoom the full-bleed master so the Leitner card box carries balanced Dock weight (~72% width).
-const IMG_SCALE = 1.09;
-const IMG_SIZE = 256 * IMG_SCALE;
-const IMG_X = (256 - IMG_SIZE) / 2;
-const IMG_Y = (256 - IMG_SIZE) / 2 + 2;
+// Irradiation-compensated reversed Retention W (standard sizes >= 48px)
+const MARK_REVERSED =
+  "M 9.67 52 L 37.42 52 L 70.03 173.71 A 6.6 6.6 0 0 0 82.78 173.71 L 104.85 91.36 A 33.4 33.4 0 0 1 169.37 91.36 L 182.33 139.71 A 6.6 6.6 0 0 0 195.08 139.71 L 218.58 52 L 246.33 52 L 220.97 146.64 A 33.4 33.4 0 0 1 156.44 146.64 L 143.49 98.29 A 6.6 6.6 0 0 0 130.74 98.29 L 108.67 180.64 A 33.4 33.4 0 0 1 44.14 180.64 Z";
 
-function tileArtwork(prefix) {
+// Small-size optical cut (16..32px: slightly bolder strokes for crisp pixel readability)
+const MARK_SMALL =
+  "M 6.22 50 L 38.84 50 L 71.32 171.23 A 4.75 4.75 0 0 0 80.5 171.23 L 102.1 90.62 A 36.25 36.25 0 0 1 172.13 90.62 L 184.61 137.23 A 4.75 4.75 0 0 0 193.79 137.23 L 217.16 50 L 249.78 50 L 224.22 145.38 A 36.25 36.25 0 0 1 154.19 145.38 L 141.7 98.77 A 4.75 4.75 0 0 0 132.52 98.77 L 110.92 179.38 A 36.25 36.25 0 0 1 40.89 179.38 Z";
+
+function tileArtwork(prefix, small) {
+  const markPath = small ? MARK_SMALL : MARK_REVERSED;
+  const scale = small ? 0.72 : 0.68;
+  const tx = (256 * (1 - scale)) / 2;
+  const ty = (256 * (1 - scale)) / 2 - 2;
   return `
     <defs>
       <clipPath id="${prefix}-sq"><path d="${SQUIRCLE}"/></clipPath>
+      <linearGradient id="${prefix}-bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#C64B28"/>
+        <stop offset="55%" stop-color="#B84222"/>
+        <stop offset="100%" stop-color="#A33719"/>
+      </linearGradient>
       <linearGradient id="${prefix}-rim" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="rgba(255,255,255,0.88)"/>
-        <stop offset="45%" stop-color="rgba(255,255,255,0.08)"/>
-        <stop offset="100%" stop-color="rgba(110,82,48,0.2)"/>
+        <stop offset="0%" stop-color="rgba(255,255,255,0.28)"/>
+        <stop offset="45%" stop-color="rgba(255,255,255,0.04)"/>
+        <stop offset="100%" stop-color="rgba(45,12,4,0.24)"/>
       </linearGradient>
     </defs>
     <g clip-path="url(#${prefix}-sq)">
-      <image href="${masterDataUri}" x="${IMG_X.toFixed(2)}" y="${IMG_Y.toFixed(2)}" width="${IMG_SIZE.toFixed(2)}" height="${IMG_SIZE.toFixed(2)}" preserveAspectRatio="xMidYMid slice"/>
+      <rect width="256" height="256" fill="url(#${prefix}-bg)"/>
+      <g transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${scale})">
+        <path fill="#FBFAF7" d="${markPath}"/>
+      </g>
       <path d="${SQUIRCLE_INSET}" fill="none" stroke="url(#${prefix}-rim)" stroke-width="3"/>
     </g>
   `;
 }
 
 // Full-bleed squircle (Linux / Windows / generic 1024px icon).
-const fullSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">${tileArtwork("full")}</svg>`;
+const fullSvg = (small) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">${tileArtwork(small ? "full-sm" : "full", small)}</svg>`;
 
 // macOS Apple Icon Grid: 824/1024 tile (206 on 256 grid) centered at (25, 25) with subtle studio drop shadow.
-const macSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+const macSvg = (small) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <defs>
     <filter id="mac-sh" x="-20%" y="-20%" width="140%" height="145%">
-      <feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#2b1b0e" flood-opacity="0.22"/>
-      <feDropShadow dx="0" dy="1.2" stdDeviation="1.5" flood-color="#2b1b0e" flood-opacity="0.12"/>
+      <feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#261008" flood-opacity="0.24"/>
+      <feDropShadow dx="0" dy="1.2" stdDeviation="1.5" flood-color="#261008" flood-opacity="0.14"/>
     </filter>
   </defs>
   <g filter="url(#mac-sh)" transform="translate(25 25) scale(0.8046875)">
-    ${tileArtwork("mac")}
+    ${tileArtwork(small ? "mac-sm" : "mac", small)}
   </g>
 </svg>`;
 
@@ -79,7 +92,7 @@ async function render(svg, size) {
 const sizes = [16, 24, 32, 48, 64, 128, 256, 512, 1024];
 const full = {};
 for (const s of sizes) {
-  full[s] = await render(fullSvg, s);
+  full[s] = await render(fullSvg(s <= 32), s);
   writeFileSync(path.join(out, "icons", `${s}x${s}.png`), full[s]);
 }
 writeFileSync(path.join(out, "icon.png"), full[1024]);
@@ -111,7 +124,7 @@ writeFileSync(path.join(out, "icon.png"), full[1024]);
 // ICNS: PNG-encoded entries.
 {
   const mac = {};
-  for (const s of [16, 32, 64, 128, 256, 512, 1024]) mac[s] = await render(macSvg, s);
+  for (const s of [16, 32, 64, 128, 256, 512, 1024]) mac[s] = await render(macSvg(s <= 32), s);
   writeFileSync(path.join(out, "icon-mac.png"), mac[1024]);
   const types = [
     ["icp4", 16], ["icp5", 32], ["icp6", 64], ["ic07", 128], ["ic08", 256], ["ic09", 512], ["ic10", 1024],

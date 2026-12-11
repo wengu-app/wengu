@@ -1,0 +1,938 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>温故 · 极简专注原型</title>
+<style>
+:root {
+  /* 暖纸墨浅色（默认：低反光实体书纸感） */
+  --bg: #f5f3ee;
+  --surface: #fbfaf7;
+  --subtle: #ece9e1;
+  --hover: rgba(28, 27, 24, 0.035);
+  --line: #e2dfd6;
+  --line-strong: #cfcbc0;
+
+  --ink: #1d1c19;
+  --ink-2: #57544c;
+  --ink-3: #8a867c;
+  --ink-4: #b8b3a8;
+
+  /* 唯一克制主色：印章朱砂 */
+  --accent: #b84222;
+  --accent-hover: #a0371b;
+  --accent-soft: rgba(184, 66, 34, 0.10);
+  --on-accent: #fbfaf7;
+
+  /* 极低饱和度语义辅助色（克制不刺眼） */
+  --dot-1: #486b9e;
+  --dot-2: #9c5268;
+  --dot-3: #3e7c73;
+  --dot-4: #7b6b58;
+
+  /* 热力图：单色暖墨阶梯 */
+  --h0: #ebe7de;
+  --h1: #d4cfc3;
+  --h2: #a8a294;
+  --h3: #68645b;
+  --h4: #24231f;
+
+  --sans: "PingFang SC", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Hiragino Sans GB", "Noto Sans CJK SC", system-ui, sans-serif;
+  --mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    /* 雾面炭灰深色（低对比，无纯黑重影） */
+    --bg: #18191c;
+    --surface: #1f2024;
+    --subtle: #26282d;
+    --hover: rgba(235, 233, 227, 0.04);
+    --line: #2b2d33;
+    --line-strong: #3b3e46;
+
+    --ink: #e4e2dc;
+    --ink-2: #a3a19a;
+    --ink-3: #6f6e69;
+    --ink-4: #4b4b48;
+
+    --accent: #d46545;
+    --accent-hover: #df7455;
+    --accent-soft: rgba(212, 101, 69, 0.14);
+    --on-accent: #18191c;
+
+    --dot-1: #6b90c4;
+    --dot-2: #bd7088;
+    --dot-3: #5aa196;
+    --dot-4: #a3927d;
+
+    /* 热力图：克制炭灰到暖灰阶梯 */
+    --h0: #222429;
+    --h1: #32353d;
+    --h2: #4e525d;
+    --h3: #7f838e;
+    --h4: #cfd1d6;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #18191c;
+  --surface: #1f2024;
+  --subtle: #26282d;
+  --hover: rgba(235, 233, 227, 0.04);
+  --line: #2b2d33;
+  --line-strong: #3b3e46;
+
+  --ink: #e4e2dc;
+  --ink-2: #a3a19a;
+  --ink-3: #6f6e69;
+  --ink-4: #4b4b48;
+
+  --accent: #d46545;
+  --accent-hover: #df7455;
+  --accent-soft: rgba(212, 101, 69, 0.14);
+  --on-accent: #18191c;
+
+  --dot-1: #6b90c4;
+  --dot-2: #bd7088;
+  --dot-3: #5aa196;
+  --dot-4: #a3927d;
+
+  --h0: #222429;
+  --h1: #32353d;
+  --h2: #4e525d;
+  --h3: #7f838e;
+  --h4: #cfd1d6;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "tnum" 1;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--ink-3);
+}
+
+.screen { display: none; min-height: 760px; }
+.screen.active { display: flex; flex-direction: column; }
+
+/* ================= 开屏页 / 首页 ================= */
+.topbar {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 36px;
+  border-bottom: 1px solid var(--line);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.seal {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: var(--accent);
+  color: var(--on-accent);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.text-btn {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+  transition: background 0.12s, color 0.12s;
+}
+.text-btn:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.home-main {
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 56px 36px 64px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+}
+
+/* 上半区：今日核心 + 安静热力图 */
+.overview-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.18fr;
+  gap: 56px;
+  align-items: end;
+}
+
+.due-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.eyebrow {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--ink-3);
+  font-weight: 500;
+}
+.due-count {
+  margin-top: 10px;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.due-count .num {
+  font-family: var(--mono);
+  font-size: 72px;
+  line-height: 1;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  color: var(--ink);
+}
+.due-count .unit {
+  font-size: 15px;
+  color: var(--ink-3);
+}
+.due-sub {
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--ink-2);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.due-sub .sep {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--ink-4);
+}
+.primary-btn {
+  margin-top: 28px;
+  height: 42px;
+  padding: 0 18px 0 20px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 14px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  transition: opacity 0.12s;
+}
+.primary-btn:hover { opacity: 0.88; }
+.primary-btn kbd {
+  border-color: rgba(128, 128, 128, 0.45);
+  color: var(--bg);
+  opacity: 0.78;
+}
+
+/* 右侧单色热力图 */
+.heat-block {
+  width: 404px;
+  justify-self: end;
+  padding-bottom: 4px;
+}
+.heat-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.heat-stats {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.heat-stats b {
+  font-family: var(--mono);
+  font-weight: 600;
+  color: var(--ink);
+  margin-left: 4px;
+}
+.heatmap {
+  display: grid;
+  grid-template-rows: repeat(7, 13px);
+  grid-auto-flow: column;
+  grid-auto-columns: 13px;
+  gap: 4px;
+  justify-content: start;
+}
+.heatmap i {
+  display: block;
+  width: 13px;
+  height: 13px;
+  border-radius: 2.5px;
+  background: var(--h0);
+}
+.heatmap i.l1 { background: var(--h1); }
+.heatmap i.l2 { background: var(--h2); }
+.heatmap i.l3 { background: var(--h3); }
+.heatmap i.l4 { background: var(--h4); }
+.heatmap i.today {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 1px;
+}
+.heat-foot {
+  margin-top: 10px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+/* 下半区：极简卡组列表 */
+.deck-section {
+  border-top: 1px solid var(--line);
+  padding-top: 24px;
+}
+.section-head {
+  display: grid;
+  grid-template-columns: 1fr 96px 96px;
+  padding: 0 12px 10px;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+}
+.section-head span:not(:first-child) {
+  text-align: right;
+}
+.deck-list {
+  display: flex;
+  flex-direction: column;
+}
+.deck-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 96px 96px;
+  align-items: center;
+  padding: 15px 12px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  border-radius: 6px;
+  transition: background 0.1s;
+}
+.deck-row:first-child { border-top-color: var(--line); }
+.deck-row:hover { background: var(--hover); }
+.deck-name-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.deck-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+.deck-name {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.deck-meta {
+  font-size: 12.5px;
+  color: var(--ink-3);
+  margin-left: 8px;
+}
+.deck-due {
+  text-align: right;
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.deck-due.zero { color: var(--ink-4); }
+.deck-stab {
+  text-align: right;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+/* ================= 复习界面（Zero-Chrome 心流态） ================= */
+.review-screen {
+  position: relative;
+}
+.progress-rail {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: transparent;
+  z-index: 10;
+}
+.progress-fill {
+  height: 100%;
+  width: 29%;
+  background: var(--line-strong);
+  transition: width 0.2s ease;
+}
+
+.review-top {
+  height: 54px;
+  padding: 0 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.review-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  margin-left: -8px;
+  border-radius: 6px;
+  color: var(--ink-3);
+  transition: background 0.1s, color 0.1s;
+}
+.back-btn:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.crumb-sep { color: var(--ink-4); }
+.review-deck { color: var(--ink-2); }
+
+.review-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.review-count {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.subtle-toggle {
+  font-size: 12px;
+  color: var(--ink-3);
+  padding: 4px 8px;
+  border-radius: 5px;
+  transition: background 0.1s, color 0.1s;
+}
+.subtle-toggle:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+/* 居中无干扰卡片画布（固定顶部锚点，揭晓答案时问题区零位移） */
+.review-stage {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 64px 36px 32px;
+}
+.card-canvas {
+  width: 100%;
+  max-width: 680px;
+  display: flex;
+  flex-direction: column;
+}
+.card-kicker {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+  margin-bottom: 18px;
+}
+.card-prompt {
+  font-size: 22px;
+  line-height: 1.62;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.cloze {
+  display: inline-block;
+  padding: 0 8px;
+  margin: 0 2px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* 极简嵌入式 2D 结构图（直接融在背景纸面/炭灰上，无厚框） */
+.card-diagram {
+  margin-top: 28px;
+  padding: 20px 22px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.card-diagram svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+/* 揭晓区：原地轻线展开 */
+.card-answer {
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+  display: none;
+}
+.card-canvas.revealed .card-answer {
+  display: block;
+}
+.answer-main {
+  font-size: 16px;
+  line-height: 1.75;
+  color: var(--ink);
+}
+.answer-main strong {
+  color: var(--accent);
+  font-weight: 600;
+}
+.answer-note {
+  margin-top: 12px;
+  font-size: 13.5px;
+  line-height: 1.68;
+  color: var(--ink-2);
+}
+
+/* 底部极简键盘评分条 */
+.review-dock {
+  height: 88px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 32px 16px;
+}
+.reveal-btn {
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  transition: border-color 0.1s, background 0.1s;
+}
+.reveal-btn:hover {
+  border-color: var(--ink-3);
+}
+
+.rate-bar {
+  display: none;
+  align-items: center;
+  gap: 8px;
+}
+.review-screen.revealed .reveal-btn { display: none; }
+.review-screen.revealed .rate-bar { display: flex; }
+
+.rate-btn {
+  height: 40px;
+  padding: 0 15px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+  transition: border-color 0.1s, color 0.1s, background 0.1s;
+}
+.rate-btn:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+  background: var(--hover);
+}
+.rate-btn.is-good {
+  border-color: var(--line-strong);
+  color: var(--ink);
+  font-weight: 500;
+}
+.rate-btn .ivl {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink-3);
+  margin-left: 2px;
+}
+.hide-intervals .rate-btn .ivl {
+  display: none;
+}
+
+/* SVG diagram text helper */
+.svg-label { fill: var(--ink); font-size: 12px; font-weight: 500; font-family: var(--sans); }
+.svg-sub { fill: var(--ink-3); font-size: 10.5px; font-family: var(--mono); }
+.svg-accent { fill: var(--accent); font-size: 12px; font-weight: 600; font-family: var(--sans); }
+.svg-box { fill: var(--bg); stroke: var(--line-strong); stroke-width: 1; }
+.svg-box-hi { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.25; }
+.svg-edge { stroke: var(--ink-4); stroke-width: 1.2; fill: none; }
+.svg-edge-hi { stroke: var(--accent); stroke-width: 1.5; fill: none; }
+</style>
+</head>
+<body class="hide-intervals">
+
+<!-- ==================== 开屏页 / 首页 ==================== -->
+<section id="screen-home" class="screen active" aria-label="首页">
+  <header class="topbar">
+    <div class="brand">
+      <span class="seal">温</span>
+      <span>温故</span>
+    </div>
+    <div class="top-actions">
+      <button class="text-btn" type="button" id="btn-theme" title="切换暖纸墨/雾面炭灰 (D)">浅 / 深 <kbd>D</kbd></button>
+      <button class="text-btn" type="button" title="快速新建卡片 (A)">制卡 <kbd>A</kbd></button>
+      <button class="text-btn" type="button" title="设置">设置</button>
+    </div>
+  </header>
+
+  <main class="home-main">
+    <div class="overview-grid">
+      <div class="due-block">
+        <span class="eyebrow">今日待温故</span>
+        <div class="due-count">
+          <span class="num" id="home-due-num">48</span>
+          <span class="unit">张卡片</span>
+        </div>
+        <div class="due-sub">
+          <span>新学 <span class="mono">12</span></span>
+          <span class="sep"></span>
+          <span>复习 <span class="mono">36</span></span>
+          <span class="sep"></span>
+          <span>预计 <span class="mono">11</span> 分钟</span>
+        </div>
+        <button class="primary-btn" type="button" id="btn-start">
+          <span>开始复习</span>
+          <kbd>Space</kbd>
+        </button>
+      </div>
+
+      <div class="heat-block">
+        <div class="heat-head">
+          <span class="eyebrow">复习节律 · 近 24 周</span>
+          <div class="heat-stats">
+            <span>记住率<b>93.4%</b></span>
+            <span>平均稳定<b>38d</b></span>
+          </div>
+        </div>
+        <div class="heatmap" id="heatmap" aria-label="近24周复习热力图"></div>
+        <div class="heat-foot">
+          <span>7 月</span>
+          <span>8 月</span>
+          <span>9 月</span>
+          <span>10 月</span>
+          <span>11 月</span>
+          <span>今日</span>
+        </div>
+      </div>
+    </div>
+
+    <section class="deck-section" aria-label="卡组列表">
+      <div class="section-head">
+        <span>卡组</span>
+        <span>待复习</span>
+        <span>记忆稳定度</span>
+      </div>
+      <div class="deck-list">
+        <button class="deck-row" type="button" data-deck="分布式系统 · Raft">
+          <span class="deck-name-wrap">
+            <span class="deck-dot" style="background:var(--dot-1)"></span>
+            <span class="deck-name">分布式系统 · Raft</span>
+            <span class="deck-meta">142 张</span>
+          </span>
+          <span class="deck-due">18</span>
+          <span class="deck-stab">91.2%</span>
+        </button>
+        <button class="deck-row" type="button" data-deck="系统解剖学 · 循环与神经">
+          <span class="deck-name-wrap">
+            <span class="deck-dot" style="background:var(--dot-2)"></span>
+            <span class="deck-name">系统解剖学 · 循环与神经</span>
+            <span class="deck-meta">386 张</span>
+          </span>
+          <span class="deck-due">19</span>
+          <span class="deck-stab">89.6%</span>
+        </button>
+        <button class="deck-row" type="button" data-deck="日语 N1 核心词汇与辨析">
+          <span class="deck-name-wrap">
+            <span class="deck-dot" style="background:var(--dot-3)"></span>
+            <span class="deck-name">日语 N1 核心词汇与辨析</span>
+            <span class="deck-meta">820 张</span>
+          </span>
+          <span class="deck-due">11</span>
+          <span class="deck-stab">95.8%</span>
+        </button>
+        <button class="deck-row" type="button" data-deck="计算机组成 · 虚拟内存">
+          <span class="deck-name-wrap">
+            <span class="deck-dot" style="background:var(--dot-4)"></span>
+            <span class="deck-name">计算机组成 · 虚拟内存</span>
+            <span class="deck-meta">94 张</span>
+          </span>
+          <span class="deck-due zero">0</span>
+          <span class="deck-stab">97.1%</span>
+        </button>
+      </div>
+    </section>
+  </main>
+</section>
+
+<!-- ==================== 复习界面（Zero-Chrome 心流态） ==================== -->
+<section id="screen-review" class="screen review-screen" aria-label="复习界面">
+  <div class="progress-rail"><div class="progress-fill" id="progress-fill"></div></div>
+
+  <header class="review-top">
+    <div class="review-left">
+      <button class="back-btn" type="button" id="btn-back">← 返回</button>
+      <span class="crumb-sep">/</span>
+      <span class="review-deck" id="review-deck-name">分布式系统 · Raft</span>
+    </div>
+    <div class="review-right">
+      <button class="subtle-toggle" type="button" id="btn-intervals" title="显示或隐藏下次间隔预览 (I)">间隔预览：关</button>
+      <button class="subtle-toggle" type="button" id="btn-theme-review" title="切换暖纸墨/雾面炭灰 (D)">浅 / 深</button>
+      <span class="review-count" id="review-progress">14 / 48</span>
+    </div>
+  </header>
+
+  <main class="review-stage">
+    <article class="card-canvas" id="card-canvas">
+      <div class="card-kicker" id="card-kicker">安全性约束 · 领导者提交规则</div>
+      <div class="card-prompt" id="card-prompt">
+        在 Raft 协议中，新当选的 Leader 为什么不能直接通过计数多数派来提交<span class="cloze" id="cloze-slot">上一任期遗留的日志条目</span>？
+      </div>
+
+      <!-- 极简 2D 结构示意：提问态隐去关键提交线，揭晓态原地高亮 -->
+      <div class="card-diagram" id="card-diagram">
+        <svg viewBox="0 0 620 148" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Raft 日志任期与提交规则示意">
+          <!-- 节点行标签 -->
+          <text x="6" y="34" class="svg-sub">S1 (Leader)</text>
+          <text x="6" y="78" class="svg-sub">S2</text>
+          <text x="6" y="122" class="svg-sub">S3</text>
+
+          <!-- Index 1 (Term 1) -->
+          <rect x="96" y="14" width="84" height="30" rx="5" class="svg-box"/>
+          <text x="138" y="33" text-anchor="middle" class="svg-sub">T1 · idx 1</text>
+          <rect x="96" y="58" width="84" height="30" rx="5" class="svg-box"/>
+          <text x="138" y="77" text-anchor="middle" class="svg-sub">T1 · idx 1</text>
+          <rect x="96" y="102" width="84" height="30" rx="5" class="svg-box"/>
+          <text x="138" y="121" text-anchor="middle" class="svg-sub">T1 · idx 1</text>
+
+          <!-- Index 2 (Term 2 — 旧任期日志，已复制到多数派) -->
+          <rect x="192" y="14" width="96" height="30" rx="5" class="svg-box-hi"/>
+          <text x="240" y="33" text-anchor="middle" class="svg-accent">T2 · 旧任期</text>
+          <rect x="192" y="58" width="96" height="30" rx="5" class="svg-box-hi"/>
+          <text x="240" y="77" text-anchor="middle" class="svg-accent">T2 · 旧任期</text>
+          <rect x="192" y="102" width="96" height="30" rx="5" class="svg-box" stroke-dasharray="4 3"/>
+          <text x="240" y="121" text-anchor="middle" class="svg-sub">未同步</text>
+
+          <!-- Index 3 提问态占位（不剧透答案） -->
+          <g id="svg-prompt-placeholder">
+            <rect x="300" y="14" width="114" height="30" rx="5" class="svg-box" stroke-dasharray="4 3"/>
+            <text x="357" y="33" text-anchor="middle" class="svg-sub">?</text>
+            <rect x="300" y="58" width="114" height="30" rx="5" class="svg-box" stroke-dasharray="4 3"/>
+            <text x="357" y="77" text-anchor="middle" class="svg-sub">?</text>
+            <text x="432" y="56" class="svg-sub">需要什么条件才安全提交？</text>
+          </g>
+
+          <!-- Index 3 (Term 4 — 揭晓态原地展示当前任期锚点) -->
+          <g id="svg-reveal-group" style="display:none">
+            <rect x="300" y="14" width="114" height="30" rx="5" class="svg-box-hi"/>
+            <text x="357" y="33" text-anchor="middle" class="svg-accent">T4 · 当前任期</text>
+            <rect x="300" y="58" width="114" height="30" rx="5" class="svg-box-hi"/>
+            <text x="357" y="77" text-anchor="middle" class="svg-accent">T4 · 当前任期</text>
+
+            <path d="M424 52 L456 52" class="svg-edge-hi"/>
+            <polygon points="456,48 464,52 456,56" fill="var(--accent)"/>
+            <text x="474" y="46" class="svg-accent">提交 T4 后</text>
+            <text x="474" y="64" class="svg-sub">顺带间接提交 T2</text>
+          </g>
+        </svg>
+      </div>
+
+      <div class="card-answer" id="card-answer">
+        <div class="answer-main">
+          因为即使旧任期日志已复制到多数派，仍可能被持有<strong>更高任期日志</strong>的新 Leader 覆盖（Figure 8 竞态）。Leader 只能通过计数提交<strong>当前任期</strong>的新日志条目，再依靠日志匹配性质<strong>间接提交</strong>此前所有旧条目。
+        </div>
+        <div class="answer-note">
+          核心区分：旧任期靠「前序一致」连带锁定，而非直接计数多数派；这也是 Raft 选举后通常追加一条当前任期 no-op 条目的原因。
+        </div>
+      </div>
+    </article>
+  </main>
+
+  <footer class="review-dock">
+    <button class="reveal-btn" type="button" id="btn-reveal">
+      <span>显示答案</span>
+      <kbd>Space</kbd>
+    </button>
+    <div class="rate-bar" role="group" aria-label="记忆评分">
+      <button class="rate-btn" type="button" data-rate="1"><kbd>1</kbd><span>重来</span><span class="ivl">10m</span></button>
+      <button class="rate-btn" type="button" data-rate="2"><kbd>2</kbd><span>困难</span><span class="ivl">2d</span></button>
+      <button class="rate-btn is-good" type="button" data-rate="3"><kbd>3</kbd><span>良好</span><span class="ivl">6d</span></button>
+      <button class="rate-btn" type="button" data-rate="4"><kbd>4</kbd><span>简单</span><span class="ivl">15d</span></button>
+    </div>
+  </footer>
+</section>
+
+<script>
+// 1. 生成确定性 24 周单色热力图（168 天，等距正方格）
+const heatEl = document.getElementById('heatmap');
+const pattern = [
+  0,1,1,2,1,2,1, 1,2,2,1,2,1,0, 1,2,3,2,1,2,1, 2,2,3,3,2,1,1,
+  0,1,2,2,1,3,2, 1,2,3,2,2,1,0, 2,3,4,3,2,2,1, 1,2,2,3,4,2,1,
+  0,2,3,3,2,1,2, 2,2,4,3,3,2,1, 1,3,3,2,2,1,0, 2,3,4,4,3,2,2,
+  1,2,3,3,2,2,1, 2,3,2,4,3,2,1, 0,1,2,3,3,2,2, 2,4,3,3,2,1,1,
+  1,2,3,4,3,2,2, 2,3,3,4,4,3,2, 1,2,3,3,2,3,2, 2,3,4,3,4,3,3,
+  2,3,2,3,4,3,2, 1,3,4,3,3,2,2, 2,3,3,4,3,4,2, 2,3,4,4,3,4,3
+];
+pattern.forEach((lvl, idx) => {
+  const cell = document.createElement('i');
+  if (lvl > 0) cell.classList.add('l' + lvl);
+  if (idx === pattern.length - 1) cell.classList.add('today');
+  heatEl.appendChild(cell);
+});
+
+// 2. 简单视图与状态切换
+const homeScreen = document.getElementById('screen-home');
+const reviewScreen = document.getElementById('screen-review');
+const cardCanvas = document.getElementById('card-canvas');
+const svgPromptPlaceholder = document.getElementById('svg-prompt-placeholder');
+const svgReveal = document.getElementById('svg-reveal-group');
+const deckNameEl = document.getElementById('review-deck-name');
+const ivlToggleBtn = document.getElementById('btn-intervals');
+
+let currentView = 'home';
+let revealed = false;
+
+function showView(view, deckName) {
+  currentView = view;
+  homeScreen.classList.toggle('active', view === 'home');
+  reviewScreen.classList.toggle('active', view === 'review');
+  if (deckName) deckNameEl.textContent = deckName;
+  setRevealed(false);
+}
+
+function setRevealed(next) {
+  revealed = next;
+  reviewScreen.classList.toggle('revealed', next);
+  cardCanvas.classList.toggle('revealed', next);
+  if (svgPromptPlaceholder) svgPromptPlaceholder.style.display = next ? 'none' : '';
+  if (svgReveal) svgReveal.style.display = next ? '' : 'none';
+}
+
+function toggleTheme() {
+  const root = document.documentElement;
+  const cur = root.getAttribute('data-theme');
+  const isDark = cur === 'dark' || (!cur && matchMedia('(prefers-color-scheme: dark)').matches);
+  root.setAttribute('data-theme', isDark ? 'light' : 'dark');
+}
+
+function toggleIntervals() {
+  const hidden = document.body.classList.toggle('hide-intervals');
+  ivlToggleBtn.textContent = hidden ? '间隔预览：关' : '间隔预览：开';
+}
+
+document.getElementById('btn-start').addEventListener('click', () => showView('review'));
+document.getElementById('btn-back').addEventListener('click', () => showView('home'));
+document.getElementById('btn-reveal').addEventListener('click', () => setRevealed(true));
+document.getElementById('btn-theme').addEventListener('click', toggleTheme);
+document.getElementById('btn-theme-review').addEventListener('click', toggleTheme);
+ivlToggleBtn.addEventListener('click', toggleIntervals);
+
+document.querySelectorAll('.deck-row').forEach(btn => {
+  btn.addEventListener('click', () => showView('review', btn.dataset.deck));
+});
+document.querySelectorAll('.rate-btn').forEach(btn => {
+  btn.addEventListener('click', () => setRevealed(false));
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (currentView === 'home') showView('review');
+    else if (!revealed) setRevealed(true);
+  } else if (e.key === 'd' || e.key === 'D') {
+    toggleTheme();
+  } else if ((e.key === 'i' || e.key === 'I') && currentView === 'review') {
+    toggleIntervals();
+  } else if (e.key === 'Escape' && currentView === 'review') {
+    showView('home');
+  } else if (currentView === 'review' && revealed && ['1','2','3','4'].includes(e.key)) {
+    setRevealed(false);
+  }
+});
+
+// 支持通过 URL 参数直接打开指定状态（便于预览截图）
+const params = new URLSearchParams(location.search);
+if (params.get('theme')) document.documentElement.setAttribute('data-theme', params.get('theme'));
+if (params.get('view') === 'review') showView('review');
+if (params.get('revealed') === '1') setRevealed(true);
+if (params.get('intervals') === '1') toggleIntervals();
+</script>
+</body>
+</html>

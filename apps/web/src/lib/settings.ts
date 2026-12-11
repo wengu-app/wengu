@@ -17,6 +17,8 @@ export interface Settings {
   /** Per note type (id as string) override. Missing = follow the default. */
   noteTypeModes: Record<string, NoteTypeMode>;
   autoplay: boolean;
+  /** Show next-interval previews on rating buttons during review. */
+  showIntervals: boolean;
   /** Collapsed decks in the deck list (id as string). */
   collapsedDecks: Record<string, boolean>;
   /** Show the "why" panel next to the card when the answer is shown. */
@@ -33,6 +35,7 @@ export const DEFAULT_SETTINGS: Settings = {
   renderDefault: "auto",
   noteTypeModes: {},
   autoplay: true,
+  showIntervals: true,
   collapsedDecks: {},
   whyOpen: false,
   agentAccess: false,

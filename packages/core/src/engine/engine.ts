@@ -1375,7 +1375,7 @@ export class Engine implements WenguApi {
   // stats, media, import/export
   // ----------------------------------------------------------------------------------------------
 
-  stats(options: { deckId?: Id; days?: number } = {}): Stats {
+  stats(options: { deckId?: Id; days?: number; historyDays?: number } = {}): Stats {
     return computeStats(this, options);
   }
 

@@ -1,47 +1,38 @@
-import { useId } from "react";
+/**
+ * Wengu brand mark ("Retention W").
+ * - `inline`: tightly cropped optical W that substitutes the capital "W" in English "Wengu".
+ * - default: bare vermilion symbol paired with Chinese "温故".
+ * - `large`: vermilion squircle tile with irradiation-adjusted paper-white W for the boot screen.
+ */
+const SMALL_PATH =
+  "M 6.22 50 L 38.84 50 L 71.32 171.23 A 4.75 4.75 0 0 0 80.5 171.23 L 102.1 90.62 A 36.25 36.25 0 0 1 172.13 90.62 L 184.61 137.23 A 4.75 4.75 0 0 0 193.79 137.23 L 217.16 50 L 249.78 50 L 224.22 145.38 A 36.25 36.25 0 0 1 154.19 145.38 L 141.7 98.77 A 4.75 4.75 0 0 0 132.52 98.77 L 110.92 179.38 A 36.25 36.25 0 0 1 40.89 179.38 Z";
 
-/** The Wengu Leitner card-box emblem used in the topbar (.seal) and boot screen (.seal-lg). */
-export function BrandMark({ large }: { large?: boolean }) {
-  const id = useId();
-  const boxId = `${id}-box`;
-  const cardId = `${id}-card`;
+const REVERSED_PATH =
+  "M 9.67 52 L 37.42 52 L 70.03 173.71 A 6.6 6.6 0 0 0 82.78 173.71 L 104.85 91.36 A 33.4 33.4 0 0 1 169.37 91.36 L 182.33 139.71 A 6.6 6.6 0 0 0 195.08 139.71 L 218.58 52 L 246.33 52 L 220.97 146.64 A 33.4 33.4 0 0 1 156.44 146.64 L 143.49 98.29 A 6.6 6.6 0 0 0 130.74 98.29 L 108.67 180.64 A 33.4 33.4 0 0 1 44.14 180.64 Z";
+
+export function BrandMark({ large, inline }: { large?: boolean; inline?: boolean }) {
+  if (large) {
+    return (
+      <span className="seal seal-lg" aria-hidden="true">
+        <svg viewBox="0 0 256 256" width="28" height="28" fill="none">
+          <path fill="currentColor" d={REVERSED_PATH} />
+        </svg>
+      </span>
+    );
+  }
+  if (inline) {
+    return (
+      <span className="seal seal-inline" aria-hidden="true">
+        <svg viewBox="4 48 248 160" width="18.9" height="12.2" fill="none">
+          <path fill="currentColor" d={SMALL_PATH} />
+        </svg>
+      </span>
+    );
+  }
   return (
-    <span className={large ? "seal seal-lg" : "seal"} aria-hidden="true">
-      <svg viewBox="0 0 64 64" className="seal-svg" focusable="false">
-        <defs>
-          <linearGradient id={boxId} x1="0.15" y1="0" x2="0.85" y2="1">
-            <stop offset="0%" stopColor="#ff8356" />
-            <stop offset="52%" stopColor="#f26a3d" />
-            <stop offset="100%" stopColor="#dc5023" />
-          </linearGradient>
-          <linearGradient id={cardId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="100%" stopColor="#f5efe4" />
-          </linearGradient>
-        </defs>
-        <ellipse cx="32" cy="54.5" rx="20.5" ry="3.5" fill="#8b4d29" opacity="0.16" />
-        <rect x="9.5" y="24.5" width="45" height="25" rx="7.5" fill="#c4441b" />
-        <rect x="15" y="11" width="12" height="14.5" rx="4" fill="#3d8bf0" />
-        <rect x="37" y="11" width="12" height="14.5" rx="4" fill="#1fae7a" />
-        <rect x="26" y="13.2" width="12" height="14.5" rx="4" fill="#f1a62a" />
-        <rect x="14.5" y="18" width="35" height="23.5" rx="5.2" fill="#e8e1d3" />
-        <rect x="14" y="20.6" width="36" height="23.5" rx="5.2" fill="#f3ede1" />
-        <rect x="13.5" y="23.2" width="37" height="24.5" rx="5.6" fill={`url(#${cardId})`} stroke="#dfd6c5" strokeWidth="1.2" />
-        <path
-          d="M8,33 C8,30.6 9.9,28.7 12.3,28.7 L21.8,28.7 C23.7,28.7 24.6,29.9 25.1,31.5 C26.2,35.1 28.9,37.7 32,37.7 C35.1,37.7 37.8,35.1 38.9,31.5 C39.4,29.9 40.3,28.7 42.2,28.7 L51.7,28.7 C54.1,28.7 56,30.6 56,33 L56,45.2 C56,49.9 52.2,53.7 47.5,53.7 L16.5,53.7 C11.8,53.7 8,49.9 8,45.2 Z"
-          fill="#bd3f18"
-        />
-        <path
-          d="M8,31.4 C8,29 9.9,27.1 12.3,27.1 L21.8,27.1 C23.7,27.1 24.6,28.3 25.1,29.9 C26.2,33.5 28.9,36.1 32,36.1 C35.1,36.1 37.8,33.5 38.9,29.9 C39.4,28.3 40.3,27.1 42.2,27.1 L51.7,27.1 C54.1,27.1 56,29 56,31.4 L56,42.6 C56,47.3 52.2,51.1 47.5,51.1 L16.5,51.1 C11.8,51.1 8,47.3 8,42.6 Z"
-          fill={`url(#${boxId})`}
-        />
-        <path
-          d="M9.6,31 C9.6,29.2 10.8,28 12.6,28 L21.5,28 C23.1,28 23.9,29.1 24.4,30.6 C25.6,34.4 28.6,37 32,37 C35.4,37 38.4,34.4 39.6,30.6 C40.1,29.1 40.9,28 42.5,28 L51.4,28 C53.2,28 54.4,29.2 54.4,31"
-          fill="none"
-          stroke="rgba(255,255,255,0.44)"
-          strokeWidth="1.25"
-          strokeLinecap="round"
-        />
+    <span className="seal" aria-hidden="true">
+      <svg viewBox="0 0 256 256" width="22" height="22" fill="none">
+        <path fill="currentColor" d={SMALL_PATH} />
       </svg>
     </span>
   );

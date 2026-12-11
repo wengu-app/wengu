@@ -1,9 +1,11 @@
-import type { RetentionSample, Stats } from "../types.js";
+import type { DailyReviewCount, RetentionSample, Stats } from "../types.js";
 import type { Engine } from "./engine.js";
 
-export function computeStats(e: Engine, options: { deckId?: number; days?: number }): Stats {
+export function computeStats(e: Engine, options: { deckId?: number; days?: number; historyDays?: number }): Stats {
   const t = e.timing();
   const days = Math.min(Math.max(1, Math.trunc(options.days ?? 30)), 3650);
+  const historyDays = Math.min(Math.max(0, Math.trunc(options.historyDays ?? 168)), 3650);
+  const sd = e.schedulerDays();
   const decks = options.deckId !== undefined ? e.subtree(options.deckId) : null;
   const deckList = decks ? decks.map((d) => Math.trunc(d)).join(",") || "NULL" : null;
   const itemFilter = deckList ? `AND deck_id IN (${deckList})` : "";
@@ -25,7 +27,21 @@ export function computeStats(e: Engine, options: { deckId?: number; days?: numbe
     const failed = Number(r.f ?? 0);
     return { passed, failed, rate: passed + failed ? passed / (passed + failed) : null };
   };
-  const dayMs = (n: number) => e.schedulerDays().dayStart(t.today - n);
+  const dayMs = (n: number) => sd.dayStart(t.today - n);
+
+  const history: DailyReviewCount[] = [];
+  if (historyDays > 0) {
+    const firstDay = t.today - (historyDays - 1);
+    const sinceMs = sd.dayStart(firstDay);
+    const counts = new Array<number>(historyDays).fill(0);
+    for (const r of e.db.values(`SELECT id FROM revlog WHERE id >= ? AND ease > 0 ${revFilter}`, [sinceMs])) {
+      const idx = sd.dayOf(Number(r[0])) - firstDay;
+      if (idx >= 0 && idx < historyDays) counts[idx] = counts[idx]! + 1;
+    }
+    for (let i = 0; i < historyDays; i++) {
+      history.push({ dayStartMs: sd.dayStart(firstDay + i), reviews: counts[i]! });
+    }
+  }
 
   const upcoming = new Array<number>(days).fill(0);
   for (const r of e.db.values(
@@ -61,6 +77,7 @@ export function computeStats(e: Engine, options: { deckId?: number; days?: numbe
       mature30Days: retention(dayMs(29), true),
     },
     upcoming,
+    history,
     overdue,
     totals: {
       new: Number(totals.n ?? 0),

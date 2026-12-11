@@ -676,6 +676,30 @@ describe("visual presentations", () => {
     const onlyDeck = engine.listWeakNotes({ deckId: deck });
     expect(onlyDeck.map((r) => r.id)).toEqual([kpLapsed.id]);
   });
+
+  it("returns chronological daily review history in stats()", async () => {
+    const { engine, clock, deck } = await freshCollection(3);
+    const otherDeck = engine.createDeck("OtherHistory");
+    const nt = engine.listNoteTypes()[0]!.id;
+    const otherKp = engine.addKnowledgePoint({ noteTypeId: nt, deckId: otherDeck, fields: ["Q", "A"] });
+
+    // Day 0: answer 2 cards in main deck
+    const s0 = engine.study(deck);
+    engine.answer({ itemId: s0.card!.item.id, rating: 3, takenMs: 400, deckId: deck });
+    const s1 = engine.study(deck);
+    engine.answer({ itemId: s1.card!.item.id, rating: 4, takenMs: 400, deckId: deck });
+
+    // Day +2: answer 1 card in otherDeck
+    clock.advance(2 * DAY);
+    engine.answer({ itemId: otherKp.itemIds[0]!, rating: 3, takenMs: 400, deckId: otherDeck });
+
+    const all = engine.stats({ historyDays: 5 });
+    expect(all.history).toHaveLength(5);
+    expect(all.history.map((d) => d.reviews)).toEqual([0, 0, 2, 0, 1]);
+
+    const mainOnly = engine.stats({ deckId: deck, historyDays: 5 });
+    expect(mainOnly.history.map((d) => d.reviews)).toEqual([0, 0, 2, 0, 0]);
+  });
 });
 
 function normaliseForCompare(p: Awaited<ReturnType<Engine["exportAnki"]>>) {

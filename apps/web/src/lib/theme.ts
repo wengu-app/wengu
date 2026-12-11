@@ -1,7 +1,7 @@
 /**
  * Colours and type of the app, one source for both the app page (CSS custom properties on :root) and the card frame.
- * The palette is the landing page's (warm paper, ink, seal red), extended with the semantic colours the reviewer needs.
- * Intervals, counts and ratings use Anki's familiar colour coding, in muted tones.
+ * Quiet, low-glare instrument palette: warm archival paper in light mode, matte charcoal in dark mode, with a single
+ * restrained vermilion seal accent and muted semantic tones designed for multi-hour daily focus.
  */
 export interface Palette {
   bg: string;
@@ -16,7 +16,7 @@ export interface Palette {
   accent: string;
   accentInk: string;
   accentSoft: string;
-  /** Rating / queue colours. */
+  /** Rating / queue colours (muted for long sessions). */
   again: string;
   hard: string;
   good: string;
@@ -30,65 +30,65 @@ export interface Palette {
 }
 
 export const light: Palette = {
-  bg: "#f7f5ef",
-  surface: "#ffffff",
-  sunken: "#f0ede5",
-  raised: "#ffffff",
-  ink: "#24221d",
-  muted: "#5b5850",
-  faint: "#958f83",
-  line: "#e7e2d6",
-  lineStrong: "#d6d0c1",
-  accent: "#f26a3d",
-  accentInk: "#ffffff",
-  accentSoft: "rgba(242, 106, 61, 0.1)",
-  again: "#ec4d5e",
-  hard: "#f1a62a",
-  good: "#1fae7a",
-  easy: "#3d8bf0",
-  newc: "#3d8bf0",
-  learn: "#ec4d5e",
-  review: "#1fae7a",
-  focus: "#3d8bf0",
-  shadow: "0 0 0 2px #e7e2d6, 0 20px 50px rgba(36, 34, 29, 0.14)",
-  scrim: "rgba(20, 18, 14, 0.35)",
+  bg: "#f5f3ee",
+  surface: "#fbfaf7",
+  sunken: "#ece9e1",
+  raised: "#fbfaf7",
+  ink: "#1d1c19",
+  muted: "#57544c",
+  faint: "#8a867c",
+  line: "#e2dfd6",
+  lineStrong: "#cfcbc0",
+  accent: "#b84222",
+  accentInk: "#fbfaf7",
+  accentSoft: "rgba(184, 66, 34, 0.09)",
+  again: "#b54139",
+  hard: "#a37024",
+  good: "#2e7a58",
+  easy: "#3d699e",
+  newc: "#3d699e",
+  learn: "#b54139",
+  review: "#2e7a58",
+  focus: "#b84222",
+  shadow: "0 0 0 1px #e2dfd6, 0 14px 36px rgba(29, 28, 25, 0.10)",
+  scrim: "rgba(24, 22, 18, 0.32)",
 };
 
 export const dark: Palette = {
-  bg: "#141412",
-  surface: "#1e1d1a",
-  sunken: "#191816",
-  raised: "#24231f",
-  ink: "#efece4",
-  muted: "#bdb9ae",
-  faint: "#85817a",
-  line: "#2c2a26",
-  lineStrong: "#3a3732",
-  accent: "#f26a3d",
-  accentInk: "#ffffff",
-  accentSoft: "rgba(242, 106, 61, 0.16)",
-  again: "#ef5f6f",
-  hard: "#f1a62a",
-  good: "#2cbb86",
-  easy: "#4d95f2",
-  newc: "#4d95f2",
-  learn: "#ef5f6f",
-  review: "#2cbb86",
-  focus: "#4d95f2",
-  shadow: "0 0 0 2px #2c2a26, 0 20px 50px rgba(0, 0, 0, 0.5)",
-  scrim: "rgba(0, 0, 0, 0.55)",
+  bg: "#18191c",
+  surface: "#1f2024",
+  sunken: "#25272c",
+  raised: "#23252a",
+  ink: "#e4e2dc",
+  muted: "#a3a19a",
+  faint: "#6f6e69",
+  line: "#2b2d33",
+  lineStrong: "#3b3e46",
+  accent: "#d46545",
+  accentInk: "#18191c",
+  accentSoft: "rgba(212, 101, 69, 0.14)",
+  again: "#d46b63",
+  hard: "#c99647",
+  good: "#53a37f",
+  easy: "#6b96c9",
+  newc: "#6b96c9",
+  learn: "#d46b63",
+  review: "#53a37f",
+  focus: "#d46545",
+  shadow: "0 0 0 1px #2b2d33, 0 16px 40px rgba(0, 0, 0, 0.45)",
+  scrim: "rgba(0, 0, 0, 0.56)",
 };
 
-/** Deck colours: each root deck gets one (by id), used for its pack, its card band and its row in tables. */
+/** Muted editorial deck marker colours: each root deck gets one (by name), used for subtle dots and accents. */
 export const DECK_COLORS: readonly [string, string][] = [
-  ["#3a6bd6", "#2b51a8"],
-  ["#13958e", "#0c736d"],
-  ["#d24877", "#a8335c"],
-  ["#7857cf", "#5a3ea8"],
-  ["#e0812f", "#b8621a"],
-  ["#2f9fd6", "#1f7aa8"],
-  ["#5a9e3a", "#427a29"],
-  ["#c95fbd", "#9c4692"],
+  ["#486b9e", "#36527a"],
+  ["#3e7c73", "#2d5d56"],
+  ["#9c5268", "#783c4e"],
+  ["#6e5d96", "#534573"],
+  ["#a86d3b", "#82522a"],
+  ["#457c99", "#325c73"],
+  ["#587d4b", "#405e36"],
+  ["#8c5a84", "#6b4264"],
 ];
 
 /** Colour of a deck, by the name of its root deck (so a deck and its subdecks share it everywhere). */
@@ -100,9 +100,9 @@ export function deckColor(deckName: string): [string, string] {
 }
 
 export const fonts = {
-  sans: '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", system-ui, sans-serif',
+  sans: '"PingFang SC", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Hiragino Sans GB", "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif',
   serif: '"Iowan Old Style", "Charter", "Georgia", "Noto Serif CJK SC", "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif',
-  mono: '"JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace',
+  mono: '"SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace',
 };
 
 function kebab(s: string): string {

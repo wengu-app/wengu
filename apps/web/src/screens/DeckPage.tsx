@@ -1,6 +1,6 @@
 /**
- * One deck: its pack at the top left, what is due and the ways to work with it on the right, and below that its
- * subdecks and its notes. Opened from any deck on the home page; studying starts from here.
+ * One deck: quiet summary of what is due and actions at the top, followed by subdecks and notes.
+ * Opened from any deck on the home page; studying starts from here.
  */
 import { useCallback, useEffect, useState } from "react";
 import type { BrowseRow, DeckNode, Id } from "@wengu/core";
@@ -12,7 +12,7 @@ import { deckColor } from "../lib/theme.ts";
 import { Dialog } from "../ui/Dialog.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { PageHead } from "../ui/PageHead.tsx";
-import { deckFront, dueOf, Pack } from "./Decks.tsx";
+import { dueOf } from "./Decks.tsx";
 
 /** How many notes the page lists before handing over to Browse. */
 const SHOWN = 100;
@@ -36,7 +36,6 @@ export function DeckPage({ deckId }: { deckId: Id }) {
   const lang = useLang();
   const n = (v: number) => formatNumber(v, lang);
   const [deck, setDeck] = useState<DeckNode | null | undefined>(undefined);
-  const [front, setFront] = useState("");
   const [notes, setNotes] = useState<{ total: number; rows: BrowseRow[] } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -46,10 +45,10 @@ export function DeckPage({ deckId }: { deckId: Id }) {
     const d = findDeck(tree, deckId);
     setDeck(d);
     if (!d) return;
-    const [f, page] = await Promise.all([deckFront(db, deckId), db.search({ deckId, limit: SHOWN }).catch(() => null)]);
-    setFront(f);
+    const page = await db.search({ deckId, limit: SHOWN }).catch(() => null);
     setNotes(page ? { total: page.total, rows: page.rows } : { total: 0, rows: [] });
   }, [db, deckId]);
+
   useEffect(() => {
     void load();
     // Counts change at the day rollover and when learning cards come due, as on the home page.
@@ -64,7 +63,7 @@ export function DeckPage({ deckId }: { deckId: Id }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== " " || e.ctrlKey || e.metaKey || e.altKey || due === 0) return;
       const tgt = e.target as HTMLElement | null;
-      if (tgt && (tgt.tagName === "INPUT" || tgt.tagName === "TEXTAREA" || tgt.tagName === "BUTTON" || tgt.tagName === "A" || tgt.isContentEditable)) return;
+      if (tgt && (tgt.tagName === "INPUT" || tgt.tagName === "TEXTAREA" || tgt.tagName === "SELECT" || tgt.tagName === "BUTTON" || tgt.tagName === "A" || tgt.isContentEditable)) return;
       if (document.querySelector("dialog[open], .select-pop")) return;
       e.preventDefault();
       navigate({ name: "review", deckId });
@@ -128,45 +127,44 @@ export function DeckPage({ deckId }: { deckId: Id }) {
         ].join(" · ")}
       />
 
-      <div className="deck-top">
-        <div className="deck-obj">
-          <Pack deck={deck} front={front} still />
-        </div>
-        <section className={`blk deck-info ${due ? "" : "is-clear"}`}>
+      <section className={`blk deck-summary ${due ? "" : "is-clear"}`}>
+        <div className="deck-summary-left">
           <p className="kicker">{t(due ? "home.dueToday" : "home.todayDone")}</p>
           <p className="hero-num">
             <b>{n(due)}</b>
             <span>{due ? t("home.dueSub", { min: n(minutes) }) : t("home.doneSub")}</span>
           </p>
-          <div className="hero-pills">
-            <span className={`pill pill-new ${deck.counts.new ? "" : "is-zero"}`}>
-              {n(deck.counts.new)} <em>{t("decks.new")}</em>
+          <p className="hero-breakdown">
+            <span className={deck.counts.new ? "" : "is-zero"}>
+              {t("decks.new")} <b className="mono">{n(deck.counts.new)}</b>
             </span>
-            <span className={`pill pill-learn ${deck.counts.learning ? "" : "is-zero"}`}>
-              {n(deck.counts.learning)} <em>{t("decks.learning")}</em>
+            <i className="dot-sep" aria-hidden="true" />
+            <span className={deck.counts.learning ? "" : "is-zero"}>
+              {t("decks.learning")} <b className="mono">{n(deck.counts.learning)}</b>
             </span>
-            <span className={`pill pill-review ${deck.counts.review ? "" : "is-zero"}`}>
-              {n(deck.counts.review)} <em>{t("decks.review")}</em>
+            <i className="dot-sep" aria-hidden="true" />
+            <span className={deck.counts.review ? "" : "is-zero"}>
+              {t("decks.review")} <b className="mono">{n(deck.counts.review)}</b>
             </span>
-          </div>
-          <div className="deck-acts">
-            <button type="button" className="btn btn-primary" onClick={() => navigate({ name: "review", deckId })} disabled={due === 0} data-testid="deck-study">
-              {t("deck.study")}
-              <kbd>Space</kbd>
-            </button>
-            {deck.kind === "normal" && (
-              <a className="btn btn-ghost" href={routeHash({ name: "make", deckId })}>
-                <Icon name="plus" />
-                {t("deck.make")}
-              </a>
-            )}
-            <button type="button" className="btn btn-ghost" onClick={() => openExport(deckId)}>
-              <Icon name="export" />
-              {t("nav.export")}
-            </button>
-          </div>
-        </section>
-      </div>
+          </p>
+        </div>
+        <div className="deck-acts">
+          <button type="button" className="btn btn-primary" onClick={() => navigate({ name: "review", deckId })} disabled={due === 0} data-testid="deck-study">
+            {t("deck.study")}
+            <kbd>Space</kbd>
+          </button>
+          {deck.kind === "normal" && (
+            <a className="btn btn-ghost" href={routeHash({ name: "make", deckId })}>
+              <Icon name="plus" />
+              {t("deck.make")}
+            </a>
+          )}
+          <button type="button" className="btn btn-ghost" onClick={() => openExport(deckId)}>
+            <Icon name="export" />
+            {t("nav.export")}
+          </button>
+        </div>
+      </section>
 
       {deck.children.length > 0 && (
         <section className="blk deck-sub">
@@ -182,10 +180,10 @@ export function DeckPage({ deckId }: { deckId: Id }) {
                   <i style={{ background: deckColor(c.name)[0] }} />
                   <span className="deck-subname">{c.shortName}</span>
                   <span className="deck-subcards">{t("decks.cards", { n: n(c.totalItems) })}</span>
-                  <span className={`pill pill-new ${c.counts.new ? "" : "is-zero"}`}>{n(c.counts.new)}</span>
-                  <span className={`pill pill-learn ${c.counts.learning ? "" : "is-zero"}`}>{n(c.counts.learning)}</span>
-                  <span className={`pill pill-review ${c.counts.review ? "" : "is-zero"}`}>{n(c.counts.review)}</span>
-                  <Icon name="chevronRight" size={16} />
+                  <span className={`num-inline c-new ${c.counts.new ? "" : "is-zero"}`}>{n(c.counts.new)}</span>
+                  <span className={`num-inline c-learn ${c.counts.learning ? "" : "is-zero"}`}>{n(c.counts.learning)}</span>
+                  <span className={`num-inline c-review ${c.counts.review ? "" : "is-zero"}`}>{n(c.counts.review)}</span>
+                  <Icon name="chevronRight" size={15} />
                 </a>
               </li>
             ))}
@@ -207,7 +205,7 @@ export function DeckPage({ deckId }: { deckId: Id }) {
           <ul className="deck-list" data-testid="deck-notes">
             {notes.rows.map((r) => (
               <li key={r.id}>
-                <a className={`brow deck-row ${r.suspended ? "is-suspended" : ""}`} href={routeHash({ name: "browse", deckId, noteId: r.id })}>
+                <a className={`brow deck-note-row ${r.suspended ? "is-suspended" : ""}`} href={routeHash({ name: "browse", deckId, noteId: r.id })}>
                   <span className="brow-main">{r.sortField || "—"}</span>
                   <span className="brow-sub">
                     <span className="brow-nt">{r.noteTypeName}</span>
@@ -238,7 +236,7 @@ export function DeckPage({ deckId }: { deckId: Id }) {
       {deck.id !== 1 && (
         <>
           <section className="deck-danger">
-            <button type="button" className="btn btn-ghost btn-danger" onClick={() => setConfirmDelete(true)} data-testid="delete-deck">
+            <button type="button" className="btn btn-quiet btn-danger" onClick={() => setConfirmDelete(true)} data-testid="delete-deck">
               <Icon name="trash" />
               {t("deck.delete")}
             </button>

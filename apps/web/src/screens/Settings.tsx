@@ -98,6 +98,9 @@ export function Settings() {
         <Row label={t("settings.autoplay")} hint={t("settings.autoplayHint")}>
           <Switch label={t("settings.autoplay")} checked={s.autoplay} testId="autoplay-setting" onChange={(autoplay) => updateSettings({ autoplay })} />
         </Row>
+        <Row label={t("settings.showIntervals")} hint={t("settings.showIntervalsHint")}>
+          <Switch label={t("settings.showIntervals")} checked={s.showIntervals} testId="intervals-setting" onChange={(showIntervals) => updateSettings({ showIntervals })} />
+        </Row>
       </section>
 
       {noteTypes.length > 0 && (

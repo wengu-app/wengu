@@ -29,7 +29,7 @@ const DISPLAY_NAME = "温故";
 const WEBSITE = "https://wengu.dev";
 const ANKI_EXT = /\.(apkg|colpkg)$/i;
 /** Height of the web app's title bar in CSS pixels; keep in step with --titlebar-h in apps/web/src/styles/app.css. */
-const TITLEBAR_HEIGHT = 68;
+const TITLEBAR_HEIGHT = 56;
 /** macOS draws the traffic lights 14 points tall at any page zoom. */
 const WINDOW_BUTTON_RADIUS = 7;
 const WINDOW_BUTTON_X = 20;
@@ -270,7 +270,7 @@ function main(): void {
       titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "hidden",
       // On Linux pure transparent black falls back to the system title-bar background.
       trafficLightPosition: { x: WINDOW_BUTTON_X, y: TITLEBAR_HEIGHT / 2 - WINDOW_BUTTON_RADIUS },
-      titleBarOverlay: process.platform === "linux" ? { color: "#01000000", symbolColor: dark ? "#efece4" : "#5b5850", height: TITLEBAR_HEIGHT } : true,
+      titleBarOverlay: process.platform === "linux" ? { color: "#01000000", symbolColor: dark ? "#e4e2dc" : "#57544c", height: TITLEBAR_HEIGHT } : true,
       autoHideMenuBar: true,
       backgroundColor: dark ? "#141311" : "#f7f4ee",
       ...(process.platform === "linux" ? { icon: path.join(__dirname, "../resources/icons/512x512.png") } : {}),

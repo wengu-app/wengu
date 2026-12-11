@@ -41,9 +41,9 @@ body.wg { min-height: 100vh; display: flex; flex-direction: column;
   text-rendering: optimizeLegibility; font-kerning: normal; }
 @media (max-width: 560px) { body.wg { --wg-card-size: 16.5px; } }
 .wg-card { box-sizing: border-box; width: 100%; max-width: 40em; margin: 0 auto;
-  padding: clamp(28px, 6.5vh, 56px) clamp(24px, 5vw, 52px) 48px; text-align: start; }
-body.wg-center .wg-card { margin: auto;
-  padding: clamp(28px, 6vh, 48px) clamp(24px, 5vw, 48px) clamp(40px, 8vh, 68px); text-align: center; }
+  padding: clamp(36px, 9vh, 80px) clamp(24px, 5vw, 52px) 48px; text-align: start; }
+body.wg-center .wg-card { margin: 0 auto;
+  padding: clamp(44px, 11vh, 92px) clamp(24px, 5vw, 48px) 56px; text-align: center; }
 body.wg:not(.wg-center) #typeans { text-align: start; }
 .wg-card p { margin: 0 0 .75em; }
 .wg-card p:last-child { margin-bottom: 0; }
@@ -87,8 +87,8 @@ body.wg-short .wg-front { font-size: 2.05em; font-weight: 700; line-height: 1.25
 body.wg-short .wg-front :is(.wg-typeans, .wg-typeans-result, a.hint) { font-size: .48em; font-weight: 400; line-height: 1.6; letter-spacing: normal; }
 body.wg-short .wg-front .wg-typeans { margin-top: .6em; }
 .wg-typeans { margin-top: .6em; }
-.wg-reveal { animation: wg-in 140ms cubic-bezier(.2,0,0,1); }
-@keyframes wg-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.wg-reveal { animation: wg-in 90ms ease-out; }
+@keyframes wg-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .wg-reveal { animation: none; } }
 `;
 

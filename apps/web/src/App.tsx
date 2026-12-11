@@ -100,24 +100,26 @@ function Shell() {
       {!focus && (
         <header className="topbar">
           <nav className="topbar-in" aria-label={t("nav.main")}>
-            <a className="brand" href={routeHash({ name: "decks" })} aria-current={route.name === "decks" ? "page" : undefined} aria-label={t("nav.decks")}>
-              <BrandMark />
-              <span className="brand-name">{t("app.name")}</span>
+            <a className={t("app.name") === "Wengu" ? "brand brand-en" : "brand"} href={routeHash({ name: "decks" })} aria-current={route.name === "decks" ? "page" : undefined} aria-label={t("nav.decks")}>
+              {t("app.name") === "Wengu" ? (
+                <>
+                  <BrandMark inline />
+                  <span className="brand-name">engu</span>
+                </>
+              ) : (
+                <>
+                  <BrandMark />
+                  <span className="brand-name">{t("app.name")}</span>
+                </>
+              )}
             </a>
-            {route.name !== "browse" ? (
-              <a className="topsearch" href={routeHash({ name: "browse", deckId: null, noteId: null })} aria-label={t("nav.browse")}>
-                <Icon name="browse" />
-                <span>{t("nav.search")}</span>
-                <kbd>/</kbd>
-              </a>
-            ) : (
-              <span className="topsearch-space" />
-            )}
+            <span className="spacer" />
             <div className="topbar-actions">
               {route.name !== "make" && (
-                <a className="btn btn-primary btn-small top-make" href={routeHash({ name: "make", deckId: null })} aria-label={t("nav.make")} title={`${t("nav.make")} (A)`}>
-                  <Icon name="plus" />
+                <a className="btn btn-quiet btn-small top-make" href={routeHash({ name: "make", deckId: null })} aria-label={t("nav.make")} title={`${t("nav.make")} (A)`}>
+                  <Icon name="plus" size={16} />
                   <span className="btn-text">{t("nav.make")}</span>
+                  <kbd>A</kbd>
                 </a>
               )}
               <DesktopUpdate />

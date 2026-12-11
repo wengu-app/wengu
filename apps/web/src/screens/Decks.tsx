@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import type { DeckNode, Id, Stats, WenguClient } from "@wengu/core";
+import type { DailyReviewCount, DeckNode, Id, Stats } from "@wengu/core";
 
 import { navigate, routeHash, useApp } from "../lib/app.tsx";
-import { useLang, useT, type Translate } from "../lib/i18n.ts";
 import { formatNumber } from "../lib/format.ts";
+import { useLang, useT, type Lang, type Translate } from "../lib/i18n.ts";
 import { updateSettings, useSettings } from "../lib/settings.ts";
 import { deckColor } from "../lib/theme.ts";
-import { Cuboids, Gauge, Jar, Stopwatch, type CuboidCol } from "../ui/Charts.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Menu } from "../ui/Menu.tsx";
@@ -17,21 +16,24 @@ export function visibleRoots(tree: DeckNode[]): DeckNode[] {
 }
 
 export const dueOf = (d: DeckNode) => d.counts.new + d.counts.learning + d.counts.review;
-const FORECAST_DAYS = 14;
-/** Reference line on the retention gauge (FSRS's default desired retention). */
-const TARGET = 90;
+const MAX_HEATMAP_WEEKS = 28;
+const MAX_HEATMAP_DAYS = MAX_HEATMAP_WEEKS * 7;
 
-/** What the card on top of a deck's pack shows: the next due card, else the next new one, else any; "" if none. */
-export async function deckFront(db: WenguClient, deckId: Id): Promise<string> {
-  try {
-    for (const state of ["due", "new"] as const) {
-      const page = await db.search({ deckId, state, limit: 1 });
-      if (page.rows[0]) return page.rows[0].sortField;
-    }
-    return (await db.search({ deckId, limit: 1 })).rows[0]?.sortField ?? "";
-  } catch {
-    return ""; // the pack just stays blank
-  }
+/** Picks how many weeks fit cleanly without overflowing on narrow viewports. */
+function useHeatmapWeeks(): number {
+  const measure = () => {
+    if (typeof window === "undefined") return MAX_HEATMAP_WEEKS;
+    if (window.innerWidth <= 560) return 16;
+    if (window.innerWidth <= 920) return 22;
+    return MAX_HEATMAP_WEEKS;
+  };
+  const [weeks, setWeeks] = useState(measure);
+  useEffect(() => {
+    const onResize = () => setWeeks(measure());
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  return weeks;
 }
 
 export function Decks() {
@@ -40,18 +42,14 @@ export function Decks() {
   const lang = useLang();
   const [tree, setTree] = useState<DeckNode[] | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
-  const [fronts, setFronts] = useState<Record<number, string>>({});
   const [dialog, setDialog] = useState<{ kind: "create" } | { kind: "rename"; deck: DeckNode } | null>(null);
 
   const load = useCallback(async () => {
-    const [tr, st] = await Promise.all([db.deckTree(), db.stats({ days: FORECAST_DAYS }).catch(() => null)]);
+    const [tr, st] = await Promise.all([db.deckTree(), db.stats({ days: 1, historyDays: MAX_HEATMAP_DAYS }).catch(() => null)]);
     setTree(tr);
     setStats(st);
-    // The card on top of each pack shows what that deck asks next.
-    const out: Record<number, string> = {};
-    await Promise.all(visibleRoots(tr).map(async (d) => (out[d.id] = await deckFront(db, d.id))));
-    setFronts(out);
   }, [db]);
+
   useEffect(() => {
     void load();
     // Counts change at the day rollover and when learning cards come due.
@@ -66,8 +64,9 @@ export function Decks() {
 
   const roots = tree ? visibleRoots(tree) : [];
   const due = roots.reduce((a, d) => a + dueOf(d), 0);
+  const heatmapWeeks = useHeatmapWeeks();
 
-  // Space starts studying all decks, like the big button.
+  // Space starts studying all decks, like the primary button.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== " " || e.ctrlKey || e.metaKey || e.altKey || due === 0) return;
@@ -82,151 +81,121 @@ export function Decks() {
   }, [due]);
 
   if (!tree) return <div className="page" aria-busy="true" />;
+
   const n = (v: number) => formatNumber(v, lang);
-  const sum = roots.reduce((a, d) => ({ new: a.new + d.counts.new, learning: a.learning + d.counts.learning, review: a.review + d.counts.review }), { new: 0, learning: 0, review: 0 });
+  const sum = roots.reduce(
+    (a, d) => ({ new: a.new + d.counts.new, learning: a.learning + d.counts.learning, review: a.review + d.counts.review }),
+    { new: 0, learning: 0, review: 0 },
+  );
   const minutes = Math.max(1, Math.round((sum.new * 25 + sum.learning * 10 + sum.review * 9) / 60));
-  const from = roots.filter((d) => dueOf(d) > 0).sort((a, b) => dueOf(b) - dueOf(a));
   const totalCards = roots.reduce((a, d) => a + d.totalItems, 0);
+  const r30 = stats?.retention.last30Days.rate ?? null;
+  const pct30 = r30 === null ? null : Math.round(r30 * 1000) / 10;
+  const learned = stats ? stats.totals.learning + stats.totals.review : 0;
 
   return (
     <div className="page page-home">
-      <div className="home-grid">
-        <section className={`blk hero ${due ? "" : "is-clear"}`}>
-          <div className="hero-main">
-            <p className="kicker">{t(due ? "home.dueToday" : "home.todayDone")}</p>
-            <p className="hero-num">
-              <b>{n(due)}</b>
-              <span>{due ? t("home.dueSub", { min: n(minutes) }) : t("home.doneSub")}</span>
-            </p>
-            <p className="hero-pills">
-              <span className={`pill pill-new ${sum.new ? "" : "is-zero"}`}>
-                {n(sum.new)} <em>{t("decks.new")}</em>
-              </span>
-              <span className={`pill pill-learn ${sum.learning ? "" : "is-zero"}`}>
-                {n(sum.learning)} <em>{t("decks.learning")}</em>
-              </span>
-              <span className={`pill pill-review ${sum.review ? "" : "is-zero"}`}>
-                {n(sum.review)} <em>{t("decks.review")}</em>
-              </span>
-            </p>
-            <div className="hero-acts">
-              <button type="button" className="btn btn-primary btn-lg" onClick={() => navigate({ name: "review", deckId: null })} disabled={due === 0}>
-                {t("decks.studyAll")}
-                <kbd>Space</kbd>
-              </button>
-            </div>
-          </div>
-          {from.length > 0 && (
-            <table className="mix">
-              <thead>
-                <tr>
-                  <th>{t("home.from")}</th>
-                  <th>{t("decks.new")}</th>
-                  <th>{t("decks.learning")}</th>
-                  <th>{t("decks.review")}</th>
-                  <th>{t("home.total")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {from.map((d) => (
-                  <tr key={d.id} onClick={() => navigate({ name: "deck", deckId: d.id })}>
-                    <td>
-                      <i style={{ background: deckColor(d.name)[0] }} />
-                      <a href={routeHash({ name: "deck", deckId: d.id })} onClick={(e) => e.stopPropagation()}>
-                        {d.shortName}
-                      </a>
-                    </td>
-                    <td className={d.counts.new ? "" : "is-zero"}>{n(d.counts.new)}</td>
-                    <td className={d.counts.learning ? "" : "is-zero"}>{n(d.counts.learning)}</td>
-                    <td className={d.counts.review ? "" : "is-zero"}>{n(d.counts.review)}</td>
-                    <td className="is-total">{n(dueOf(d))}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </section>
-
-        <MemoryTiles stats={stats} />
-
-        <section className="blk packs-blk">
-          <header className="blk-head">
-            <h2>
-              {t("decks.title")} <small>{t("home.decksSum", { n: n(roots.length), cards: n(totalCards) })}</small>
-            </h2>
-            <span className="blk-acts">
-              <button type="button" className="blk-more" onClick={() => openImport()}>
-                <Icon name="import" size={15} /> {t("nav.import")}
-              </button>
-              <button type="button" className="blk-more" onClick={() => openExport()}>
-                <Icon name="export" size={15} /> {t("nav.export")}
-              </button>
+      <div className="home-overview blk">
+        <section className={`hero-quiet ${due ? "" : "is-clear"}`}>
+          <p className="kicker">{t(due ? "home.dueToday" : "home.todayDone")}</p>
+          <p className="hero-num">
+            <b>{n(due)}</b>
+            <span>{due ? t("home.dueSub", { min: n(minutes) }) : t("home.doneSub")}</span>
+          </p>
+          <p className="hero-breakdown">
+            <span className={sum.new ? "" : "is-zero"}>
+              {t("decks.new")} <b className="mono">{n(sum.new)}</b>
             </span>
-          </header>
-          <div className="packs">
-            {roots.map((d) => (
-              <Pack key={d.id} deck={d} front={fronts[d.id] ?? ""} />
-            ))}
-            <button type="button" className="pack pack-new" onClick={() => setDialog({ kind: "create" })}>
-              <span className="pack-new-in">
-                <span className="pack-plus">
-                  <Icon name="plus" size={24} />
-                </span>
-                {t("decks.create")}
-              </span>
+            <i className="dot-sep" aria-hidden="true" />
+            <span className={sum.learning ? "" : "is-zero"}>
+              {t("decks.learning")} <b className="mono">{n(sum.learning)}</b>
+            </span>
+            <i className="dot-sep" aria-hidden="true" />
+            <span className={sum.review ? "" : "is-zero"}>
+              {t("decks.review")} <b className="mono">{n(sum.review)}</b>
+            </span>
+          </p>
+          <div className="hero-acts">
+            <button type="button" className="btn btn-primary" onClick={() => navigate({ name: "review", deckId: null })} disabled={due === 0}>
+              {t("decks.studyAll")}
+              <kbd>Space</kbd>
             </button>
           </div>
         </section>
 
-        <section className="blk fc-blk">
-          <header className="blk-head">
-            <h2>
-              {t("home.forecast")} <small>{t("home.forecastSub")}</small>
-            </h2>
-            <a className="blk-more" href={routeHash({ name: "stats" })}>
-              {t("nav.stats")} <Icon name="chevronRight" size={14} />
-            </a>
-          </header>
-          {stats && <Forecast stats={stats} counts={sum} t={t} lang={lang} />}
-        </section>
-
-
-        <section className="blk tree-blk">
-          <header className="blk-head">
-            <h2>{t("home.allDecks")}</h2>
-          </header>
-          <div className="deck-table" role="table" aria-label={t("decks.title")}>
-            <div className="deck-row deck-header" role="row">
-              <span role="columnheader" className="deck-name-col">
-                {t("decks.title")}
+        <section className="rhythm-panel" aria-label={t("home.heatmap", { n: heatmapWeeks })}>
+          <header className="rhythm-head">
+            <span className="kicker">{t("home.heatmap", { n: heatmapWeeks })}</span>
+            <div className="rhythm-metrics">
+              <span>
+                {t("home.retention30")} <b className="mono">{pct30 === null ? "—" : `${n(pct30)}%`}</b>
               </span>
-              <span role="columnheader" className="num c-new">
-                {t("decks.new")}
+              <span>
+                {t("home.learned")} <b className="mono">{n(learned)}</b>
               </span>
-              <span role="columnheader" className="num c-learn">
-                {t("decks.learning")}
-              </span>
-              <span role="columnheader" className="num c-review">
-                {t("decks.review")}
-              </span>
-              <span role="columnheader" className="deck-actions-col">
-                <span className="sr-only">{t("common.more")}</span>
-              </span>
+              <a className="rhythm-more" href={routeHash({ name: "stats" })}>
+                {t("nav.stats")} <Icon name="chevronRight" size={14} />
+              </a>
             </div>
-            {roots.length === 0 && <p className="empty-line">{t("decks.empty")}</p>}
-            {roots.map((d) => (
-              <DeckRows
-                key={d.id}
-                deck={d}
-                depth={0}
-                color={deckColor(d.name)[0]}
-                onRename={(deck) => setDialog({ kind: "rename", deck })}
-                onExport={(id) => openExport(id)}
-              />
-            ))}
-          </div>
+          </header>
+          <ReviewHeatmap history={stats?.history ?? []} weeks={heatmapWeeks} t={t} lang={lang} />
         </section>
       </div>
+
+      <section className="deck-section">
+        <header className="deck-section-head">
+          <h2>
+            {t("decks.title")} <small>{t("home.decksSum", { n: n(roots.length), cards: n(totalCards) })}</small>
+          </h2>
+          <div className="deck-section-acts">
+            <a className="btn btn-quiet btn-small deck-search-btn" href={routeHash({ name: "browse", deckId: null, noteId: null })} aria-label={t("nav.browse")} title={`${t("nav.search")} (/)`}>
+              <Icon name="browse" size={15} />
+              <span>{t("home.search")}</span>
+              <kbd>/</kbd>
+            </a>
+            <button type="button" className="btn btn-quiet btn-small" onClick={() => setDialog({ kind: "create" })}>
+              <Icon name="plus" size={15} /> {t("decks.create")}
+            </button>
+            <button type="button" className="btn btn-quiet btn-small" onClick={() => openImport()}>
+              <Icon name="import" size={15} /> {t("nav.import")}
+            </button>
+            <button type="button" className="btn btn-quiet btn-small" onClick={() => openExport()}>
+              <Icon name="export" size={15} /> {t("nav.export")}
+            </button>
+          </div>
+        </header>
+
+        <div className="deck-table" role="table" aria-label={t("decks.title")}>
+          <div className="deck-row deck-header" role="row">
+            <span role="columnheader" className="deck-name-col">
+              {t("decks.title")}
+            </span>
+            <span role="columnheader" className="num">
+              {t("decks.new")}
+            </span>
+            <span role="columnheader" className="num">
+              {t("decks.learning")}
+            </span>
+            <span role="columnheader" className="num">
+              {t("decks.review")}
+            </span>
+            <span role="columnheader" className="deck-actions-col">
+              <span className="sr-only">{t("common.more")}</span>
+            </span>
+          </div>
+          {roots.length === 0 && <p className="empty-line">{t("decks.empty")}</p>}
+          {roots.map((d) => (
+            <DeckRows
+              key={d.id}
+              deck={d}
+              depth={0}
+              color={deckColor(d.name)[0]}
+              onRename={(deck) => setDialog({ kind: "rename", deck })}
+              onExport={(id) => openExport(id)}
+            />
+          ))}
+        </div>
+      </section>
 
       <DeckNameDialog
         state={dialog}
@@ -243,178 +212,59 @@ export function Decks() {
   );
 }
 
-/** A deck as a card holder: a back panel, a pile of cards and a half-height front pocket. A link to the deck's page,
- * unless `still` (on that page itself). */
-export function Pack({ deck, front, still = false }: { deck: DeckNode; front: string; still?: boolean }) {
-  const t = useT();
-  const lang = useLang();
-  const [c, d] = deckColor(deck.name);
-  const due = dueOf(deck);
-  const layers = Math.max(2, Math.min(6, Math.round(Math.sqrt(deck.totalItems))));
-  // Stable jitter per deck so the pile does not move between renders.
-  let seed = deck.id % 2147483647 || 7;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const pile = Array.from({ length: layers }, (_, k) => {
-    const isTop = k === layers - 1;
-    return { x: isTop ? 0 : (rnd() - 0.5) * 14, y: -(layers - 1 - k) * 5, r: isTop ? 0 : (rnd() - 0.5) * 7, isTop };
-  });
-  const n = (v: number) => formatNumber(v, lang);
-  const Tag = still ? "div" : "a";
+/** Responsive monochrome daily review heatmap ending today; cells scale fluidly without overflow. */
+function ReviewHeatmap({ history, weeks, t, lang }: { history: DailyReviewCount[]; weeks: number; t: Translate; lang: Lang }) {
+  const days = weeks * 7;
+  const cells: DailyReviewCount[] =
+    history.length >= days
+      ? history.slice(history.length - days)
+      : Array.from({ length: days }, (_, i) => ({
+          dayStartMs: Date.now() - (days - 1 - i) * 86_400_000,
+          reviews: 0,
+        }));
+
+  const maxReviews = Math.max(12, ...cells.map((c) => c.reviews));
+  const levelOf = (reviews: number) => {
+    if (reviews <= 0) return 0;
+    const ratio = reviews / maxReviews;
+    if (ratio <= 0.25) return 1;
+    if (ratio <= 0.5) return 2;
+    if (ratio <= 0.78) return 3;
+    return 4;
+  };
+
+  const dateFmt = new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en", { month: "short", day: "numeric" });
+  const monthFmt = new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en", { month: "short" });
+  const markCount = weeks <= 16 ? 3 : 5;
+  const monthMarks: string[] = [];
+  for (let i = 0; i < markCount; i++) {
+    const w = Math.floor((i * (weeks - 2)) / markCount);
+    monthMarks.push(monthFmt.format(new Date(cells[w * 7]!.dayStartMs)));
+  }
+
+  const columns = Array.from({ length: weeks }, (_, w) => cells.slice(w * 7, w * 7 + 7));
+
   return (
-    <Tag className={`pack ${still ? "is-still" : ""}`} href={still ? undefined : routeHash({ name: "deck", deckId: deck.id })} style={{ "--pc": c, "--pd": d } as React.CSSProperties} title={still ? undefined : deck.name}>
-      <span className="pack-back" />
-      <span className="pack-pile">
-        {pile.map((p, k) => (
-          <span key={k} className="pack-card" style={{ transform: `translate(${p.x.toFixed(1)}px, ${p.y}px) rotate(${p.r.toFixed(1)}deg)` }}>
-            {p.isTop && front && <span className="pack-q">{front}</span>}
-          </span>
+    <div className="heatmap-wrap">
+      <div className="heatmap" style={{ "--weeks": weeks } as React.CSSProperties} role="img" aria-label={t("home.heatmap", { n: weeks })}>
+        {columns.map((col, w) => (
+          <div key={w} className="hm-col">
+            {col.map((c, d) => {
+              const idx = w * 7 + d;
+              const lvl = levelOf(c.reviews);
+              const isToday = idx === cells.length - 1;
+              const label = t("home.heatmapDay", { date: dateFmt.format(new Date(c.dayStartMs)), n: formatNumber(c.reviews, lang) });
+              return <i key={d} className={`${lvl ? `l${lvl}` : ""} ${isToday ? "is-today" : ""}`} title={label} />;
+            })}
+          </div>
         ))}
-      </span>
-      {due > 0 ? (
-        <span className="pack-due" title={t("home.dueToday")}>
-          {n(due)}
-        </span>
-      ) : (
-        deck.totalItems > 0 && (
-          <span className="pack-stamp">
-            <Icon name="check" size={12} />
-            {t("home.packDone")}
-          </span>
-        )
-      )}
-      <span className="pack-front">
-        <span className="pack-hd">
-          <span className="pack-emb">{[...deck.shortName][0]?.toUpperCase()}</span>
-          <span className="pack-title">
-            <span className="pack-name">{deck.shortName}</span>
-            <span className="pack-meta">{t("decks.cards", { n: n(deck.totalItems) })}</span>
-          </span>
-        </span>
-        <span className="pack-label">
-          {due > 0 ? (
-            <span className="pack-counts">
-              <span className={`pill pill-new ${deck.counts.new ? "" : "is-zero"}`}>{n(deck.counts.new)}</span>
-              <span className={`pill pill-learn ${deck.counts.learning ? "" : "is-zero"}`}>{n(deck.counts.learning)}</span>
-              <span className={`pill pill-review ${deck.counts.review ? "" : "is-zero"}`}>{n(deck.counts.review)}</span>
-            </span>
-          ) : (
-            <span className="pack-idle">{t(deck.totalItems ? "home.nothingDue" : "home.packEmpty")}</span>
-          )}
-          {deck.children.length > 0 && <span className="pack-sub">{t("home.subdecks", { n: n(deck.children.length) })}</span>}
-        </span>
-      </span>
-    </Tag>
-  );
-}
-
-function Forecast({ stats, counts, t, lang }: { stats: Stats; counts: { new: number; learning: number; review: number }; t: Translate; lang: string }) {
-  const wd = new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en", { weekday: "short" });
-  const md = new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en", { month: "numeric", day: "numeric" });
-  const cols: CuboidCol[] = Array.from({ length: FORECAST_DAYS }, (_, i) => {
-    const date = new Date(Date.now() + i * 86_400_000);
-    if (i === 0)
-      return {
-        label: t("stats.todayLabel"),
-        sub: md.format(date),
-        segs: [
-          { n: counts.review, color: "var(--c-review)" },
-          { n: counts.learning, color: "var(--c-learn)" },
-          { n: counts.new, color: "var(--c-newc)" },
-        ],
-      };
-    return { label: i === 1 ? t("home.tomorrow") : wd.format(date), sub: md.format(date), faded: true, segs: [{ n: stats.upcoming[i] ?? 0, color: "var(--c-review)" }] };
-  });
-  return (
-    <>
-      <Cuboids cols={cols} ariaLabel={t("home.forecast")} />
-      <div className="cb-legend">
-        <span>
-          <i className="seg-new" />
-          {t("decks.new")}
-        </span>
-        <span>
-          <i className="seg-learn" />
-          {t("decks.learning")}
-        </span>
-        <span>
-          <i className="seg-review" />
-          {t("decks.review")}
-        </span>
       </div>
-    </>
-  );
-}
-
-/** Four tiles beside "due today": 30-day retention, cards learned, this week's retention, time per card. */
-function MemoryTiles({ stats }: { stats: Stats | null }) {
-  const t = useT();
-  const lang = useLang();
-  const n = (v: number) => formatNumber(v, lang);
-  const r30 = stats?.retention.last30Days.rate ?? null;
-  const r7 = stats?.retention.last7Days.rate ?? null;
-  const pct30 = r30 === null ? null : Math.round(r30 * 1000) / 10;
-  const ok = pct30 !== null && pct30 >= TARGET - 2;
-  const totals = stats?.totals;
-  const all = totals ? totals.new + totals.learning + totals.review : 0;
-  const learned = totals ? totals.learning + totals.review : 0;
-  const frac = all ? learned / all : 0;
-  const perCard = stats && stats.today.reviews ? stats.today.timeMs / stats.today.reviews / 1000 : null;
-  const pin = (r: number | null) => (r === null ? 0 : Math.min(100, Math.max(0, ((r * 100 - 70) / 30) * 100)));
-  return (
-    <div className="mem-tiles" aria-label={t("home.memory")} role="group">
-        <section className="blk m m-gauge">
-          <span className="m-l">{t("home.retention30")}</span>
-          <Gauge value={pct30} target={TARGET} ok={ok} />
-          <span className="m-v m-c">
-            {pct30 === null ? "—" : n(Math.round(pct30))}
-            <small>%</small>
-          </span>
-          <span className="m-d m-c">
-            {pct30 === null ? t("stats.noData") : t(ok ? "home.onTarget" : "home.belowTarget", { goal: TARGET })}
-          </span>
-        </section>
-        <section className="blk m">
-          <span className="m-l">{t("home.learned")}</span>
-          <div className="m-row">
-            <Jar fraction={frac} />
-            <div>
-              <span className="m-v">{n(learned)}</span>
-              <span className="m-d">{t("home.learnedSub", { pct: Math.round(frac * 100) })}</span>
-            </div>
-          </div>
-        </section>
-        <section className="blk m">
-          <span className="m-l">{t("home.week")}</span>
-          <span className="m-v">
-            {r7 === null ? "—" : n(Math.round(r7 * 100))}
-            <small>%</small>
-          </span>
-          <div className="ruler">
-            <div className="ruler-bar">
-              <i style={{ width: `${pin(r7)}%` }} />
-            </div>
-            {[70, 80, 90, 100].map((v) => (
-              <span key={v} className="ruler-tick" style={{ left: `${((v - 70) / 30) * 100}%` }}>
-                {v}%
-              </span>
-            ))}
-            {r7 !== null && <span className="ruler-pin" style={{ left: `${pin(r7)}%` }} />}
-          </div>
-          <span className="m-d">{t("home.weekSub")}</span>
-        </section>
-        <section className="blk m">
-          <span className="m-l">{t("home.perCard")}</span>
-          <div className="m-row">
-            <Stopwatch seconds={perCard} />
-            <div>
-              <span className="m-v">
-                {perCard === null ? "—" : perCard.toFixed(1)}
-                <small>{t("home.unitSec")}</small>
-              </span>
-              <span className="m-d">{t("home.perCardSub")}</span>
-            </div>
-          </div>
-        </section>
+      <div className="heatmap-foot" aria-hidden="true">
+        {monthMarks.map((m, i) => (
+          <span key={i}>{m}</span>
+        ))}
+        <span>{t("stats.todayLabel")}</span>
+      </div>
     </div>
   );
 }
@@ -445,7 +295,7 @@ function DeckRows(props: { deck: DeckNode; depth: number; color: string; onRenam
               aria-label={t(collapsed ? "decks.expand" : "decks.collapse", { name: deck.shortName })}
               onClick={() => updateSettings((s) => ({ collapsedDecks: { ...s.collapsedDecks, [key]: !collapsed } }))}
             >
-              <Icon name={collapsed ? "chevronRight" : "chevronDown"} size={16} />
+              <Icon name={collapsed ? "chevronRight" : "chevronDown"} size={15} />
             </button>
           ) : (
             <span className="twisty-space" />
