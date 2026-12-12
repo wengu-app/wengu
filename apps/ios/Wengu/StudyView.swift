@@ -1,0 +1,193 @@
+import SwiftUI
+
+extension Rating {
+    var title: String {
+        switch self {
+        case .again: "重来"
+        case .hard: "困难"
+        case .good: "良好"
+        case .easy: "简单"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .again: .seal
+        case .hard: .goldInk
+        case .good: .greenInk
+        case .easy: .blueInk
+        }
+    }
+}
+
+struct StudyView: View {
+    var deck: Deck?
+    @Environment(LibraryStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("intervals") private var intervals = true
+    @State private var queue: [Int] = []
+    @State private var answered: [Card] = []
+    @State private var revealed = false
+    @State private var start = Date.now
+    @State private var loaded = false
+
+    private var current: Card? {
+        store.library.cards.first { $0.id == queue.first }
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                ProgressView(value: Double(answered.count), total: Double(max(1, answered.count + queue.count)))
+                    .tint(.seal).padding(.top, 14)
+                    .accessibilityLabel("本轮进度")
+                if let card = current {
+                    face(card).id(card.id)
+                    controls(card)
+                        .frame(minHeight: 76)
+                        .padding(.bottom, 18)
+                } else if loaded {
+                    completion
+                }
+            }
+            // Let the miniature question fade out before the full-size text appears.
+            .opacity(loaded ? 1 : 0)
+            .animation(deck == nil && !reduceMotion ? .easeOut(duration: 0.10).delay(0.08) : nil, value: loaded)
+            .padding(.horizontal, 22)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.paper)
+            .foregroundStyle(Color.ink)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("结束复习", systemImage: "xmark") { dismiss() }.accessibilityIdentifier("closeStudy")
+                }
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 3) {
+                        Text(deck?.name ?? "全部卡组").font(.headline).lineLimit(1)
+                        Text("本轮剩余 \(queue.count) 张").font(.caption).monospacedDigit().foregroundStyle(Color.muted)
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("撤销评分", systemImage: "arrow.uturn.backward", action: undo)
+                        .disabled(answered.isEmpty).accessibilityIdentifier("undo")
+                }
+            }
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: revealed) { _, new in new }
+        .sensoryFeedback(.selection, trigger: answered.count)
+        .onAppear {
+            guard !loaded else { return }
+            loadQueue()
+            loaded = true
+        }
+    }
+
+    private func loadQueue() {
+        queue = store.library.studyQueue(deck?.id).map(\.id)
+        answered = []
+        start = .now
+    }
+
+    private func face(_ card: Card) -> some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                if let parent = store.library.decks.first(where: { $0.id == card.deckId }) {
+                    Text(parent.name).font(.subheadline).foregroundStyle(Color.muted).padding(.bottom, 30)
+                }
+                Text(card.question)
+                    .font(.system(size: card.question.count < 4 ? 62 : 32, design: .serif))
+                    .lineSpacing(6)
+                    .accessibilityIdentifier("question")
+                if revealed {
+                    HStack(spacing: 12) {
+                        Rectangle().fill(Color.rule).frame(height: 1)
+                        Image("Mark").resizable().scaledToFit().frame(width: 19, height: 13).foregroundStyle(Color.seal)
+                        Rectangle().fill(Color.rule).frame(height: 1)
+                    }.frame(maxWidth: 168).padding(.vertical, 35)
+                    Text(card.answer).font(.title2.weight(.medium)).lineSpacing(5).accessibilityIdentifier("answer")
+                    if !card.note.isEmpty {
+                        Text(card.note).font(.body).foregroundStyle(Color.muted).lineSpacing(8).padding(.top, 22)
+                    }
+                }
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 6)
+            .padding(.top, 96).padding(.bottom, 30)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .contentShape(Rectangle())
+        .onTapGesture { if !revealed { reveal() } }
+    }
+
+    @ViewBuilder private func controls(_ card: Card) -> some View {
+        if revealed {
+            GlassEffectContainer(spacing: 6) {
+                HStack(spacing: 8) {
+                    ForEach(Rating.allCases, id: \.self) { rating in
+                        Button {
+                            rate(card, rating)
+                        } label: {
+                            VStack(spacing: 5) {
+                                Text(rating.title).font(.headline).foregroundStyle(rating.color)
+                                if intervals {
+                                    Text(DemoInterval(card.state, rating).label).monospacedDigit()
+                                        .font(.caption).foregroundStyle(Color.muted)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 64)
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain).glassEffect(.regular.interactive())
+                        .accessibilityIdentifier("rate-\(rating.rawValue)")
+                    }
+                }
+            }
+        } else {
+            PrimaryButton("显示答案", action: reveal).accessibilityIdentifier("reveal")
+        }
+    }
+
+    private var completion: some View {
+        VStack(spacing: 14) {
+            Spacer()
+            Image(systemName: "checkmark.circle").font(.system(size: 44, weight: .light)).foregroundStyle(Color.seal)
+            Text("本轮复习完成").font(.title.bold())
+            Text("已复习 \(answered.count) 张").foregroundStyle(Color.muted)
+            TimelineView(.periodic(from: .now, by: 5)) { time in
+                if !store.library.queue(deck?.id, now: time.date).isEmpty {
+                    Button("继续学习", action: loadQueue).buttonStyle(.glass)
+                } else if let due = store.library.nextLearning(in: deck?.id, now: time.date) {
+                    Text("下一张学习卡在 \(due, style: .time) 到期").font(.subheadline).foregroundStyle(Color.muted)
+                }
+            }
+            Spacer()
+            PrimaryButton("完成") { dismiss() }.padding(.bottom, 24)
+        }.frame(maxWidth: .infinity)
+    }
+
+    private func reveal() {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { revealed = true }
+    }
+
+    private func rate(_ card: Card, _ rating: Rating) {
+        guard revealed, card.id == queue.first else { return }
+        let input = AnswerInput(itemId: card.id, rating: rating,
+                                takenMs: max(0, Int(Date.now.timeIntervalSince(start) * 1000)), deckId: deck?.id)
+        guard store.answer(input) else { return }
+        revealed = false
+        answered.append(card)
+        queue.removeFirst()
+        start = .now
+    }
+
+    private func undo() {
+        guard let card = answered.last, store.undoAnswer(previous: card) else { return }
+        answered.removeLast()
+        queue.insert(card.id, at: 0)
+        revealed = true
+        start = .now
+    }
+}

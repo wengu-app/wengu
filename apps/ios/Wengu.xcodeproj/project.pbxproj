@@ -1,0 +1,310 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		F6F4DA8D93E88A08220E03B7 /* Project */ = {
+			isa = PBXProject;
+			attributes = { BuildIndependentTargetsInParallel = YES; };
+			buildConfigurationList = EA4CB304C2116E38EA8A7F98 /* Project configurations */;
+			compatibilityVersion = "Xcode 16.0";
+			developmentRegion = "zh-Hans";
+			knownRegions = ("zh-Hans", en, Base,);
+			mainGroup = E96857C58F716104CAEAD648 /* Root */;
+			productRefGroup = FE0A091FDBFB3E9C31B7A1BD /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = ( F3096658DD66A6DFB9891F9D /* Wengu */, D22F5B4D944730C1C7D55F54 /* WenguTests */, D6A0B6442D215D3D85529F2E /* WenguUITests */, );
+		};
+		E96857C58F716104CAEAD648 /* Root */ = {
+			isa = PBXGroup;
+			children = ( FFA98A2BD61ECE38EDD9C2C8 /* Wengu files */, E3826725F146D144796C4824 /* WenguTests files */, 085C5FC705482200488E45A9 /* WenguUITests files */, FE0A091FDBFB3E9C31B7A1BD /* Products */, );
+			sourceTree = "<group>";
+		};
+		FE0A091FDBFB3E9C31B7A1BD /* Products */ = {
+			isa = PBXGroup;
+			children = ( FC3A98D7FE9667B8D0AFF747 /* Wengu.app */, 7C600FEE690DAA23935DF9ED /* WenguTests.xctest */, BF83AFBDAABE177003F291E8 /* WenguUITests.xctest */, );
+			name = Products;
+			sourceTree = "<group>";
+		};
+		40609A412964FFB79DAE9C3A /* Project Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = iphoneos;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				SWIFT_VERSION = 6.0;
+				CLANG_ENABLE_MODULES = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				MARKETING_VERSION = 0.1.0;
+				CURRENT_PROJECT_VERSION = 1;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+			};
+			name = Debug;
+		};
+		24B7DFA423B1C8A2130AE03E /* Project Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = iphoneos;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				SWIFT_VERSION = 6.0;
+				CLANG_ENABLE_MODULES = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				MARKETING_VERSION = 0.1.0;
+				CURRENT_PROJECT_VERSION = 1;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		EA4CB304C2116E38EA8A7F98 /* Project configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = ( 40609A412964FFB79DAE9C3A /* Project Debug */, 24B7DFA423B1C8A2130AE03E /* Project Release */, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FFA98A2BD61ECE38EDD9C2C8 /* Wengu files */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Wengu;
+			sourceTree = "<group>";
+		};
+		FC3A98D7FE9667B8D0AFF747 /* Wengu.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = Wengu.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		7E8AF87AE6EC68E45EF7068F /* Wengu Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FC10B975D31E8595E46DE6FB /* Wengu Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F461670785C148965A06BCC4 /* Wengu Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F3096658DD66A6DFB9891F9D /* Wengu */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8A9B6803772D648A6205641D /* Wengu configurations */;
+			buildPhases = ( 7E8AF87AE6EC68E45EF7068F /* Wengu Sources */, FC10B975D31E8595E46DE6FB /* Wengu Frameworks */, F461670785C148965A06BCC4 /* Wengu Resources */, );
+			buildRules = ();
+			dependencies = ( );
+			fileSystemSynchronizedGroups = ( FFA98A2BD61ECE38EDD9C2C8 /* Wengu files */, );
+			name = Wengu;
+			productName = Wengu;
+			productReference = FC3A98D7FE9667B8D0AFF747 /* Wengu.app */;
+			productType = "com.apple.product-type.application";
+		};
+		8805B220508D42CCE3394990 /* Wengu Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = dev.wengu.ios;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				INFOPLIST_KEY_CFBundleDisplayName = "温故";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "连接你指定的局域网温故服务器。";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
+			};
+			name = Debug;
+		};
+		3E45D5154C5DD21EE5D5AC1F /* Wengu Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = dev.wengu.ios;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				INFOPLIST_KEY_CFBundleDisplayName = "温故";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "连接你指定的局域网温故服务器。";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
+			};
+			name = Release;
+		};
+		8A9B6803772D648A6205641D /* Wengu configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = ( 8805B220508D42CCE3394990 /* Wengu Debug */, 3E45D5154C5DD21EE5D5AC1F /* Wengu Release */, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E3826725F146D144796C4824 /* WenguTests files */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = WenguTests;
+			sourceTree = "<group>";
+		};
+		7C600FEE690DAA23935DF9ED /* WenguTests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = WenguTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		CC99A9D2CD915BBEE7EC63AA /* WenguTests Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7BAA3775C4B1C399309F038F /* WenguTests Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5387966C04297C892F2349E4 /* WenguTests Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		774397E0CCDB63FA8F384175 /* WenguTests proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F6F4DA8D93E88A08220E03B7 /* Project */;
+			proxyType = 1;
+			remoteGlobalIDString = F3096658DD66A6DFB9891F9D;
+			remoteInfo = Wengu;
+		};
+		F974FAB06EF88B25D68624F3 /* WenguTests dependency */ = {
+			isa = PBXTargetDependency;
+			target = F3096658DD66A6DFB9891F9D /* Wengu */;
+			targetProxy = 774397E0CCDB63FA8F384175 /* WenguTests proxy */;
+		};
+		D22F5B4D944730C1C7D55F54 /* WenguTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3DCC097C30FDFFACD8E8C470 /* WenguTests configurations */;
+			buildPhases = ( CC99A9D2CD915BBEE7EC63AA /* WenguTests Sources */, 7BAA3775C4B1C399309F038F /* WenguTests Frameworks */, 5387966C04297C892F2349E4 /* WenguTests Resources */, );
+			buildRules = ();
+			dependencies = ( F974FAB06EF88B25D68624F3 /* WenguTests dependency */, );
+			fileSystemSynchronizedGroups = ( E3826725F146D144796C4824 /* WenguTests files */, );
+			name = WenguTests;
+			productName = WenguTests;
+			productReference = 7C600FEE690DAA23935DF9ED /* WenguTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		8AA93B4597D957C3700BA925 /* WenguTests Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = dev.wengu.ios.tests;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Wengu.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Wengu";
+				BUNDLE_LOADER = "$(TEST_HOST)";
+			};
+			name = Debug;
+		};
+		5DC714AA58199206D69C6285 /* WenguTests Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = dev.wengu.ios.tests;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Wengu.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Wengu";
+				BUNDLE_LOADER = "$(TEST_HOST)";
+			};
+			name = Release;
+		};
+		3DCC097C30FDFFACD8E8C470 /* WenguTests configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = ( 8AA93B4597D957C3700BA925 /* WenguTests Debug */, 5DC714AA58199206D69C6285 /* WenguTests Release */, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		085C5FC705482200488E45A9 /* WenguUITests files */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = WenguUITests;
+			sourceTree = "<group>";
+		};
+		BF83AFBDAABE177003F291E8 /* WenguUITests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = WenguUITests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		FF6A3E13EE174C26379CAB2D /* WenguUITests Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CD541165327A25BD3DB0BBB7 /* WenguUITests Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6FBE49591247FA2F7B1E50CB /* WenguUITests Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6C8BD28A3B1ABA08977B80CB /* WenguUITests proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F6F4DA8D93E88A08220E03B7 /* Project */;
+			proxyType = 1;
+			remoteGlobalIDString = F3096658DD66A6DFB9891F9D;
+			remoteInfo = Wengu;
+		};
+		CF2D1A088AEC837285931A7D /* WenguUITests dependency */ = {
+			isa = PBXTargetDependency;
+			target = F3096658DD66A6DFB9891F9D /* Wengu */;
+			targetProxy = 6C8BD28A3B1ABA08977B80CB /* WenguUITests proxy */;
+		};
+		D6A0B6442D215D3D85529F2E /* WenguUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F4C991205160929C1F04A372 /* WenguUITests configurations */;
+			buildPhases = ( FF6A3E13EE174C26379CAB2D /* WenguUITests Sources */, CD541165327A25BD3DB0BBB7 /* WenguUITests Frameworks */, 6FBE49591247FA2F7B1E50CB /* WenguUITests Resources */, );
+			buildRules = ();
+			dependencies = ( CF2D1A088AEC837285931A7D /* WenguUITests dependency */, );
+			fileSystemSynchronizedGroups = ( 085C5FC705482200488E45A9 /* WenguUITests files */, );
+			name = WenguUITests;
+			productName = WenguUITests;
+			productReference = BF83AFBDAABE177003F291E8 /* WenguUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		02531D96344A8A3EFD91A2F6 /* WenguUITests Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = dev.wengu.ios.uitests;
+				TEST_TARGET_NAME = Wengu;
+			};
+			name = Debug;
+		};
+		F32719544A2F156D92BAE96B /* WenguUITests Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = dev.wengu.ios.uitests;
+				TEST_TARGET_NAME = Wengu;
+			};
+			name = Release;
+		};
+		F4C991205160929C1F04A372 /* WenguUITests configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = ( 02531D96344A8A3EFD91A2F6 /* WenguUITests Debug */, F32719544A2F156D92BAE96B /* WenguUITests Release */, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+	};
+	rootObject = F6F4DA8D93E88A08220E03B7 /* Project */;
+}
