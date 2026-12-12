@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Wengu" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F5F3EE</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorAccent">#B84222</item>
+    </style>
+</resources>

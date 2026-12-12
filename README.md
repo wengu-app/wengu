@@ -69,6 +69,8 @@
 
 ## 当前开发状态
 
+Android 原生原型支持本机示例卡组、复习与撤销、制卡、检索、统计、外观设置及 HTTPS 自部署服务器连接验证。使用演示间隔，尚未接入 FSRS 和跨端卡片同步。云端构建与安装步骤见 [Android 说明](apps/android/README.md)。
+
 iOS 原生原型支持 iPhone 和 iPad，可使用本机示例卡组、复习评分与撤销、制卡与编辑、统计和自部署服务器连接验证。当前使用演示间隔，尚未接入 FSRS 和跨端卡片同步。
 
 M0 的导入导出、排期、沙箱和生成原型已完成。真实热门卡组（Ultimate Geography、MCAT、日语核心词汇等）的导入、渲染和导出往返已用 Anki 官方库逐项对照，结果一致；对照脚本是 `corepack pnpm --filter @wengu/anki verify:real <卡组路径>`。

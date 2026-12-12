@@ -1,0 +1,13 @@
+# 温故 Android
+
+独立的 Kotlin + Jetpack Compose 工程，支持 Android 8.0（API 26）及以上。使用 JDK 17、Gradle 8.11.1、Android SDK 35。
+
+推送 Android 代码到 `android/native` 后，在 GitHub Actions 的 Android 任务里下载 Wengu-Android，解压得到调试 APK。工作流使用临时调试签名，跨次构建可能无法覆盖安装。若要保留本机数据，请勿卸载或清除应用存储。暂时只使用示例数据验收。
+
+已有 Android 环境时，在本目录执行 `gradle :app:assembleDebug :app:testDebugUnitTest`。
+
+- 首次启动生成 4 个卡组、24 张卡和模拟复习历史。首页按队列显示扇形卡片，宽屏并排显示卡组和今日复习。
+- 学习日从设备本地时间凌晨 4 点开始。全库优先展示一张新卡，单组沿用原顺序。四档评分、逐步撤销和统计均保存在本机。
+- 在卡片页按问题、答案或笔记检索。点按卡片可编辑或换组，点右侧按钮暂停或恢复。
+- 设置中可更换外观、隐藏评分间隔。自部署服务器连接只支持 HTTPS 根地址，只读取 `GET /api/v1/head`，验证后使用 Android Keystore 密钥加密保存连接。
+- 当前是双面纯文本示例库。与 iOS 示例相同，使用演示间隔，尚未接入正式 FSRS、媒体或资料库同步。不要用它保存唯一一份学习资料。
