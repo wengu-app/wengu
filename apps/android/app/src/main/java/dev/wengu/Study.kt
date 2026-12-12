@@ -49,8 +49,7 @@ fun Study(store: Store, library: Library) {
                     }
                 }
                 if (info) AlertDialog(onDismissRequest = { info = false }, title = { Title("排期依据") },
-                    text = { Text(session.why.joinToString("
-")) },
+                    text = { Text(session.why.joinToString("\n")) },
                     confirmButton = { TextButton({ info = false }) { Text("好") } })
             }
             Action(Icons.AutoMirrored.Outlined.Undo, "撤销评分", session.canUndo && !store.saving, store::undo)

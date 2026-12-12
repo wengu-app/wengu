@@ -151,7 +151,7 @@ fun Editor(store: Store, library: Library) {
             val name = JSONObject(store.engine.request(JSONObject().put("op", "media")
                 .put("name", "${java.util.UUID.randomUUID()}.$suffix").put("body", data))).getString("name")
             rich = true
-            question += if (mime.startsWith("audio/")) "[sound:$name]" else "<img src="$name">"
+            question += if (mime.startsWith("audio/")) "[sound:$name]" else "<img src=\"$name\">"
         }
     }
     if (deleting && original != null) AlertDialog(onDismissRequest = { deleting = false },
