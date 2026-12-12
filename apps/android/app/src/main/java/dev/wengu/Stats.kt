@@ -13,19 +13,20 @@ import java.time.LocalDate
 import kotlin.math.roundToInt
 
 @Composable
-fun Stats(library: Library, now: Long, wide: Boolean) {
-    val today = studyDay(now)
-    val days = remember(library, today) { library.history.groupBy { studyDay(it.at) } }
-    val month = days.filterKeys { it in today.minusDays(29)..today }.values.flatten()
-    val reviews = month.filter { it.wasReview }
-    val retention = if (reviews.isEmpty()) "—" else
-        "${(100.0 * reviews.count { it.grade != Grade.Again } / reviews.size).roundToInt()}%"
+fun Stats(store: Store, now: Long, wide: Boolean) {
+    var value by remember { mutableStateOf<Report?>(null) }
+    LaunchedEffect(now) {
+        try { value = store.stats() }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { store.error = e.message }
+    }
+    val report = value ?: return
     Column {
         Header("统计")
         Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(23.dp)) {
             Row {
-                listOf("今日复习" to "${days[today].orEmpty().size}", "近 30 天" to "${month.size}", "记住率" to retention)
+                listOf("今日复习" to "${report.today}", "近 30 天" to "${report.month}", "记住率" to report.retention)
                     .forEach { (name, value) ->
                         Column(Modifier.weight(1f)) {
                             Caption(name)
@@ -36,20 +37,20 @@ fun Stats(library: Library, now: Long, wide: Boolean) {
             HorizontalDivider()
             if (wide) {
                 Row(horizontalArrangement = Arrangement.spacedBy(64.dp)) {
-                    Box(Modifier.weight(1f)) { Rhythm(today, days) }
-                    Box(Modifier.weight(1f)) { Ratings(month) }
+                    Box(Modifier.weight(1f)) { Rhythm(report.history) }
+                    Box(Modifier.weight(1f)) { Ratings(report) }
                 }
             } else {
-                Rhythm(today, days)
+                Rhythm(report.history)
                 HorizontalDivider()
-                Ratings(month)
+                Ratings(report)
             }
         }
     }
 }
 
 @Composable
-private fun Rhythm(today: LocalDate, days: Map<LocalDate, List<Review>>) {
+private fun Rhythm(days: List<Day>) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Title("复习节律", Modifier.weight(1f))
@@ -60,8 +61,8 @@ private fun Rhythm(today: LocalDate, days: Map<LocalDate, List<Review>>) {
             repeat(16) { week ->
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     repeat(7) { day ->
-                        val date = today.minusDays((111 - week * 7 - day).toLong())
-                        val count = days[date].orEmpty().size
+                        val date = days[week * 7 + day]
+                        val count = date.reviews
                         val alpha = when (count) {
                             0 -> .06f
                             in 1..3 -> .2f
@@ -71,33 +72,33 @@ private fun Rhythm(today: LocalDate, days: Map<LocalDate, List<Review>>) {
                         }
                         val shape = RoundedCornerShape(3.dp)
                         Box(Modifier.aspectRatio(1f).background(ink.copy(alpha = alpha), shape)
-                            .then(if (date == today) Modifier.border(1.5.dp, seal, shape) else Modifier)
-                            .semantics { contentDescription = "$date 复习 $count 次" })
+                            .then(if (date == days.last()) Modifier.border(1.5.dp, seal, shape) else Modifier)
+                            .semantics { contentDescription = "${dateLabel(date.dayStartMs, "M月d日")} 复习 $count 次" })
                     }
                 }
             }
         }
         Row(Modifier.padding(top = 9.dp)) {
-            Caption(dateLabel(today.minusDays(111).startMs(), "M月d日"), Modifier.weight(1f))
+            Caption(dateLabel(days.first().dayStartMs, "M月d日"), Modifier.weight(1f))
             Caption("今天")
         }
     }
 }
 
 @Composable
-private fun Ratings(month: List<Review>) {
+private fun Ratings(report: Report) {
     Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Title("近 30 天评分")
         Grade.entries.forEach { grade ->
-            val count = month.count { it.grade == grade }
+            val count = report.ratings[grade.ordinal]
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(grade.label, fontSize = 15.sp)
-                LinearProgressIndicator(progress = { count.toFloat() / maxOf(1, month.size) },
+                LinearProgressIndicator(progress = { count.toFloat() / maxOf(1, report.month) },
                     modifier = Modifier.weight(1f).padding(horizontal = 18.dp).height(7.dp), color = grade.tint,
                     trackColor = palette.outlineVariant, gapSize = 0.dp, drawStopIndicator = {})
                 Text("$count", Modifier.widthIn(min = 28.dp))
             }
         }
-        Caption("记住率按近 30 天复习卡中选择「困难」「良好」或「简单」的比例计算。统计包含示例记录，每天凌晨 4 点更新日期。")
+        Caption("记住率按近 30 天复习卡中选择「困难」「良好」或「简单」的比例计算。每天凌晨 4 点更新日期。")
     }
 }

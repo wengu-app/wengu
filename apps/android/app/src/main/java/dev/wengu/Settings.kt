@@ -49,7 +49,7 @@ fun Settings(store: Store) {
                 Icon(Icons.Outlined.ChevronRight, null, tint = muted)
             }
         }
-        Caption("当前使用本机示例库。新建卡片和复习进度保存在此设备上，评分间隔为演示值。")
+        Caption("卡片和复习记录保存在本机。复习间隔由 FSRS 根据评分计算。")
     }
 }
 
@@ -86,7 +86,7 @@ fun ServerSettings(store: Store) {
             Text(connection.address)
             Text("资料库版本  ${connection.head.rev}")
         }
-        Caption("仅验证连接并读取资料库版本。访问密钥在本机加密保存，示例卡片不会上传。")
+        Caption("仅验证连接并读取资料库版本。访问密钥在本机加密保存，卡片不会上传。")
         Primary(if (busy) "请稍候…" else if (connection == null) "验证并保存" else "重新验证",
             enabled = !busy && !unreadable && (connection != null || (address.isNotBlank() && key.isNotBlank()))) {
             busy = true

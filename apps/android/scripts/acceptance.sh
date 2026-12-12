@@ -31,6 +31,9 @@ adb install -t app/build/outputs/apk/debug/app-debug.apk
 adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 
 package=dev.wengu.android.debug
+adb shell am instrument -w -r -e class dev.wengu.EngineTest \
+  "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee "$RUNNER_TEMP/engine.txt"
+grep -Eq 'OK \([0-9]+ tests?\)' "$RUNNER_TEMP/engine.txt"
 failures=0
 for scene in review deck create manage appearance; do
   echo "::group::$scene"

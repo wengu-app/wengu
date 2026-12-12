@@ -158,7 +158,8 @@ private fun Wengu(store: Store) {
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
             value = System.currentTimeMillis()
-            delay(5000)
+            delay(15000)
+            store.refresh()
         }
     }
     BackHandler(store.page != Page.Today) { store.back() }
@@ -183,8 +184,8 @@ private fun Wengu(store: Store) {
                                 }) {
                                     when (store.page) {
                                         Page.Today -> Home(store, library, now, wide)
-                                        Page.Cards, Page.Deck -> Browser(store, library, now)
-                                        Page.Stats -> Stats(library, now, wide)
+                                        Page.Cards, Page.Deck -> Browser(store, library)
+                                        Page.Stats -> Stats(store, now, wide)
                                         Page.Study -> Study(store, library, now)
                                         Page.Editor -> Editor(store, library)
                                         Page.Settings -> Settings(store)

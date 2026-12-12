@@ -29,7 +29,7 @@ fun dateLabel(now: Long, pattern: String): String = Instant.ofEpochMilli(now)
 fun Home(store: Store, library: Library, now: Long, wide: Boolean) {
     var menu by remember { mutableStateOf(false) }
     var creating by rememberSaveable { mutableStateOf(false) }
-    val queue = library.queue(null, now)
+    val queue = library.counts
     Column {
         Row(Modifier.fillMaxWidth().height(68.dp), verticalAlignment = Alignment.CenterVertically) {
             Mark()
@@ -55,13 +55,13 @@ fun Home(store: Store, library: Library, now: Long, wide: Boolean) {
             Spacer(Modifier.height(8.dp))
             if (wide) {
                 Row(horizontalArrangement = Arrangement.spacedBy(64.dp)) {
-                    Box(Modifier.weight(1f)) { Today(store, queue, library, now) }
-                    Box(Modifier.weight(1f)) { Decks(store, library, now) }
+                    Box(Modifier.weight(1f)) { Today(store, queue, library) }
+                    Box(Modifier.weight(1f)) { Decks(store, library) }
                 }
             } else {
-                Today(store, queue, library, now)
+                Today(store, queue, library)
                 Spacer(Modifier.height(30.dp))
-                Decks(store, library, now)
+                Decks(store, library)
             }
         }
     }
@@ -69,12 +69,12 @@ fun Home(store: Store, library: Library, now: Long, wide: Boolean) {
 }
 
 @Composable
-fun Breakdown(queue: List<Card>) {
+fun Breakdown(queue: Counts) {
     Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(15.dp)) {
-        val new = queue.count { it.phase == Phase.New }
-        val review = queue.count { it.phase == Phase.Review }
-        listOf("新卡" to new, "学习中" to queue.size - new - review, "复习" to review)
+        val new = queue.new
+        val review = queue.review
+        listOf("新卡" to new, "学习中" to queue.learning, "复习" to review)
             .forEachIndexed { i, (name, total) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(7.dp).background(listOf(palette.secondary, seal, palette.tertiary)[i], CircleShape))
@@ -91,46 +91,42 @@ fun DueHint(due: Long?) {
 }
 
 @Composable
-private fun Today(store: Store, queue: List<Card>, library: Library, now: Long) {
-    val seconds = queue.sumOf { when (it.phase) {
-        Phase.New -> 25L
-        Phase.Review -> 9L
-        else -> 10L
-    } }
+private fun Today(store: Store, queue: Counts, library: Library) {
     Column {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(if (queue.isEmpty()) "本轮已完成" else "今日待复习", fontSize = 20.sp, fontWeight = FontWeight.Medium)
+                Text(if (queue.total == 0 && library.total > 0) "本轮已完成" else "今日待复习", fontSize = 20.sp, fontWeight = FontWeight.Medium)
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text("${queue.size}", fontSize = 66.sp, lineHeight = 76.sp, fontFamily = FontFamily.Serif)
+                    Text("${queue.total}", fontSize = 66.sp, lineHeight = 76.sp, fontFamily = FontFamily.Serif)
                     Caption(" 张", Modifier.padding(bottom = 10.dp))
                 }
-                if (queue.isNotEmpty()) {
+                if (queue.total > 0) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.Schedule, null, Modifier.size(15.dp), tint = muted)
-                        Caption(" 约 ${max(1, (seconds / 60.0).roundToInt())} 分钟")
+                        Caption(" 约 ${queue.minutes} 分钟")
                     }
                 }
             }
             Box(Modifier.weight(1.2f)) {
-                if (queue.isNotEmpty()) Fan(queue)
+                if (queue.total > 0) Fan(queue, library.question.orEmpty())
                 else Icon(Icons.Outlined.CheckCircle, null, Modifier.align(Alignment.Center).size(68.dp), tint = palette.tertiary)
             }
         }
         Breakdown(queue)
-        if (queue.isNotEmpty()) Primary("开始复习", true) { store.start() }
-        else DueHint(library.nextLearning(null, now))
+        if (queue.total > 0) Primary("开始复习", true) { store.start() }
+        else if (library.total == 0) Primary("添加第一张卡片", true) { store.editor() }
+        else DueHint(library.nextDue)
     }
 }
 
 @Composable
-private fun Fan(queue: List<Card>) {
+private fun Fan(queue: Counts, question: String) {
     val spread = remember { Animatable(0f) }
     LaunchedEffect(Unit) { spread.animateTo(1f, tween(1250, easing = CubicBezierEasing(.31f, .29f, .28f, 1f))) }
-    val groups = listOf(queue.count { it.phase == Phase.New }, queue.count { it.phase == Phase.Review })
-    val gaps = queue.size - 1
+    val groups = listOf(queue.new, queue.review)
+    val gaps = queue.total - 1
     val angle = 70 * (gaps / (gaps + 48.0)).pow(.65)
-    val layers = min(40, queue.size)
+    val layers = min(40, queue.total)
     BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1.5f), contentAlignment = Alignment.Center) {
         val unit = maxWidth / 180
         repeat(layers) { i ->
@@ -140,7 +136,7 @@ private fun Fan(queue: List<Card>) {
             val rad = Math.toRadians(a)
             val tint = when {
                 (fraction * gaps).roundToInt() < groups[0] -> palette.secondary
-                (fraction * gaps).roundToInt() >= queue.size - groups[1] -> palette.tertiary
+                (fraction * gaps).roundToInt() >= queue.total - groups[1] -> palette.tertiary
                 else -> seal
             }
             val shape = RoundedCornerShape(unit * 5)
@@ -156,7 +152,7 @@ private fun Fan(queue: List<Card>) {
                 .padding(1.dp).border(.6.dp, Color.White.copy(alpha = .52f), shape),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 if (top) {
-                    Text(queue.first().question, Modifier.padding(horizontal = 4.dp), fontFamily = FontFamily.Serif,
+                    Text(question, Modifier.padding(horizontal = 4.dp), fontFamily = FontFamily.Serif,
                         maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = (unit.value * 11).sp,
                         lineHeight = (unit.value * 13).sp)
                     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -172,13 +168,13 @@ private fun Fan(queue: List<Card>) {
 
 @Composable
 fun Cover(deck: Deck) {
-    val tint = listOf(seal, palette.secondary, palette.tertiary, palette.error)[(deck.id - 1) % 4]
+    val tint = listOf(seal, palette.secondary, palette.tertiary, palette.error)[deck.cover.mod(4)]
     Box(Modifier.size(41.dp, 47.dp).clip(RoundedCornerShape(6.dp)).background(tint.copy(alpha = .12f))) {
         Box(Modifier.padding(start = 6.dp).width(1.dp).fillMaxHeight().background(tint.copy(alpha = .3f)))
         Box(Modifier.padding(start = 5.dp).align(Alignment.Center)) {
-            when (deck.id) {
-                1, 2 -> Text(if (deck.id == 1) "あ" else "Aa", color = tint, fontSize = 19.sp, fontFamily = FontFamily.Serif)
-                else -> Icon(when (deck.id) {
+            when (deck.cover) {
+                1, 2 -> Text(if (deck.cover == 1) "あ" else "Aa", color = tint, fontSize = 19.sp, fontFamily = FontFamily.Serif)
+                else -> Icon(when (deck.cover) {
                     3 -> Icons.Outlined.Eco
                     4 -> Icons.Outlined.AccountBalance
                     else -> Icons.Outlined.BookmarkBorder
@@ -189,11 +185,11 @@ fun Cover(deck: Deck) {
 }
 
 @Composable
-private fun Decks(store: Store, library: Library, now: Long) {
+private fun Decks(store: Store, library: Library) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Title("我的卡组", Modifier.weight(1f))
-            Caption("${library.decks.size} 组 · ${library.cards.size} 张")
+            Caption("${library.decks.size} 组 · ${library.total} 张")
         }
         Spacer(Modifier.height(6.dp))
         library.decks.forEachIndexed { i, deck ->
@@ -206,9 +202,9 @@ private fun Decks(store: Store, library: Library, now: Long) {
                 Column(Modifier.weight(1f).padding(horizontal = 15.dp)) {
                     Text(deck.name, fontWeight = FontWeight.Medium, fontSize = 17.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Caption("共 ${library.cardsIn(deck.id).size} 张")
+                    Caption("共 ${deck.total} 张")
                 }
-                val count = library.queue(deck.id, now).size
+                val count = deck.counts.total
                 if (count > 0) Text("$count", fontSize = 17.sp)
                 else Icon(Icons.Outlined.Check, "已完成", tint = palette.tertiary)
                 Icon(Icons.Outlined.ChevronRight, null, Modifier.padding(start = 8.dp).size(19.dp), tint = muted)

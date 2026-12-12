@@ -69,7 +69,7 @@
 
 ## 当前开发状态
 
-Android 原生原型支持本机示例卡组、复习与撤销、制卡、检索、统计、外观设置及 HTTPS 自部署服务器连接验证。使用演示间隔，尚未接入 FSRS 和跨端卡片同步。云端构建与安装步骤见 [Android 说明](apps/android/README.md)。
+Android 原生端通过 QuickJS 调用 Web 共用的 TypeScript 引擎，支持 SQLite 本地存储、FSRS 复习与撤销、制卡、检索、统计和 HTTPS 自部署服务器连接验证。尚未接入跨端同步。云端构建与验收见 [Android 说明](apps/android/README.md)。
 
 iOS 原生原型支持 iPhone 和 iPad，可使用本机示例卡组、复习评分与撤销、制卡与编辑、统计和自部署服务器连接验证。当前使用演示间隔，尚未接入 FSRS 和跨端卡片同步。
 

@@ -16,13 +16,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 
 @Composable
-fun Browser(store: Store, library: Library, now: Long) {
-    val deck = store.deck
+fun Browser(store: Store, library: Library) {
+    val deck = library.decks.find { it.id == store.deck?.id }
     val query = store.query.trim()
-    val filtered = library.cardsIn(deck?.id).filter { card ->
-        query.isEmpty() || listOf(card.question, card.answer, card.note).any { it.contains(query, ignoreCase = true) }
+    var result by remember(deck?.id, query) { mutableStateOf<CardPage?>(null) }
+    var offset by remember(deck?.id, query) { mutableIntStateOf(0) }
+    LaunchedEffect(library, query, deck?.id, offset) {
+        try {
+            val page = store.browse(deck?.id, query, offset)
+            result = page.copy(cards = result?.cards.orEmpty().take(offset) + page.cards)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { store.error = e.message }
     }
-    val queue = library.queue(deck?.id, now)
+    val filtered = result?.cards.orEmpty()
     Column {
         Header(deck?.name ?: "卡片", if (deck != null) store::back else null) {
             Action(Icons.Outlined.Add, "添加卡片") { store.editor() }
@@ -36,12 +42,12 @@ fun Browser(store: Store, library: Library, now: Long) {
         key(query) {
             LazyColumn(Modifier.fillMaxWidth()) {
                 if (deck != null && query.isEmpty()) item {
-                    Breakdown(queue)
-                    if (queue.isNotEmpty()) Primary("复习 ${queue.size} 张", true) { store.start() }
-                    else DueHint(library.nextLearning(deck.id, now))
+                    Breakdown(deck.counts)
+                    if (deck.counts.total > 0) Primary("复习 ${deck.counts.total} 张", true) { store.start() }
+                    else DueHint(result?.nextDue)
                 }
-                item { Caption("${filtered.size} 张卡片", Modifier.padding(vertical = 15.dp)) }
-                if (filtered.isEmpty()) item {
+                item { Caption("${result?.total ?: 0} 张卡片", Modifier.padding(vertical = 15.dp)) }
+                if (result != null && filtered.isEmpty()) item {
                     Text(if (query.isEmpty()) "还没有卡片" else "没有匹配的卡片", color = muted,
                         modifier = Modifier.padding(vertical = 28.dp))
                 }
@@ -53,23 +59,26 @@ fun Browser(store: Store, library: Library, now: Long) {
                             Row(Modifier.fillMaxWidth().testTag("card-${card.id}").clickable(enabled = !store.saving) { store.editor(card) }
                                 .padding(start = 12.dp, end = 3.dp).padding(vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                if (deck == null) Cover(library.decks.first { it.id == card.deck })
+                                if (deck == null) Cover(library.decks.first { it.id == card.deckId })
                                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                                     Text(card.question, fontSize = 17.sp, fontWeight = FontWeight.Medium,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(card.answer, color = muted, fontSize = 14.sp, maxLines = 1,
                                         overflow = TextOverflow.Ellipsis)
                                 }
-                                IconButton(onClick = { store.save(library.upsert(card.copy(paused = !card.paused))) },
+                                IconButton(onClick = { store.save(card.copy(suspended = !card.suspended)) },
                                     enabled = !store.saving) {
-                                    if (card.paused) Icon(Icons.Outlined.PlayCircle, "恢复复习", tint = palette.error)
+                                    if (card.suspended) Icon(Icons.Outlined.PlayCircle, "恢复复习", tint = palette.error)
                                     else Icon(Icons.Outlined.PauseCircle, "暂停复习", Modifier.size(21.dp),
-                                        tint = if (card.due <= now) seal else muted.copy(alpha = .45f))
+                                        tint = if (card.due) seal else muted.copy(alpha = .45f))
                                 }
                             }
                             if (index < filtered.lastIndex) HorizontalDivider(Modifier.padding(start = 19.dp))
                         }
                     }
+                }
+                if (filtered.size < (result?.total ?: 0)) item {
+                    TextButton({ offset = filtered.size }) { Text("加载更多") }
                 }
             }
         }
@@ -79,18 +88,16 @@ fun Browser(store: Store, library: Library, now: Long) {
 @Composable
 fun Editor(store: Store, library: Library) {
     val original = store.editing
-    var deckId by rememberSaveable { mutableIntStateOf(original?.deck ?: store.deck?.id ?: library.decks.first().id) }
+    var deckId by rememberSaveable { mutableLongStateOf(original?.deckId ?: store.deck?.id ?: library.decks.first().id) }
     var question by rememberSaveable { mutableStateOf(original?.question.orEmpty()) }
     var answer by rememberSaveable { mutableStateOf(original?.answer.orEmpty()) }
     var note by rememberSaveable { mutableStateOf(original?.note.orEmpty()) }
-    var paused by rememberSaveable { mutableStateOf(original?.paused ?: false) }
+    var paused by rememberSaveable { mutableStateOf(original?.suspended ?: false) }
     var menu by remember { mutableStateOf(false) }
     Column {
         Header(if (original == null) "添加卡片" else "编辑卡片", store::back) {
             TextButton({
-                val card = original ?: Card((library.cards.maxOfOrNull { it.id } ?: 0) + 1, deckId, "", "")
-                store.save(library.upsert(card.copy(deck = deckId, question = question.trim(), answer = answer.trim(),
-                    note = note.trim(), paused = paused))) {
+                store.save(Card(original?.id ?: 0L, deckId, question, answer, note, paused)) {
                     if (original == null) store.query = ""
                     store.finishEditing()
                 }
@@ -133,19 +140,10 @@ fun Editor(store: Store, library: Library) {
 @Composable
 fun CreateDeck(store: Store, library: Library, dismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
-    val duplicate = library.decks.any { it.name.equals(name.trim(), ignoreCase = true) }
     AlertDialog(onDismissRequest = dismiss, title = { Title("新建卡组") }, text = {
         OutlinedTextField(name, { name = it }, Modifier.testTag("name"), singleLine = true,
-            label = { Text("卡组名称") }, isError = duplicate,
-            supportingText = { if (duplicate) Text("已有同名卡组") })
+            label = { Text("卡组名称") })
     }, confirmButton = {
-        TextButton({
-            val deck = Deck(library.decks.maxOf { it.id } + 1, name.trim())
-            store.save(library.copy(decks = library.decks + deck)) {
-                dismiss()
-                store.deck = deck
-                store.page = Page.Deck
-            }
-        }, enabled = name.isNotBlank() && !duplicate && !store.saving) { Text("新建") }
+        TextButton({ store.create(name, dismiss) }, enabled = name.isNotBlank() && !store.saving) { Text("新建") }
     }, dismissButton = { TextButton(dismiss) { Text("取消") } })
 }

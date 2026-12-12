@@ -2,28 +2,16 @@ package dev.wengu
 
 import android.app.Application
 import android.os.SystemClock
-import android.util.AtomicFile
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import java.io.File
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.*
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
+import org.json.JSONObject
 
 enum class Page { Today, Cards, Stats, Deck, Study, Editor, Settings, Server }
 
-data class Session(
-    val queue: List<Card>, val answered: List<Card> = emptyList(),
-    val revealed: Boolean = false, val started: Long = SystemClock.elapsedRealtime(),
-)
-
 class Store(app: Application) : AndroidViewModel(app) {
-    private val storage = AtomicFile(File(app.filesDir, "demo.json"))
     private val preferences = app.getSharedPreferences("appearance", 0)
     var appearance by mutableStateOf(preferences.getInt("appearance", 0))
         private set
@@ -37,50 +25,53 @@ class Store(app: Application) : AndroidViewModel(app) {
     var page by mutableStateOf(Page.Today)
     var deck by mutableStateOf<Deck?>(null)
     var session by mutableStateOf<Session?>(null)
+        private set
+    var revealed by mutableStateOf(false)
+    private var started = 0L
     var query by mutableStateOf("")
     var editing by mutableStateOf<Card?>(null)
     private var editorOrigin = Page.Today
+    private val engine = MobileEngine(app, app.filesDir.resolve("library.sqlite").path)
 
-    init {
-        viewModelScope.launch {
-            try {
-                library = withContext(Dispatchers.IO) {
-                    if (storage.baseFile.exists() || File(storage.baseFile.path + ".bak").exists()) {
-                        Json.decodeFromString<Library>(storage.readFully().decodeToString())
-                    } else sample(System.currentTimeMillis()).also { write(it) }
-                }
-            } catch (_: Exception) {
-                error = "本机资料读取失败。原文件已保留，请检查存储空间后重新打开。"
-            }
-        }
-    }
+    init { update { library = request("open") } }
+    override fun onCleared() { engine.close() }
 
-    private fun write(next: Library) {
-        val bytes = Json.encodeToString(next).encodeToByteArray()
-        val stream = storage.startWrite()
-        try {
-            stream.write(bytes)
-            storage.finishWrite(stream)
-        } catch (e: Exception) {
-            storage.failWrite(stream)
-            throw e
-        }
-    }
+    private suspend inline fun <reified T> request(op: String, params: JSONObject = JSONObject()): T =
+        decode(engine.request(params.put("op", op)))
 
-    fun save(next: Library, after: () -> Unit = {}) {
+    private fun update(action: suspend () -> Unit) {
         if (saving) return
         saving = true
         viewModelScope.launch {
-            try {
-                withContext(Dispatchers.IO) { write(next) }
-                library = next
-                after()
-            } catch (_: Exception) {
-                error = "保存失败，请检查可用空间后重试。"
-            } finally {
-                saving = false
-            }
+            try { action() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { error = e.message ?: "无法读写资料库" }
+            finally { saving = false }
         }
+    }
+
+    fun refresh() {
+        if (page == Page.Today || page == Page.Deck) viewModelScope.launch {
+            if (!saving) runCatching { request<Library>("home") }.onSuccess { if (!saving) library = it }
+        }
+    }
+
+    suspend fun browse(id: Long?, text: String, offset: Int): CardPage =
+        request("browse", JSONObject().put("deckId", id).put("query", text).put("offset", offset))
+
+    suspend fun stats(): Report = request("stats")
+
+    fun save(card: Card, after: () -> Unit = {}) = update {
+        library = request("save", JSONObject().put("card", JSONObject(wire.encodeToString(card))))
+        after()
+    }
+
+    fun create(name: String, dismiss: () -> Unit) = update {
+        val next = request<Library>("create", JSONObject().put("name", name))
+        library = next
+        deck = next.decks.first { it.id == next.createdId }
+        dismiss()
+        page = Page.Deck
     }
 
     fun theme(index: Int) {
@@ -98,6 +89,7 @@ class Store(app: Application) : AndroidViewModel(app) {
         page = when (page) {
             Page.Study -> {
                 session = null
+                update { library = request("home") }
                 if (deck == null) Page.Today else Page.Deck
             }
             Page.Editor -> editorOrigin
@@ -118,27 +110,19 @@ class Store(app: Application) : AndroidViewModel(app) {
         page = Page.Editor
     }
 
-    fun start() {
-        session = Session(library!!.queue(deck?.id, System.currentTimeMillis()))
+    private fun show(next: Session, reveal: Boolean = false) {
+        session = next
+        revealed = reveal
+        started = SystemClock.elapsedRealtime()
         page = Page.Study
     }
 
-    fun rate(card: Card, grade: Grade) {
-        val current = session ?: return
-        if (!current.revealed || current.queue.firstOrNull() != card || saving) return
-        val elapsed = SystemClock.elapsedRealtime() - current.started
-        val now = System.currentTimeMillis()
-        if (card.due > now) return
-        save(library!!.rate(card, grade, now, elapsed)) {
-            session = Session(current.queue.drop(1), current.answered + card)
-        }
+    fun start() = update { show(request("start", JSONObject().put("deckId", deck?.id))) }
+
+    fun rate(token: Long, grade: Grade) = update {
+        show(request("answer", JSONObject().put("token", token).put("rating", grade.ordinal + 1)
+            .put("takenMs", SystemClock.elapsedRealtime() - started)))
     }
 
-    fun undo() {
-        val current = session ?: return
-        val previous = current.answered.lastOrNull() ?: return
-        save(library!!.undo(previous)) {
-            session = Session(listOf(previous) + current.queue, current.answered.dropLast(1), true)
-        }
-    }
+    fun undo() = update { show(request("undo"), true) }
 }

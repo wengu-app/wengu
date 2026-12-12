@@ -10,7 +10,17 @@ import org.junit.Rule
 import org.junit.Test
 
 class Acceptance {
-    @get:Rule val ui = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 0) val seed = object : org.junit.rules.ExternalResource() {
+        override fun before() {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            kotlinx.coroutines.runBlocking {
+                MobileEngine(context, context.filesDir.resolve("library.sqlite").path).use {
+                    it.request(org.json.JSONObject().put("op", "open").put("testing", true))
+                }
+            }
+        }
+    }
+    @get:Rule(order = 1) val ui = createAndroidComposeRule<MainActivity>()
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private val files get() = instrumentation.targetContext.filesDir
 
@@ -66,26 +76,26 @@ class Acceptance {
         ready()
         capture("home")
         tap("开始复习")
-        see("夕焼け")
+        see("行到水穷处，")
         capture("review")
-        val question = ui.onNodeWithText("夕焼け").fetchSemanticsNode().boundsInRoot
+        val question = ui.onNodeWithText("行到水穷处，").fetchSemanticsNode().boundsInRoot
         tap("显示答案")
-        see("ゆうやけ  ·  晚霞")
-        check(question == ui.onNodeWithText("夕焼け").fetchSemanticsNode().boundsInRoot)
+        see("坐看云起时。")
+        check(question == ui.onNodeWithText("行到水穷处，").fetchSemanticsNode().boundsInRoot)
         capture("answer")
         pause(850)
         tap("良好")
-        see("犬")
+        see("江流天地外，")
         icon("撤销评分")
-        see("ゆうやけ  ·  晚霞")
+        see("坐看云起时。")
         tap("简单")
-        tap("犬")
-        see("いぬ  ·  狗")
+        tap("江流天地外，")
+        see("山色有无中。")
         pause(700)
         tap("困难")
-        see("本轮剩余 19 张")
+        see("本轮剩余 23 张")
         icon("结束复习")
-        see("19")
+        see("23")
         pause()
     }
 
@@ -95,19 +105,19 @@ class Acceptance {
         see("复习 3 张")
         capture("deck")
         tap("复习 3 张")
-        for ((answer, rating) in listOf("王希孟" to "良好", "莫奈《日出·印象》" to "简单", "黄公望" to "简单")) {
+        for ((answer, rating) in listOf("王希孟" to "简单", "莫奈《日出·印象》" to "简单", "黄公望" to "简单")) {
             tap("显示答案")
             see(answer)
             pause(850)
             tap(rating)
         }
         see("本轮复习完成")
-        see("已复习 3 张")
+        see("已评分 3 次")
         capture("complete")
         tap("完成")
         ui.onNodeWithText("复习 3 张").assertDoesNotExist()
         icon("返回")
-        see("18")
+        see("21")
         pause()
     }
 
@@ -130,7 +140,7 @@ class Acceptance {
         tap("显示答案")
         see("H₂O")
         pause(1100)
-        tap("良好")
+        tap("简单")
         see("本轮复习完成")
         pause()
     }
@@ -141,7 +151,7 @@ class Acceptance {
         capture("cards")
         enter("search", "tranquil")
         see("1 张卡片")
-        ui.onNodeWithTag("card-15").tap()
+        ui.onNodeWithText("形容词  ·  宁静的").tap()
         see("编辑卡片")
         enter("note", "A tranquil lake at sunrise. 清晨平静的湖面。")
         tap("保存")
@@ -179,7 +189,6 @@ class Acceptance {
         icon("结束复习")
         tap("统计")
         see("复习节律")
-        see("1")
         capture("stats")
         pause(1600)
     }
