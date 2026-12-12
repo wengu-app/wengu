@@ -50,7 +50,7 @@ fun Browser(store: Store, library: Library, now: Long) {
                     val bottom = if (index == filtered.lastIndex) 20.dp else 0.dp
                     Surface(shape = RoundedCornerShape(top, top, bottom, bottom)) {
                         Column {
-                            Row(Modifier.fillMaxWidth().clickable(enabled = !store.saving) { store.editor(card) }
+                            Row(Modifier.fillMaxWidth().testTag("card-${card.id}").clickable(enabled = !store.saving) { store.editor(card) }
                                 .padding(start = 12.dp, end = 3.dp).padding(vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 if (deck == null) Cover(library.decks.first { it.id == card.deck })

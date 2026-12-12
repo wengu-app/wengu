@@ -28,10 +28,26 @@ jobs:
           gradle-version: '8.11.1'
           cache-read-only: false
       - name: Compile and test
-        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest
+        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest
       - uses: actions/upload-artifact@v4
         with:
           name: Wengu-Android
           path: apps/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
+      - name: Enable KVM and install video encoder
+        run: |
+          sudo chown "$(id -u)" /dev/kvm
+          if ! command -v ffmpeg; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - name: Record Android 14 scenarios
+        run: scripts/acceptance.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Wengu-acceptance
+          path: apps/android/captures/
+          if-no-files-found: warn
           retention-days: 14
