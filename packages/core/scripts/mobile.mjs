@@ -32,6 +32,8 @@ const script = await inline("src/frame/device.ts", {
   MATH_JAX: JSON.stringify(await readFile(resolve(web, "node_modules/mathjax/es5/tex-svg-full.js"), "utf8")),
 });
 await writeFile(resolve(process.argv[2], "viewer.html"), header + `<style>
-html,body,iframe{width:100%;height:100%;border:0;margin:0}body{display:flex;flex-direction:column}
-main{flex:1;min-height:0;overflow:auto}button{border:0;background:none;padding:10px;color:#9b674b}
+html,body{width:100%;height:100%;border:0;margin:0;overflow:hidden}
+main{position:fixed;inset:0 0 42px;overflow:auto}
+iframe{display:block;width:100%;height:100%;border:0;margin:0}
+button{position:fixed;bottom:0;left:0;width:100%;height:42px;border:0;background:none;color:#9b674b}
 </style><body data-mode="__MODE__" data-audio="__AUDIO__"><main></main><button></button><script>${script}</script>`);

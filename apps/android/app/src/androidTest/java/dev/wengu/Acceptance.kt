@@ -52,14 +52,23 @@ class Acceptance {
 
     private fun capture(name: String) {
         pause(250)
+        requireForeground()
         val frame = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
         File(files, "$name.png").outputStream().use { check(frame.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         frame.recycle()
     }
 
+    private fun requireForeground() {
+        ui.waitUntil(8000) {
+            val root = instrumentation.uiAutomation.rootInActiveWindow
+            root?.packageName?.toString() == instrumentation.targetContext.packageName
+        }
+    }
+
     // The host starts the recorder only after the cold start finishes.
     private fun ready(action: String = "开始复习") {
         see(action)
+        requireForeground()
         if (InstrumentationRegistry.getArguments().getString("record") == "true") {
             File(files, "ready").createNewFile()
             ui.waitUntil(30000) { File(files, "recording").exists() }
@@ -242,12 +251,26 @@ class Acceptance {
     }
 
     private fun rendered(side: String) {
-        fun find(view: android.view.View): Boolean {
-            if (view is android.webkit.WebView) return view.title == "wengu-$side"
-            return view is android.view.ViewGroup && (0 until view.childCount).any { find(view.getChildAt(it)) }
+        fun find(view: android.view.View): android.webkit.WebView? {
+            if (view is android.webkit.WebView) return view
+            if (view is android.view.ViewGroup) {
+                for (index in 0 until view.childCount) find(view.getChildAt(index))?.let { return it }
+            }
+            return null
         }
-        ui.waitUntil(15000) { ui.runOnUiThread { find(ui.activity.window.decorView) } }
-        pause(600)
+        val height = java.util.concurrent.atomic.AtomicInteger(-1)
+        ui.waitUntil(15000) {
+            ui.runOnUiThread {
+                val web = find(ui.activity.window.decorView)
+                if (web?.title == "wengu-$side") {
+                    web.evaluateJavascript("document.querySelector('iframe')?.getBoundingClientRect().height || 0") {
+                        height.set(it.toDoubleOrNull()?.toInt() ?: 0)
+                    }
+                }
+            }
+            height.get() >= 200
+        }
+        pause(900)
     }
 
     @Test fun rich() {

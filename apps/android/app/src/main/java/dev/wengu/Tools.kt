@@ -185,6 +185,8 @@ fun RichCard(store: Store, id: Long, type: Long, revealed: Boolean, modifier: Mo
     if (document == null) Box(modifier, contentAlignment = Alignment.Center) { CircularProgressIndicator() }
     else AndroidView(factory = { ctx ->
         WebView(ctx).apply {
+            layoutParams = android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
             settings.javaScriptEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false

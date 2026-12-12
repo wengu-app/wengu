@@ -21,6 +21,10 @@ emulator -avd wengu -port 5554 -no-window -no-boot-anim -no-audio -no-snapshot -
 pid=$!
 trap 'tail -40 "$RUNNER_TEMP/emulator.log"; kill "$pid" || true' EXIT
 timeout 240 bash -c 'adb wait-for-device; until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+# The disposable emulator needs only the test activity. Prevent the stock Pixel
+# launcher from covering captures with a first-boot ANR under software rendering.
+adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher
+adb shell am force-stop com.google.android.apps.nexuslauncher
 adb shell input keyevent 82
 adb shell settings put secure show_ime_with_hard_keyboard 0
 adb shell settings put system show_touches 1
@@ -35,7 +39,7 @@ adb shell am instrument -w -r -e class dev.wengu.EngineTest \
   "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee "$RUNNER_TEMP/engine.txt"
 grep -Eq 'OK \([0-9]+ tests?\)' "$RUNNER_TEMP/engine.txt"
 failures=0
-for scene in review deck create manage appearance first tools rich; do
+for scene in rich tools review deck create manage appearance first; do
   echo "::group::$scene"
   adb shell pm clear "$package"
   log="$RUNNER_TEMP/$scene.txt"
