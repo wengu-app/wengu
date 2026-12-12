@@ -7,7 +7,6 @@ import android.util.AtomicFile
 import java.io.File
 import java.net.URI
 import java.security.KeyStore
-import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -18,13 +17,13 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 @Serializable
-data class Head(val space: String, val rev: Long, val tip: String) {
-    fun validate(previous: Head?) {
-        require(space.isNotBlank() && rev >= 0)
-        require(if (rev == 0L) tip.isEmpty() else UUID.fromString(tip).toString().equals(tip, true))
-        if (previous != null && (space != previous.space || rev < previous.rev ||
-            (rev == previous.rev && tip != previous.tip))) throw ProbeError("资料库已更换、回退或分叉，请核对后再连接。")
-    }
+data class Head(val space: String, val rev: Long, val tip: String)
+
+suspend fun MobileEngine.checkHead(body: String, previous: Head?): Head {
+    val command = org.json.JSONObject().put("op", "head").put("body", body)
+    if (previous != null) command.put("previous", org.json.JSONObject(wire.encodeToString(previous)))
+    return try { decode(request(command)) }
+    catch (e: IllegalStateException) { throw ProbeError(e.message ?: "无法检查资料库版本") }
 }
 
 class ProbeError(val description: String) : Exception()
@@ -42,7 +41,7 @@ fun origin(input: String): URI {
 @Serializable
 class Connection(val address: String, val token: String, val head: Head)
 
-fun verify(address: String, token: String, previous: Head?): Connection {
+suspend fun MobileEngine.verify(address: String, token: String, previous: Head?): Connection {
     val root = origin(address)
     val key = token.trim()
     if (key.isEmpty() || key.any { it.code !in 33..126 }) throw ProbeError("请检查访问密钥。")
@@ -67,12 +66,10 @@ fun verify(address: String, token: String, previous: Head?): Connection {
                 size += n
             }
         }
-        val head = try {
-            require(size <= 4096)
-            Json.decodeFromString<Head>(bytes.decodeToString(0, size)).also { it.validate(previous) }
-        } catch (_: IllegalArgumentException) {
-            throw ProbeError("未收到有效的温故资料库信息。")
-        }
+        if (size > 4096) throw ProbeError("未收到有效的温故资料库信息。")
+        val body = try { bytes.decodeToString(0, size, throwOnInvalidSequence = true) }
+            catch (_: java.nio.charset.CharacterCodingException) { throw ProbeError("资料库版本编码无效。") }
+        val head = checkHead(body, previous)
         return Connection(root.toString().trimEnd('/'), key, head)
     } finally {
         http.disconnect()

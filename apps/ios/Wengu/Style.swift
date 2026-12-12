@@ -79,7 +79,7 @@ struct DeckCover: View {
     let deck: Deck
     var body: some View {
         let colors: [Color] = [.seal, .blueInk, .greenInk, .goldInk]
-        let color = colors[(deck.id - 1) % colors.count]
+        let color = colors[max(0, deck.cover - 1) % colors.count]
         RoundedRectangle(cornerRadius: 6, style: .continuous)
             .fill(color.opacity(0.12))
             .overlay(alignment: .leading) {

@@ -33,6 +33,18 @@ class EngineTest {
         }
     }
 
+    @Test fun rejectChangedServer() = runBlocking {
+        MobileEngine(context, ":memory:").use { engine ->
+            val head = Head("space", 1, "1d0c9ef1-a636-4bad-a4b1-c59fd8189d44")
+            val body = wire.encodeToString(Head.serializer(), head)
+            assertEquals(head, engine.checkHead(body, head))
+            for (prior in listOf(head.copy(space = "new"), head.copy(rev = 2),
+                head.copy(tip = "2d0c9ef1-a636-4bad-a4b1-c59fd8189d44"))) {
+                assertTrue(runCatching { engine.checkHead(body, prior) }.exceptionOrNull() is ProbeError)
+            }
+        }
+    }
+
     @Test fun persistenceAndSearch() = runBlocking {
         val file = context.cacheDir.resolve(UUID.randomUUID().toString())
         try {

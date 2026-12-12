@@ -56,3 +56,15 @@ it("persists edits, searches CJK, respects deck limits, moves, suspends and reop
   expect(restored.search({ deckId: dest, text: "水分子", state: "suspended" }).total).toBe(1);
   expect(restored.stats().totals.knowledgePoints).toBe(21);
 });
+
+it("validates remote heads without allowing replacement, rollback or a fork", async () => {
+  const { call } = await setup();
+  const previous = { space: "library", rev: 1, tip: "d14d7f88-a180-47fe-8ca7-4dff2636872d" };
+  const check = (body: unknown) => call({ op: "head", body: JSON.stringify(body), previous });
+  expect(check(previous)).toEqual(previous);
+  expect(check({ ...previous, rev: 2 }).rev).toBe(2);
+  for (const change of [{ space: "other" }, { rev: 0, tip: "" }, { tip: previous.tip.toUpperCase() },
+    { rev: 1.5 }, { tip: "invalid" }, { rev: 0 }, { space: null }]) {
+    expect(() => check({ ...previous, ...change })).toThrow();
+  }
+});

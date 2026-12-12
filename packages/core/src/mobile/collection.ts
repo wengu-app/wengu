@@ -17,11 +17,31 @@ interface Edit {
 export type Command =
   | { op: "home" | "stats" | "undo" }
   | { op: "open"; testing?: boolean }
+  | { op: "head"; body: string; previous?: Head }
   | { op: "browse"; deckId?: number; query?: string; offset?: number }
   | { op: "create"; name: string }
   | { op: "save"; card: Edit }
   | { op: "start"; deckId?: number }
   | { op: "answer"; token: number; rating: Rating; takenMs: number };
+
+interface Head { space: string; rev: number; tip: string }
+
+// The native transport limits response size and keeps credentials out of JS.
+function checkHead(body: string, previous?: Head): Head {
+  const invalid = "未收到有效的温故资料库信息，请检查服务器地址和版本。";
+  let head: Head;
+  try { head = JSON.parse(body); } catch { throw Error(invalid); }
+  const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
+  if (!head || typeof head.space !== "string" || !head.space.trim() ||
+      !Number.isSafeInteger(head.rev) || head.rev < 0 || typeof head.tip !== "string" ||
+      (head.rev === 0 ? head.tip !== "" : !uuid.test(head.tip))) throw Error(invalid);
+  const { space, rev, tip } = head;
+  if (previous && (previous.space !== space || rev < previous.rev ||
+      (rev === previous.rev && tip !== previous.tip))) {
+    throw Error("服务器资料库已更换、回退或分叉。请核对资料库后再重新连接。");
+  }
+  return { space, rev, tip };
+}
 
 function counts(c: QueueCounts) {
   return { ...c, total: c.new + c.learning + c.review,
@@ -147,6 +167,7 @@ export class MobileCollection {
 
   dispatch(cmd: Command): unknown {
     const e = this.e;
+    if (cmd.op === "head") return checkHead(cmd.body, cmd.previous);
     const session = this.session;
     try {
       switch (cmd.op) {

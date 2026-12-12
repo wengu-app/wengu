@@ -99,6 +99,18 @@
 			files = ();
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		2FE685A50EE9136600E68142 /* Bundle shared engine */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ("$(SRCROOT)/../../packages", "$(SRCROOT)/../../node_modules", "$(SRCROOT)/../../package.json",);
+			name = "Bundle shared engine";
+			outputPaths = ("$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/wengu.js",);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"\ncd \"$SRCROOT/../..\"\nnode packages/core/scripts/mobile.mjs \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\n";
+		};
 		F461670785C148965A06BCC4 /* Wengu Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -108,7 +120,7 @@
 		F3096658DD66A6DFB9891F9D /* Wengu */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 8A9B6803772D648A6205641D /* Wengu configurations */;
-			buildPhases = ( 7E8AF87AE6EC68E45EF7068F /* Wengu Sources */, FC10B975D31E8595E46DE6FB /* Wengu Frameworks */, F461670785C148965A06BCC4 /* Wengu Resources */, );
+			buildPhases = ( 7E8AF87AE6EC68E45EF7068F /* Wengu Sources */, FC10B975D31E8595E46DE6FB /* Wengu Frameworks */, F461670785C148965A06BCC4 /* Wengu Resources */, 2FE685A50EE9136600E68142 /* Bundle shared engine */, );
 			buildRules = ();
 			dependencies = ( );
 			fileSystemSynchronizedGroups = ( FFA98A2BD61ECE38EDD9C2C8 /* Wengu files */, );

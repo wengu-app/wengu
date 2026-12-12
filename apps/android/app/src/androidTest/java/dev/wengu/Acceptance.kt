@@ -12,6 +12,7 @@ import org.junit.Test
 class Acceptance {
     @get:Rule(order = 0) val seed = object : org.junit.rules.ExternalResource() {
         override fun before() {
+            if (InstrumentationRegistry.getArguments().getString("scene") == "first") return
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             kotlinx.coroutines.runBlocking {
                 MobileEngine(context, context.filesDir.resolve("library.sqlite").path).use {
@@ -56,8 +57,8 @@ class Acceptance {
     }
 
     // The host starts the recorder only after the cold start finishes.
-    private fun ready() {
-        see("开始复习")
+    private fun ready(action: String = "开始复习") {
+        see(action)
         if (InstrumentationRegistry.getArguments().getString("record") == "true") {
             File(files, "ready").createNewFile()
             ui.waitUntil(30000) { File(files, "recording").exists() }
@@ -70,6 +71,24 @@ class Acceptance {
             File(files, "finished").createNewFile()
             ui.waitUntil(15000) { File(files, "stopped").exists() }
         }
+    }
+
+    @Test fun first() {
+        ready("添加第一张卡片")
+        capture("empty")
+        tap("添加第一张卡片")
+        enter("front", "水的化学式是什么？")
+        enter("back", "H₂O")
+        tap("保存")
+        see("开始复习")
+        tap("开始复习")
+        tap("显示答案")
+        see("H₂O")
+        tap("简单")
+        see("已评分 1 次")
+        icon("撤销评分")
+        see("H₂O")
+        pause()
     }
 
     @Test fun review() {

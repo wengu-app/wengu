@@ -35,11 +35,11 @@ adb shell am instrument -w -r -e class dev.wengu.EngineTest \
   "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee "$RUNNER_TEMP/engine.txt"
 grep -Eq 'OK \([0-9]+ tests?\)' "$RUNNER_TEMP/engine.txt"
 failures=0
-for scene in review deck create manage appearance; do
+for scene in review deck create manage appearance first; do
   echo "::group::$scene"
   adb shell pm clear "$package"
   log="$RUNNER_TEMP/$scene.txt"
-  adb shell am instrument -w -r -e record true -e class "dev.wengu.Acceptance#$scene" \
+  adb shell am instrument -w -r -e record true -e scene "$scene" -e class "dev.wengu.Acceptance#$scene" \
     "$package.test/androidx.test.runner.AndroidJUnitRunner" > "$log" 2>&1 &
   test_pid=$!
   for i in {1..180}; do

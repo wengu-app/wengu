@@ -8,7 +8,7 @@ struct SyncHead: Codable, Equatable {
 }
 
 enum ServerError: LocalizedError {
-    case address, token, incompatible, changed, keychain
+    case address, token, incompatible, keychain
     case status(Int)
 
     var errorDescription: String? {
@@ -16,7 +16,6 @@ enum ServerError: LocalizedError {
         case .address: "请填写 HTTPS 根地址，仅本机回环地址可使用 HTTP。"
         case .token: "请检查访问密钥。"
         case .incompatible: "未收到有效的温故资料库信息，请检查服务器地址和版本。"
-        case .changed: "服务器资料库已更换、回退或分叉。请核对资料库后再重新连接。"
         case .keychain: "无法访问系统钥匙串，请稍后重试。"
         case .status(let code): "服务器返回 HTTP \(code)，请检查地址。"
         }
@@ -30,7 +29,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     }
 }
 
-// Mirrors apps/web/src/lib/syncTransport.ts. A probe never reads or writes a commit.
+// A probe never reads or writes a commit.
 struct Server: Codable {
     let origin: URL
     let token: String
@@ -55,7 +54,7 @@ struct Server: Codable {
         self.token = key
     }
 
-    func check(previous: SyncHead? = nil) async throws -> SyncHead {
+    func check(engine: MobileEngine, previous: SyncHead? = nil) async throws -> SyncHead {
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil
         config.urlCredentialStorage = nil
@@ -77,20 +76,8 @@ struct Server: Codable {
             guard data.count < 4096 else { throw ServerError.incompatible }
             data.append(byte)
         }
-        return try Self.decode(data, previous: previous)
-    }
-
-    static func decode(_ data: Data, previous: SyncHead?) throws -> SyncHead {
-        guard let head = try? JSONDecoder().decode(SyncHead.self, from: data),
-              !head.space.isEmpty, head.rev >= 0,
-              head.rev == 0 ? head.tip.isEmpty : UUID(uuidString: head.tip) != nil else {
-            throw ServerError.incompatible
-        }
-        if let previous {
-            guard head.space == previous.space, head.rev >= previous.rev,
-                  head.rev != previous.rev || head.tip == previous.tip else { throw ServerError.changed }
-        }
-        return head
+        guard let body = String(data: data, encoding: .utf8) else { throw ServerError.incompatible }
+        return try await engine.call(Command(op: "head", body: body, previous: previous))
     }
 }
 

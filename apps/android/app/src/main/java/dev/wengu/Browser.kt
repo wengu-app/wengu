@@ -19,9 +19,9 @@ import androidx.compose.ui.unit.*
 fun Browser(store: Store, library: Library) {
     val deck = library.decks.find { it.id == store.deck?.id }
     val query = store.query.trim()
-    var result by remember(deck?.id, query) { mutableStateOf<CardPage?>(null) }
-    var offset by remember(deck?.id, query) { mutableIntStateOf(0) }
-    LaunchedEffect(library, query, deck?.id, offset) {
+    var result by remember(deck?.id, query, store.revision) { mutableStateOf<CardPage?>(null) }
+    var offset by remember(deck?.id, query, store.revision) { mutableIntStateOf(0) }
+    LaunchedEffect(library, query, deck?.id, offset, store.revision) {
         try {
             val page = store.browse(deck?.id, query, offset)
             result = page.copy(cards = result?.cards.orEmpty().take(offset) + page.cards)
@@ -138,7 +138,7 @@ fun Editor(store: Store, library: Library) {
 }
 
 @Composable
-fun CreateDeck(store: Store, library: Library, dismiss: () -> Unit) {
+fun CreateDeck(store: Store, dismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     AlertDialog(onDismissRequest = dismiss, title = { Title("新建卡组") }, text = {
         OutlinedTextField(name, { name = it }, Modifier.testTag("name"), singleLine = true,

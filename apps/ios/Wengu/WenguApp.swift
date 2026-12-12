@@ -6,26 +6,42 @@ struct WenguApp: App {
     @AppStorage("appearance") private var appearance = "system"
 
     init() {
-        var file: URL? = URL.applicationSupportDirectory.appending(path: "demo.json")
+        var file: URL? = URL.applicationSupportDirectory.appending(path: "library.sqlite")
+        var testing = false
         #if DEBUG
-        if CommandLine.arguments.contains("-uiTesting") { file = nil }
+        testing = CommandLine.arguments.contains("-uiTesting")
+        if testing || CommandLine.arguments.contains("-emptyTesting") { file = nil }
         #endif
-        _store = State(initialValue: LibraryStore(file: file))
+        _store = State(initialValue: LibraryStore(file: file, testing: testing))
     }
 
     var body: some Scene {
         WindowGroup {
-            TabView {
-                Tab("今日", systemImage: "sun.horizon") { HomeView() }
-                Tab("卡片", systemImage: "rectangle.stack") { NavigationStack { Browser() } }
-                Tab("统计", systemImage: "chart.bar") { Statistics() }
+            Group {
+                if store.revision > 0 {
+                    tabs
+                } else {
+                    if store.error != nil {
+                        ContentUnavailableView("资料库未打开", systemImage: "externaldrive.badge.exclamationmark")
+                    } else {
+                        ProgressView("正在打开资料库").task { await store.refresh() }
+                    }
+                }
             }
             .environment(store)
             .tint(.seal)
             .preferredColorScheme(appearance == "system" ? nil : (appearance == "dark" ? .dark : .light))
             .alert("本机资料", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
-                Button("好") { store.error = nil }
+                Button(store.revision == 0 ? "重试" : "好") { store.error = nil }
             } message: { Text(store.error ?? "") }
+        }
+    }
+
+    private var tabs: some View {
+        TabView {
+            Tab("今日", systemImage: "sun.horizon") { HomeView() }
+            Tab("卡片", systemImage: "rectangle.stack") { NavigationStack { Browser() } }
+            Tab("统计", systemImage: "chart.bar") { Statistics() }
         }
     }
 }
@@ -43,8 +59,7 @@ struct HomeView: View {
         NavigationStack {
             TimelineView(.periodic(from: .now, by: 10)) { timeline in
                 let now = timeline.date
-                let queue = store.library.studyQueue(nil, now: now)
-                let counts = QueueCounts(queue)
+                let counts = store.library.counts
                 GeometryReader { proxy in
                     let width = proxy.size.width
                     let page = PageLayout(proxy.size)
@@ -55,8 +70,8 @@ struct HomeView: View {
                             Text(now.formatted(.dateTime.month().day().weekday(.wide).locale(Locale(identifier: "zh_CN"))))
                                 .font(.subheadline).foregroundStyle(Color.muted)
                             layout {
-                                today(counts, question: queue.first?.question, now: now, fanWidth: fanWidth)
-                                decks(now: now)
+                                today(counts, question: store.library.question, fanWidth: fanWidth)
+                                decks()
                             }
                         }
                         .frame(width: page.contentWidth)
@@ -65,6 +80,12 @@ struct HomeView: View {
                         .frame(maxWidth: .infinity)
                     }
                     .background(Color.paper)
+                }
+            }
+            .task {
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .seconds(15)) } catch { return }
+                    if !reviewing { await store.refresh() }
                 }
             }
             .navigationDestination(for: Deck.self) { Browser(deck: $0) }
@@ -84,7 +105,7 @@ struct HomeView: View {
                     Button("设置", systemImage: "gearshape") { settings = true }.accessibilityIdentifier("settings")
                 }
             }
-            .fullScreenCover(isPresented: $reviewing) {
+            .fullScreenCover(isPresented: $reviewing, onDismiss: store.studyEnded) {
                 if reduceMotion {
                     StudyView()
                 } else {
@@ -98,11 +119,11 @@ struct HomeView: View {
         .foregroundStyle(Color.ink)
     }
 
-    private func today(_ counts: QueueCounts, question: String?, now: Date, fanWidth: CGFloat) -> some View {
+    private func today(_ counts: QueueCounts, question: String?, fanWidth: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 3) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(counts.total > 0 ? "今日待复习" : "已完成当前复习")
+                    Text(counts.total > 0 || store.library.total == 0 ? "今日待复习" : "已完成当前复习")
                         .font(.title3.weight(.medium))
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         total(counts, expanded: fanWidth > 240)
@@ -121,27 +142,30 @@ struct HomeView: View {
             if counts.total > 0 {
                 PrimaryButton("开始复习", icon: "arrow.right") { reviewing = true }
                     .accessibilityIdentifier("studyAll")
-            } else if let date = store.library.nextLearning(in: nil, now: now) {
+            } else if store.library.total == 0 {
+                PrimaryButton("添加第一张卡片", icon: "plus") { editor = true }
+            } else if let ms = store.library.nextDue {
+                let date = Date(milliseconds: ms)
                 Text("下一张学习卡在 \(date, style: .time) 到期").foregroundStyle(Color.muted)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func decks(now: Date) -> some View {
+    private func decks() -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("我的卡组").font(.title3.bold())
                 Spacer()
-                Text("\(store.library.decks.count) 组 · \(store.library.cards.count) 张")
+                Text("\(store.library.decks.count) 组 · \(store.library.total) 张")
                     .font(.subheadline).foregroundStyle(Color.muted)
             }.padding(.bottom, 8)
             ForEach(store.library.decks) { deck in
                 NavigationLink(value: deck) {
-                    deckRow(deck, now: now)
+                    deckRow(deck)
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("deck-\(deck.id)")
+                .accessibilityIdentifier("deck-\(deck.name)")
                 if deck != store.library.decks.last { Divider().padding(.leading, 56) }
             }
         }
@@ -164,13 +188,13 @@ struct HomeView: View {
             .contentTransition(.numericText())
     }
 
-    private func deckRow(_ deck: Deck, now: Date) -> some View {
-        let count = store.library.queue(deck.id, now: now).count
+    private func deckRow(_ deck: Deck) -> some View {
+        let count = deck.counts.total
         return HStack(spacing: 16) {
             DeckCover(deck: deck)
             VStack(alignment: .leading, spacing: 4) {
                 Text(deck.name).font(.body.weight(.medium))
-                Text("共 \(store.library.cards(in: deck.id).count) 张").font(.caption).foregroundStyle(Color.muted)
+                Text("共 \(deck.total) 张").font(.caption).foregroundStyle(Color.muted)
             }
             Spacer()
             HStack(spacing: 13) {

@@ -3,59 +3,76 @@ import XCTest
 
 final class LibraryTests: XCTestCase {
     @MainActor
-    func testPersistAndUndo() throws {
-        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    func testPersistAndUndo() async throws {
+        let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }
-        let now = Date.now
-        let store = LibraryStore(file: file, now: now)
-        let queue = store.library.queue(now: now)
-        XCTAssertEqual(queue.count, 21)
-        let card = try XCTUnwrap(queue.first)
-        let input = AnswerInput(itemId: card.id, rating: .again, takenMs: 2000, deckId: nil)
-        XCTAssertTrue(store.answer(input, now: now))
-        XCTAssertFalse(store.answer(input, now: now))
-        let restored = LibraryStore(file: file)
-        XCTAssertEqual(restored.library.queue(now: now).count, 20)
-        XCTAssertEqual(restored.library.queue(now: now.addingTimeInterval(60)).count, 21)
-        XCTAssertEqual(restored.library.history.last?.input.rating, .again)
-        XCTAssertTrue(restored.undoAnswer(previous: card))
-        XCTAssertEqual(LibraryStore(file: file).library.queue(now: now).count, 21)
+        let host = MobileEngine(file: file)
+        let initial: Library = try await host.call(Command(op: "open"))
+        XCTAssertEqual(initial.total, 0)
+        let deck = try XCTUnwrap(initial.decks.first)
+        let card = Card(id: 0, deckId: deck.id, question: "🌱 ' <b>\n水", answer: "H₂O")
+        let saved: Library = try await host.call(Command(op: "save", card: card))
+        XCTAssertEqual(saved.counts.new, 1)
+        let first: Session = try await host.call(Command(op: "start"))
+        XCTAssertEqual(first.card?.question, card.question)
+        XCTAssertEqual(first.labels.prefix(3), ["1 分钟", "5.5 分钟", "10 分钟"])
+        let answer = Command(op: "answer", token: first.token, rating: .good, takenMs: 2400)
+        let next: Session = try await host.call(answer)
+        XCTAssertEqual(next.remaining, 1)
+        XCTAssertTrue(next.canUndo)
+        do {
+            _ = try await host.call(answer, as: Session.self)
+            XCTFail("Duplicate rating accepted")
+        } catch is EngineFailure {}
+        let restored: Session = try await host.call(Command(op: "undo"))
+        XCTAssertEqual(restored.card?.id, first.card?.id)
+        let report: Report = try await host.call(Command(op: "stats"))
+        XCTAssertEqual(report.today, 0)
+        let end: Session = try await host.call(Command(op: "answer", token: restored.token, rating: .easy, takenMs: 50))
+        XCTAssertNil(end.card)
+        let reopened = MobileEngine(file: file)
+        let home: Library = try await reopened.call(Command(op: "open"))
+        XCTAssertEqual(home.counts.total, 0)
+        XCTAssertEqual(home.total, 1)
+        let stats: Report = try await reopened.call(Command(op: "stats"))
+        XCTAssertEqual(stats.today, 1)
+        XCTAssertEqual(stats.ratings, [0, 0, 0, 1])
+        XCTAssertEqual(stats.history.count, 112)
     }
 
     @MainActor
-    func testSuspendAndEdit() throws {
-        let store = LibraryStore(file: nil)
-        XCTAssertTrue(store.createDeck("新卡组"))
-        let deck = try XCTUnwrap(store.library.decks.last)
-        var card = Card.blank(in: store.library, deck: deck)
-        card.question = "问"
-        card.answer = "答"
-        XCTAssertTrue(store.upsert(card))
-        XCTAssertEqual(store.library.queue(deck.id).count, 1)
+    func testSuspendAndEdit() async throws {
+        let host = MobileEngine(file: nil)
+        let original: Library = try await host.call(Command(op: "open", testing: true))
+        XCTAssertEqual(original.counts.new, 24)
+        let target: Library = try await host.call(Command(op: "create", name: "收藏"))
+        let page: Page = try await host.call(Command(op: "browse", query: "serendipity"))
+        var card = try XCTUnwrap(page.cards.first)
+        card.deckId = try XCTUnwrap(target.createdId)
+        card.note = "新的备注"
         card.suspended = true
-        card.answer = "新答案"
-        XCTAssertTrue(store.upsert(card))
-        XCTAssertTrue(store.library.queue(deck.id).isEmpty)
-        XCTAssertEqual(store.library.cards(in: deck.id).first?.answer, "新答案")
+        let home: Library = try await host.call(Command(op: "save", card: card))
+        XCTAssertEqual(home.counts.total, 23)
+        let moved: Page = try await host.call(Command(op: "browse", deckId: card.deckId, query: card.note))
+        XCTAssertEqual(moved.cards.first?.suspended, true)
+        card.suspended = false
+        let resumed: Library = try await host.call(Command(op: "save", card: card))
+        XCTAssertEqual(resumed.counts.new, 24)
+        let session: Session = try await host.call(Command(op: "start", deckId: card.deckId))
+        XCTAssertEqual(session.card?.id, card.id)
     }
 
     @MainActor
-    func testProtectUnreadableFile() throws {
-        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    func testProtectUnreadableFile() async throws {
+        let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }
-        let bytes = Data([0x30, 0x31])
+        let bytes = Data("invalid database".utf8)
         try bytes.write(to: file)
         let store = LibraryStore(file: file)
+        await store.refresh()
         XCTAssertNotNil(store.error)
-        XCTAssertFalse(store.createDeck("新卡组"))
+        XCTAssertEqual(store.revision, 0)
         XCTAssertEqual(try Data(contentsOf: file), bytes)
-    }
-
-    func testStudyDay() throws {
-        let calendar = Calendar.current
-        let early = try XCTUnwrap(calendar.date(bySettingHour: 3, minute: 59, second: 59, of: .now))
-        XCTAssertEqual(StudyDay.start(early, offset: 1), early.addingTimeInterval(1))
-        XCTAssertEqual(StudyDay.start(early.addingTimeInterval(1)), early.addingTimeInterval(1))
     }
 
     func testServerOrigin() throws {
@@ -69,14 +86,23 @@ final class LibraryTests: XCTestCase {
         _ = try Server(address: "http://127.0.0.1:8080", token: "test")
     }
 
-    func testServerHead() throws {
+    @MainActor
+    func testServerHead() async throws {
+        let engine = MobileEngine(file: nil)
         let head = SyncHead(space: "demo", rev: 2, tip: UUID().uuidString)
-        let bytes = try JSONEncoder().encode(head)
-        XCTAssertEqual(try Server.decode(bytes, previous: head), head)
+        let body = String(decoding: try JSONEncoder().encode(head), as: UTF8.self)
+        let checked: SyncHead = try await engine.call(Command(op: "head", body: body, previous: head))
+        XCTAssertEqual(checked, head)
         for prior in [SyncHead(space: "other", rev: 0, tip: ""), SyncHead(space: "demo", rev: 3, tip: head.tip),
                       SyncHead(space: "demo", rev: 2, tip: UUID().uuidString)] {
-            XCTAssertThrowsError(try Server.decode(bytes, previous: prior))
+            do {
+                _ = try await engine.call(Command(op: "head", body: body, previous: prior), as: SyncHead.self)
+                XCTFail("Unexpected change of remote library")
+            } catch is EngineFailure {}
         }
-        XCTAssertThrowsError(try Server.decode(Data("{}".utf8), previous: nil))
+        do {
+            _ = try await engine.call(Command(op: "head", body: "{}"), as: SyncHead.self)
+            XCTFail("Malformed response")
+        } catch is EngineFailure {}
     }
 }

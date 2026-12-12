@@ -19,6 +19,8 @@ class Store(app: Application) : AndroidViewModel(app) {
         private set
     var library by mutableStateOf<Library?>(null)
         private set
+    var revision by mutableIntStateOf(0)
+        private set
     var saving by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
@@ -31,9 +33,10 @@ class Store(app: Application) : AndroidViewModel(app) {
     var query by mutableStateOf("")
     var editing by mutableStateOf<Card?>(null)
     private var editorOrigin = Page.Today
-    private val engine = MobileEngine(app, app.filesDir.resolve("library.sqlite").path)
+    val engine = MobileEngine(app, app.filesDir.resolve("library.sqlite").path)
 
-    init { update { library = request("open") } }
+    init { openLibrary() }
+    fun openLibrary() = update { library = request("open") }
     override fun onCleared() { engine.close() }
 
     private suspend inline fun <reified T> request(op: String, params: JSONObject = JSONObject()): T =
@@ -52,7 +55,12 @@ class Store(app: Application) : AndroidViewModel(app) {
 
     fun refresh() {
         if (page == Page.Today || page == Page.Deck) viewModelScope.launch {
-            if (!saving) runCatching { request<Library>("home") }.onSuccess { if (!saving) library = it }
+            if (saving || library == null) return@launch
+            try {
+                val next = request<Library>("home")
+                if (!saving) library = next
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { error = e.message ?: "无法读取资料库" }
         }
     }
 
@@ -63,6 +71,7 @@ class Store(app: Application) : AndroidViewModel(app) {
 
     fun save(card: Card, after: () -> Unit = {}) = update {
         library = request("save", JSONObject().put("card", JSONObject(wire.encodeToString(card))))
+        revision++
         after()
     }
 

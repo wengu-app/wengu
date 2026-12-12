@@ -65,7 +65,7 @@ fun Home(store: Store, library: Library, now: Long, wide: Boolean) {
             }
         }
     }
-    if (creating) CreateDeck(store, library) { creating = false }
+    if (creating) CreateDeck(store) { creating = false }
 }
 
 @Composable

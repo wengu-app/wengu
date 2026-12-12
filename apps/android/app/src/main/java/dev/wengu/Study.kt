@@ -20,7 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 
 @Composable
-fun Study(store: Store, library: Library, now: Long) {
+fun Study(store: Store, library: Library) {
     val session = store.session ?: return
     val card = session.card
     val done = session.done

@@ -94,7 +94,7 @@ fun ServerSettings(store: Store) {
             scope.launch {
                 try {
                     val next = withContext(Dispatchers.IO) {
-                        verify(connection?.address ?: address, connection?.token ?: key, connection?.head)
+                        store.engine.verify(connection?.address ?: address, connection?.token ?: key, connection?.head)
                     }
                     withContext(Dispatchers.IO) { vault.save(next) }
                     saved = next

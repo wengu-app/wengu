@@ -24,7 +24,7 @@ struct SettingsView: View {
                         Label("自部署服务器", systemImage: "server.rack")
                     }.accessibilityIdentifier("server")
                 } header: { Text("资料库") } footer: {
-                    Text("当前使用本机示例库。新建卡片和复习进度保存在此设备上，评分间隔为演示值。")
+                    Text("卡片和复习进度保存在此设备上。评分间隔由 FSRS 计算。")
                 }
                 .listRowBackground(Color.sheet)
             }
@@ -38,6 +38,7 @@ struct SettingsView: View {
 }
 
 struct ServerSettings: View {
+    @Environment(LibraryStore.self) private var store
     @State private var address = ""
     @State private var token = ""
     @State private var connection: Connection?
@@ -60,7 +61,7 @@ struct ServerSettings: View {
                         .autocorrectionDisabled().accessibilityIdentifier("key")
                 }
             } header: { Text(connection == nil ? "服务器地址与密钥" : "已保存的服务器") } footer: {
-                Text("仅检查连接并读取资料库版本。密钥存入此设备的钥匙串，示例卡片不会上传。")
+                Text("仅检查连接并读取资料库版本。密钥存入此设备的钥匙串，本机卡片不会上传。")
             }
             .disabled(checking)
             .listRowBackground(Color.sheet)
@@ -111,7 +112,7 @@ struct ServerSettings: View {
         defer { checking = false }
         do {
             let server = try connection?.server ?? Server(address: address, token: token)
-            let head = try await server.check(previous: connection?.head)
+            let head = try await server.check(engine: store.engine, previous: connection?.head)
             try Task.checkCancellation()
             let saved = Connection(server: server, head: head)
             try saved.save()

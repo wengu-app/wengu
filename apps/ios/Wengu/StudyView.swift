@@ -27,23 +27,21 @@ struct StudyView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage("intervals") private var intervals = true
-    @State private var queue: [Int] = []
-    @State private var answered: [Card] = []
+    @State private var session: Session?
+    @State private var busy = false
     @State private var revealed = false
-    @State private var start = Date.now
-    @State private var loaded = false
-
-    private var current: Card? {
-        store.library.cards.first { $0.id == queue.first }
-    }
+    @State private var start = ContinuousClock.now
+    private var loaded: Bool { session != nil }
+    private var done: Int { session?.done ?? 0 }
+    private var remaining: Int { session?.remaining ?? 0 }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                ProgressView(value: Double(answered.count), total: Double(max(1, answered.count + queue.count)))
+                ProgressView(value: Double(done), total: Double(max(1, done + remaining)))
                     .tint(.seal).padding(.top, 14)
                     .accessibilityLabel("本轮进度")
-                if let card = current {
+                if let card = session?.card {
                     face(card).id(card.id)
                     controls(card)
                         .frame(minHeight: 76)
@@ -68,28 +66,35 @@ struct StudyView: View {
                 ToolbarItem(placement: .principal) {
                     VStack(spacing: 3) {
                         Text(deck?.name ?? "全部卡组").font(.headline).lineLimit(1)
-                        Text("本轮剩余 \(queue.count) 张").font(.caption).monospacedDigit().foregroundStyle(Color.muted)
+                        Text("本轮剩余 \(remaining) 张").font(.caption).monospacedDigit().foregroundStyle(Color.muted)
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("撤销评分", systemImage: "arrow.uturn.backward", action: undo)
-                        .disabled(answered.isEmpty).accessibilityIdentifier("undo")
+                        .disabled(session?.canUndo != true).accessibilityIdentifier("undo")
                 }
             }
         }
         .sensoryFeedback(.impact(weight: .light), trigger: revealed) { _, new in new }
-        .sensoryFeedback(.selection, trigger: answered.count)
-        .onAppear {
-            guard !loaded else { return }
-            loadQueue()
-            loaded = true
+        .sensoryFeedback(.selection, trigger: done)
+        .disabled(busy)
+        .task {
+            if !loaded { await apply(Command(op: "start", deckId: deck?.id)) }
         }
     }
 
-    private func loadQueue() {
-        queue = store.library.studyQueue(deck?.id).map(\.id)
-        answered = []
-        start = .now
+    private func apply(_ command: Command, showAnswer: Bool = false) async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            session = try await store.engine.call(command)
+            revealed = showAnswer
+            start = .now
+        } catch {
+            store.error = error.localizedDescription
+            dismiss()
+        }
     }
 
     private func face(_ card: Card) -> some View {
@@ -135,7 +140,7 @@ struct StudyView: View {
                             VStack(spacing: 5) {
                                 Text(rating.title).font(.headline).foregroundStyle(rating.color)
                                 if intervals {
-                                    Text(DemoInterval(card.state, rating).label).monospacedDigit()
+                                    Text(session?.labels[rating.rawValue - 1] ?? "").monospacedDigit()
                                         .font(.caption).foregroundStyle(Color.muted)
                                 }
                             }
@@ -157,11 +162,12 @@ struct StudyView: View {
             Spacer()
             Image(systemName: "checkmark.circle").font(.system(size: 44, weight: .light)).foregroundStyle(Color.seal)
             Text("本轮复习完成").font(.title.bold())
-            Text("已复习 \(answered.count) 张").foregroundStyle(Color.muted)
+            Text("已评分 \(done) 次").foregroundStyle(Color.muted)
             TimelineView(.periodic(from: .now, by: 5)) { time in
-                if !store.library.queue(deck?.id, now: time.date).isEmpty {
-                    Button("继续学习", action: loadQueue).buttonStyle(.glass)
-                } else if let due = store.library.nextLearning(in: deck?.id, now: time.date) {
+                if let ms = session?.nextDue, Date(milliseconds: ms) <= time.date {
+                    Button("继续学习") { Task { await apply(Command(op: "start", deckId: deck?.id)) } }.buttonStyle(.glass)
+                } else if let ms = session?.nextDue {
+                    let due = Date(milliseconds: ms)
                     Text("下一张学习卡在 \(due, style: .time) 到期").font(.subheadline).foregroundStyle(Color.muted)
                 }
             }
@@ -175,21 +181,13 @@ struct StudyView: View {
     }
 
     private func rate(_ card: Card, _ rating: Rating) {
-        guard revealed, card.id == queue.first else { return }
-        let input = AnswerInput(itemId: card.id, rating: rating,
-                                takenMs: max(0, Int(Date.now.timeIntervalSince(start) * 1000)), deckId: deck?.id)
-        guard store.answer(input) else { return }
-        revealed = false
-        answered.append(card)
-        queue.removeFirst()
-        start = .now
+        guard revealed, let session, session.card?.id == card.id else { return }
+        let elapsed = start.duration(to: .now).components
+        let ms = Int(elapsed.seconds * 1_000 + elapsed.attoseconds / 1_000_000_000_000_000)
+        Task { await apply(Command(op: "answer", token: session.token, rating: rating, takenMs: ms)) }
     }
 
     private func undo() {
-        guard let card = answered.last, store.undoAnswer(previous: card) else { return }
-        answered.removeLast()
-        queue.insert(card.id, at: 0)
-        revealed = true
-        start = .now
+        Task { await apply(Command(op: "undo"), showAnswer: true) }
     }
 }

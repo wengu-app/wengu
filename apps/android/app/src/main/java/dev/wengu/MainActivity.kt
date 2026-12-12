@@ -186,7 +186,7 @@ private fun Wengu(store: Store) {
                                         Page.Today -> Home(store, library, now, wide)
                                         Page.Cards, Page.Deck -> Browser(store, library)
                                         Page.Stats -> Stats(store, now, wide)
-                                        Page.Study -> Study(store, library, now)
+                                        Page.Study -> Study(store, library)
                                         Page.Editor -> Editor(store, library)
                                         Page.Settings -> Settings(store)
                                         Page.Server -> ServerSettings(store)
@@ -202,8 +202,13 @@ private fun Wengu(store: Store) {
             } else if (store.error == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
             else Text("资料库未打开", Modifier.align(Alignment.Center))
             store.error?.let {
-                AlertDialog(onDismissRequest = { store.error = null }, title = { Text("本机资料") },
-                    text = { Text(it) }, confirmButton = { TextButton({ store.error = null }) { Text("好") } })
+                AlertDialog(onDismissRequest = { if (library != null) store.error = null }, title = { Text("本机资料") },
+                    text = { Text(it) }, confirmButton = {
+                        TextButton({
+                            store.error = null
+                            if (library == null) store.openLibrary()
+                        }) { Text(if (library == null) "重试" else "好") }
+                    })
             }
         }
     }
