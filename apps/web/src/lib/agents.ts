@@ -1,3 +1,4 @@
+import { host } from "./desktop.ts";
 /**
  * Local agents (desktop only): runs the tool calls the shell relays from `wengu-mcp`, tells the user what an agent
  * changed (with undo), and remembers which agents have connected, for Settings.
@@ -83,7 +84,7 @@ export const agentName = (a: Pick<AgentClient, "name" | "title">) => a.title || 
 
 /** Connects the app to the shell's agent bridge: opens it while the setting is on and answers calls. */
 export function useAgentBridge(): void {
-  const desktop = typeof window === "undefined" ? undefined : window.wenguDesktop;
+  const desktop = host.shell;
   const bridge = desktop?.agent;
   const { agentAccess } = useSettings();
   const { db, changed, toast } = useApp();

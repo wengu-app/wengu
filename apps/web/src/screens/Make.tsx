@@ -13,6 +13,7 @@ import { deckColor } from "../lib/theme.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { PageHead } from "../ui/PageHead.tsx";
 import { deckOptions, Select } from "../ui/Select.tsx";
+import { CreateDeckButton } from "./DeckNameDialog.tsx";
 import { FieldEditor, flattenDecks } from "./Editor.tsx";
 
 const TYPE_COLORS = ["var(--c-accent)", "var(--c-easy)", "var(--c-good)", "var(--c-hard)", "#9b6cf0"];
@@ -217,6 +218,33 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
     );
   };
 
+  const deckPicker = (
+    <>
+      <span className="make-control-label">{t("browse.deck")}</span>
+      <div className="make-control-val">
+        {deck && (
+          <div className="make-select-wrap">
+            <span className="make-dot" style={{ background: deckTint }} aria-hidden="true" />
+            <Select
+              size="sm"
+              className="make-select"
+              label={t("browse.deck")}
+              value={deck.id}
+              options={deckOptions(decks)}
+              onChange={setDeckId}
+              data-testid="make-deck"
+            />
+          </div>
+        )}
+        <CreateDeckButton
+          className={deck ? "btn btn-quiet btn-small" : "btn btn-ghost btn-small"}
+          testId="make-create-deck"
+          onCreated={setDeckId}
+        />
+      </div>
+    </>
+  );
+
   return (
     <div className="page page-make">
       <PageHead
@@ -238,7 +266,10 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
       />
 
       {!nt ? (
-        <StockPicker />
+        <div className="make-workspace">
+          <div className="make-bar">{deckPicker}</div>
+          <StockPicker />
+        </div>
       ) : (
         <div
           className="make-workspace"
@@ -250,26 +281,7 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
           }}
         >
           <div className="make-bar">
-            <span className="make-control-label">{t("browse.deck")}</span>
-            <div className="make-control-val">
-              {deck ? (
-                <div className="make-select-wrap">
-                  <span className="make-dot" style={{ background: deckTint }} aria-hidden="true" />
-                  <Select
-                    size="sm"
-                    className="make-select"
-                    label={t("browse.deck")}
-                    value={deck.id}
-                    options={deckOptions(decks)}
-                    onChange={setDeckId}
-                    data-testid="make-deck"
-                  />
-                </div>
-              ) : (
-                <span className="muted small">{t("make.noDecks")}</span>
-              )}
-            </div>
-
+            {deckPicker}
             <span className="make-control-label">{t("browse.noteType")}</span>
             <div className="make-pills" role="tablist" aria-label={t("browse.noteType")} data-testid="make-note-types">
               {visibleTypes.map((x) => {
@@ -387,7 +399,7 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
 
                   <div className="make-actions">
                     <div className="make-status">
-                      <span className={`make-count ${count ? "" : "is-zero"}`}>{countLabel}</span>
+                      <span className={`make-count ${count && deck ? "" : "is-zero"}`}>{!deck && frontHasContent ? t("make.noDecks") : countLabel}</span>
                       {error && (
                         <span className="error-text" role="alert">
                           {error}

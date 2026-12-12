@@ -22,6 +22,7 @@ const PATHS = {
   bury: "M12 7v5l3 2 M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z",
   info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 11v5 M12 8h.01",
   close: "M6 6l12 12 M18 6 6 18",
+  copy: "M8 8h12v13H8z M15 5V3H4v13h1",
   check: "M5 12.5l4.5 4.5L19 7.5",
   play: "M7 4.5v15l12-7.5-12-7.5Z",
   keyboard: "M3 6.5h18v11H3z M7 10h.01 M11 10h.01 M15 10h.01 M7 14h10",

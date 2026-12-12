@@ -1,10 +1,11 @@
+import { useAutoSync } from "./lib/sync.ts";
 import { DesktopUpdate } from "./ui/DesktopUpdate.tsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Id, WenguClient } from "@wengu/core";
 
 import { AppProvider, goBack, navigate, routeHash, useApp, useRoute, type Route, type Toast } from "./lib/app.tsx";
 import { useAgentBridge } from "./lib/agents.ts";
-import { useDesktopCommands } from "./lib/desktop.ts";
+import { host, useDesktopCommands } from "./lib/desktop.ts";
 import { useT, type MessageKey } from "./lib/i18n.ts";
 import { Browse } from "./screens/Browse.tsx";
 import { DeckPage } from "./screens/DeckPage.tsx";
@@ -63,6 +64,7 @@ export function App({ db }: { db: WenguClient }) {
 
 function AgentBridge() {
   useAgentBridge();
+  useAutoSync();
   return null;
 }
 
@@ -70,7 +72,7 @@ function Shell() {
   const route = useRoute();
   const { info } = useApp();
   const t = useT();
-  const empty = info.counts.knowledgePoints === 0 && info.counts.decks <= 1;
+  const empty = info.counts.knowledgePoints === 0 && info.counts.decks === 0;
   const focus = route.name === "review";
 
   // "/" opens Browse with the search box focused, like the search field in the top bar; "A" opens Make (as in Anki).
@@ -96,7 +98,7 @@ function Shell() {
   }, [focus, route.name]);
 
   return (
-    <div className={`shell ${focus ? "shell-focus" : ""}`} data-desktop={window.wenguDesktop ? "" : undefined}>
+    <div className={`shell ${focus ? "shell-focus" : ""}`} data-desktop={host.shell ? "" : undefined}>
       {!focus && (
         <header className="topbar">
           <nav className="topbar-in" aria-label={t("nav.main")}>

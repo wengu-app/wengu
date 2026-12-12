@@ -2,6 +2,7 @@ import type { ImportProgress, WenguApi } from "../types.js";
 
 /** Every method of WenguApi, for the client and the worker dispatcher. */
 export const API_METHODS = [
+  "syncStart", "syncPrepare", "syncApply", "syncBlob",
   "info",
   "deckTree",
   "createDeck",
@@ -59,6 +60,8 @@ export interface OpenOptions {
   storage?: "opfs" | "memory";
   /** Database file name inside the VFS pool (default "/wengu.sqlite3"). */
   dbName?: string;
+  /** Separate OPFS database and media directories for each hosted profile. */
+  profileId?: string;
   /** URL of sqlite3.wasm, when the bundler does not place it next to the worker script. */
   sqliteWasmUrl?: string;
   /** Pause after a failed attempt to acquire the OPFS handles (another tab closing), ms. Default 0 (fail at once). */

@@ -11,6 +11,7 @@ import type { FrameKey } from "../frame/protocol.ts";
 import { useApp } from "../lib/app.tsx";
 import type { PreparedCard } from "../lib/cardPrep.ts";
 import { formatDuration, formatNumber, formatTime } from "../lib/format.ts";
+import { synchronize } from "../lib/sync.ts";
 import { undoLabelText, useLang, useT, type MessageKey } from "../lib/i18n.ts";
 import { AudioPlayer } from "../lib/media.ts";
 import { updateSettings, useSettings, type NoteTypeMode } from "../lib/settings.ts";
@@ -283,6 +284,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
         window.__wenguPerf?.answerRpc.push(performance.now() - t0);
         setAnswered((n) => n + 1);
         await showState(next, t0);
+        void synchronize(db, appRef.current.changed);
       } catch (e) {
         setView({ kind: "error", message: e instanceof Error ? e.message : String(e) });
       } finally {
@@ -297,6 +299,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
     busy.current = true;
     try {
       const r = await db.undo();
+      if (r) void synchronize(db, appRef.current.changed);
       if (!r) {
         app.toast(t("review.nothingToUndo"));
         return;
@@ -466,6 +469,9 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
           stage.dataset.shownSide = side;
         }
       },
+      onRequestReveal() {
+        if (!busy.current && !document.querySelector("dialog[open]")) reveal();
+      },
       onKey(m) {
         if (document.querySelector("dialog[open]")) return;
         onKeyRef.current(m.ev, m.inInput);
@@ -480,7 +486,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
         typed.current = value;
       },
     };
-  }, [audio]);
+  }, [audio, reveal]);
 
   const handleVisualReady = useCallback(() => {
     const stage = document.querySelector<HTMLElement>(".review-stage");

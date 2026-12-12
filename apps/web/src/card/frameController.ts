@@ -32,6 +32,7 @@ export interface FrameCard {
 
 export interface FrameEvents {
   onShown?(seq: number, side: "question" | "answer"): void;
+  onRequestReveal?(): void;
   onKey?(ev: Extract<FrameToHost, { t: "key" }>): void;
   onPlay?(side: "q" | "a", index: number): void;
   onTyped?(seq: number, value: string): void;
@@ -39,8 +40,13 @@ export interface FrameEvents {
 
 const WATCHDOG_MS = 5000;
 
-export function frameUrl(): string {
-  return new URL("card-frame.html", document.baseURI).href;
+function loadFrame(iframe: HTMLIFrameElement) {
+  const controlled = !!navigator.serviceWorker?.controller && import.meta.env.PROD;
+  // The service worker enforces sandbox allow-scripts in the HTTP response.
+  // The virtual URL has no network fallback with executable content.
+  if (controlled) iframe.removeAttribute("sandbox");
+  else iframe.setAttribute("sandbox", "allow-scripts");
+  iframe.src = new URL(controlled ? "offline-card-frame.html" : "card-frame.html", document.baseURI).href;
 }
 
 export class FrameController {
@@ -61,7 +67,7 @@ export class FrameController {
 
   constructor(readonly iframe: HTMLIFrameElement) {
     iframe.addEventListener("load", this.onLoad);
-    iframe.src = frameUrl();
+    loadFrame(iframe);
   }
 
   private disconnect(): void {
@@ -76,6 +82,9 @@ export class FrameController {
 
   private onLoad = () => {
     if (this.disposed) return;
+    // Future navigations stay sandboxed. Never deliver a port to a same-origin document.
+    if (this.iframe.contentDocument) return;
+    this.iframe.setAttribute("sandbox", "allow-scripts");
     this.disconnect();
     if (this.lastCard) this.armWatchdog(this.seq, this.lastCard.side);
     const ch = new MessageChannel();
@@ -100,6 +109,9 @@ export class FrameController {
           this.clearWatchdog();
           this.events.onShown?.(m.seq, m.side);
         }
+        break;
+      case "requestReveal":
+        if (m.seq === this.seq && this.lastCard?.side === "question") this.events.onRequestReveal?.();
         break;
       case "key":
         this.events.onKey?.(m);
@@ -150,7 +162,11 @@ export class FrameController {
       media[name] = blob;
       this.sentMedia.add(name);
     }
-    const msg: ShowCard = { t: "show", seq, mode: card.mode, question: card.question, answer: card.answer, css: card.css, cardClass: card.cardClass, media, side: card.side, emphasis: card.emphasis, typeCompare: card.typeCompare };
+    const msg: ShowCard = {
+      t: "show", seq, mode: card.mode, question: card.question, answer: card.answer, css: card.css,
+      cardClass: card.cardClass, media, side: card.side, emphasis: card.emphasis, typeCompare: card.typeCompare,
+      tapToReveal: !!this.events.onRequestReveal,
+    };
     this.sentSeq = seq;
     this.post(msg);
   }
@@ -209,7 +225,7 @@ export class FrameController {
       const parent = this.iframe.parentNode;
       const next = this.iframe.nextSibling;
       this.iframe.remove();
-      this.iframe.src = frameUrl();
+      loadFrame(this.iframe);
       parent?.insertBefore(this.iframe, next);
       // Bound the handshake too: load/ready may never arrive. Do not strand show() on an abandoned promise.
       this.armWatchdog(this.seq, this.lastCard?.side ?? side);

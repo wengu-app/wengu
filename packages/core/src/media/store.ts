@@ -85,8 +85,8 @@ export class OpfsMediaStore implements MediaStore {
     const w = await tmp.createWritable();
     await w.write(data as Uint8Array<ArrayBuffer>);
     await w.close();
-    const movable = tmp as FileSystemFileHandle & { move?: (name: string) => Promise<void> };
-    if (movable.move) await movable.move(hash);
+    const movable = tmp as FileSystemFileHandle & { move?: (directory: FileSystemDirectoryHandle, name: string) => Promise<void> };
+    if (movable.move) await movable.move(dir, hash);
     else {
       const f = await dir.getFileHandle(hash, { create: true });
       const w2 = await f.createWritable();

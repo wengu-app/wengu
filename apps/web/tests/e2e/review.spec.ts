@@ -12,6 +12,40 @@ async function coreLabels(page: Page) {
 const revlog = (page: Page) => page.evaluate(async () => (await window.__wenguDb!.info()).counts.reviewLog);
 const questionText = async (page: Page) => (await cardFrame(page).locator("#qa").innerText()).trim();
 
+test("review: clicking the question reveals without rating or interfering with controls and selection", async ({ page }) => {
+  await openApp(page);
+  await expect(page.getByTestId("welcome")).toBeVisible();
+  await page.evaluate(async () => {
+    const db = window.__wenguDb!;
+    const deckId = await db.createDeck("Basics");
+    const noteTypeId = await db.createStockNoteType("basic");
+    const front = '<p>What is the capital of France?</p><a href="https://example.org/">Map</a> <button>Hint</button> <input>';
+    await db.addKnowledgePoint({ deckId, noteTypeId, fields: [front, "Paris"] });
+  });
+  await page.goto("./#/review");
+  await waitSide(page, "question");
+  const qa = cardFrame(page).locator("#qa");
+  const question = qa.locator("p").first();
+  await qa.locator("a").click();
+  await qa.locator("button").click();
+  await qa.locator("input").click();
+  await question.evaluate((el) => el.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  const box = (await question.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2 - 24, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 24, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  expect(await question.evaluate(() => window.getSelection()?.toString())).toBeTruthy();
+  await waitSide(page, "question");
+  await question.evaluate(() => window.getSelection()?.removeAllRanges());
+  await question.click();
+  await waitSide(page, "answer");
+  await expect(qa).toContainText("Paris");
+  await qa.click();
+  await waitSide(page, "answer");
+  expect(await revlog(page)).toBe(0);
+});
+
 test("review: reveal, rate with keys, labels from core, undo", async ({ page }) => {
   await openApp(page);
   await importFixture(page, "full-latest.apkg", false);

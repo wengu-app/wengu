@@ -7,6 +7,7 @@
  */
 import { useEffect } from "react";
 
+import { syncRequest, watchRevisions, type Connection, type SyncRequest } from "./syncTransport.ts";
 import type { AgentCall, AgentReply } from "../agent/tools.ts";
 
 export type UpdateState =
@@ -19,13 +20,13 @@ export type DesktopCommand = { type: "update"; state: UpdateState } | { type: "i
 
 export interface WenguDesktop {
   readonly platform: string;
+  readonly sync: typeof syncRequest;
+  readonly watchRevisions: typeof watchRevisions;
   readonly update?: (action: "download" | "install") => void;
   /** Subscribes to shell commands (and tells the shell the app is ready for them); returns an unsubscribe function. */
   onCommand(cb: (command: DesktopCommand) => void): () => void;
   /** Local agent access (MCP); absent in older shells. */
   readonly agent?: {
-    /** The command agents run to reach this profile: [executable, ...args]. */
-    readonly command: string[];
     setAccess(on: boolean): void;
     reply(r: AgentReply): void;
   };
@@ -37,9 +38,24 @@ declare global {
   }
 }
 
+const shell = typeof window !== "undefined" ? window.wenguDesktop : undefined;
+export const host = {
+  shell,
+  watch(config: Connection, notify: (rev: number | null) => void) {
+    if (shell) return shell.watchRevisions(config, notify);
+    if (config.server !== location.origin) throw new Error("Same origin required");
+    return watchRevisions(config, notify);
+  },
+  async request(r: SyncRequest) {
+    if (shell) return shell.sync(r);
+    if (r.server !== location.origin) throw new Error("Same origin required");
+    return syncRequest(r);
+  },
+};
+
 export function useDesktopCommands(onImport: (file?: File) => void, onExport: () => void): void {
   useEffect(() => {
-    const desktop = window.wenguDesktop;
+    const desktop = host.shell;
     if (!desktop) return;
     return desktop.onCommand((c) => {
       if (c.type === "import") onImport(c.file ? new File([c.file.bytes as BlobPart], c.file.name) : undefined);

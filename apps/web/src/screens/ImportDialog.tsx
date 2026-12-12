@@ -5,6 +5,7 @@ import { navigate, useApp } from "../lib/app.tsx";
 import { useLang, useT, type MessageKey } from "../lib/i18n.ts";
 import { formatNumber } from "../lib/format.ts";
 import { Dialog } from "../ui/Dialog.tsx";
+import { TransferError } from "./TransferError.tsx";
 import { Icon } from "../ui/Icon.tsx";
 
 export function isAnkiFile(f: File): boolean {
@@ -24,7 +25,7 @@ function overall(p: ImportProgress | null): number {
   return (before + WEIGHT[p.phase] * frac) / total;
 }
 
-type State = { kind: "idle" } | { kind: "running"; progress: ImportProgress | null } | { kind: "done"; result: ImportResult } | { kind: "error"; message: string };
+type State = { kind: "idle" } | { kind: "running"; progress: ImportProgress | null } | { kind: "done"; result: ImportResult } | { kind: "error"; message?: string };
 
 export function ImportDialog(props: { open: boolean; file: File | null; onClose(): void }) {
   const { db, changed, openImport } = useApp();
@@ -38,7 +39,7 @@ export function ImportDialog(props: { open: boolean; file: File | null; onClose(
     if (!open || !file || started.current) return;
     started.current = true;
     if (!isAnkiFile(file)) {
-      setState({ kind: "error", message: t("import.wrongType") });
+      setState({ kind: "error" });
       return;
     }
     setState({ kind: "running", progress: null });
@@ -111,15 +112,7 @@ export function ImportDialog(props: { open: boolean; file: File | null; onClose(
           </p>
         </div>
       )}
-      {state.kind === "error" && (
-        <div className="callout callout-error" role="alert">
-          <Icon name="warning" />
-          <div>
-            <p className="strong">{t("import.failed")}</p>
-            <p className="muted small break">{state.message}</p>
-          </div>
-        </div>
-      )}
+      {state.kind === "error" && <TransferError operation="import" detail={state.message} />}
       {state.kind === "done" && <Summary result={state.result} />}
     </Dialog>
   );

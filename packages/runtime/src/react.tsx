@@ -35,7 +35,7 @@ export function SandboxedComponent(p: SandboxedComponentProps) {
   const [generation, setGeneration] = useState(0);
   const [failure, setFailure] = useState<{ status: HostStatus; reason?: KillReason; message?: string } | null>(null);
 
-  const deliveryKey = p.delivery?.kind === 'url' ? p.delivery.url : 'srcdoc';
+  const deliveryKey = p.delivery && p.delivery.kind !== 'srcdoc' ? p.delivery.url : 'srcdoc';
 
   useEffect(() => {
     const container = containerRef.current;

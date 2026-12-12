@@ -53,6 +53,9 @@ const CARD_CSS = `
   transition: opacity var(--wg-motion-base) var(--wg-motion-easing),
     transform var(--wg-motion-base) var(--wg-motion-easing);
 }
+.wg-card[data-phase="question"] .wg-card-prompt.can-reveal {
+  cursor: pointer;
+}
 .wg-card-prompt[hidden] {
   display: none;
 }
@@ -394,6 +397,14 @@ export function createCardShell(
   const promptSub = document.createElement('div');
   promptSub.className = 'wg-card-prompt-sub';
   promptEl.append(promptKicker, promptTitle, promptSub);
+  // Only the text prompt is a reveal target. The scene owns picking and dragging.
+  if (ctx.mode === 'review') {
+    promptEl.classList.add('can-reveal');
+    promptEl.addEventListener('click', (e) => {
+      if (ctx.phase !== 'question' || !e.isTrusted || e.defaultPrevented || e.button !== 0) return;
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) ctx.requestReveal();
+    });
+  }
 
   const footer = document.createElement('div');
   footer.className = 'wg-card-footer';

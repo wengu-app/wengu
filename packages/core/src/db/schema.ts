@@ -195,6 +195,20 @@ CREATE INDEX review_items_deck_queue_due ON review_items (deck_id, queue, due, k
 `);
     },
   },
+  {
+    version: 3,
+    name: "incremental sync cursor and local before-images",
+    up(db) {
+      db.exec(`
+CREATE TABLE IF NOT EXISTS sync_state (
+  space TEXT PRIMARY KEY, rev INTEGER NOT NULL, tip TEXT NOT NULL, pending TEXT,
+  receiving INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS sync_dirty (
+  t TEXT NOT NULL, k NOT NULL, original TEXT NOT NULL, PRIMARY KEY(t,k)
+) WITHOUT ROWID;`);
+    },
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;

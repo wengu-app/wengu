@@ -27,7 +27,9 @@ import type { Theme } from './tokens.ts';
  *  - `url`: the document is served from a dedicated sandbox origin (different *site* from the app). The frame gets
  *    its own process under site isolation, and only its own CSP.
  */
-export type Delivery = { kind: 'srcdoc' } | { kind: 'url'; url: string };
+export type Delivery = { kind: 'srcdoc' } | { kind: 'url'; url: string } |
+  /** A local service-worker route with CSP sandbox allow-scripts on its response. */
+  { kind: 'cached'; url: string };
 
 export type HostStatus = 'loading' | 'ready' | 'error' | 'killed' | 'destroyed';
 
@@ -136,7 +138,11 @@ export class ComponentHost {
     const iframe = document.createElement('iframe');
     // The only capability granted. No allow-same-origin: the frame gets an opaque origin, so it cannot touch the
     // host's DOM, storage or cookies. No allow-popups / allow-top-navigation / allow-forms / allow-modals.
-    iframe.setAttribute('sandbox', 'allow-scripts');
+    if (this.opts.delivery.kind === 'cached') {
+      const url = new URL(this.opts.delivery.url);
+      if (!navigator.serviceWorker?.controller || url.origin !== location.origin ||
+          url.href !== new URL('offline-visual-frame.html', document.baseURI).href) throw new Error('Invalid cached frame');
+    } else iframe.setAttribute('sandbox', 'allow-scripts');
     iframe.setAttribute('referrerpolicy', 'no-referrer');
     iframe.setAttribute('title', pkg.value.manifest.title);
     iframe.style.cssText = `display:block;width:100%;border:0;height:${this.opts.minHeight}px;`;
@@ -280,6 +286,13 @@ export class ComponentHost {
       if (this.opts.killOnNavigation !== false) this.kill('navigated', 'the component frame navigated away from the sandbox document');
       else this.violation('frame navigated');
       return;
+    }
+    if (this.opts.delivery.kind === 'cached') {
+      this.iframe.setAttribute('sandbox', 'allow-scripts');
+      if (this.iframe.contentDocument) {
+        this.kill('protocol-abuse', 'missing response sandbox');
+        return;
+      }
     }
     const win = this.iframe.contentWindow;
     if (!win) return;

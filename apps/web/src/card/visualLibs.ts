@@ -3,8 +3,11 @@ import type { LibraryBundle } from "@wengu/runtime";
 
 const cache = new Map<VisualLibraryId, Promise<LibraryBundle>>();
 
-export function visualFrameUrl(): string {
-  return new URL("visual-frame.html", document.baseURI).href;
+export function visualDelivery() {
+  const cached = !!navigator.serviceWorker?.controller && import.meta.env.PROD;
+  return cached
+    ? { kind: "cached" as const, url: new URL("offline-visual-frame.html", document.baseURI).href }
+    : { kind: "url" as const, url: new URL("visual-frame.html", document.baseURI).href };
 }
 
 async function fetchLibrary(id: VisualLibraryId): Promise<LibraryBundle> {

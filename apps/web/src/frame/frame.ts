@@ -57,6 +57,8 @@ function setup(): void {
 
   window.addEventListener("keydown", onKey, true);
   document.addEventListener("click", onClick, true);
+  // Let card controls and template handlers consume clicks before the reviewer.
+  window.addEventListener("click", onCardClick);
   document.addEventListener("input", (e) => {
     const t = e.target as HTMLElement;
     if (t.id === "typeans" && current) send({ t: "typed", seq: current.seq, value: (t as HTMLInputElement).value });
@@ -76,6 +78,17 @@ function onKey(e: KeyboardEvent): void {
   if (e.key === " " || (inInput && e.key === "Enter")) e.preventDefault();
   const ev: FrameKey = { key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey };
   send({ t: "key", ev, inInput });
+}
+
+function onCardClick(e: MouseEvent): void {
+  if (!current?.tapToReveal || revealed || !e.isTrusted || e.defaultPrevented) return;
+  if (e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  if (!document.getSelection()?.isCollapsed || !(e.target instanceof Element)) return;
+  if (e.target.closest(
+    'a, button, input, textarea, select, label, summary, audio, video, canvas, [contenteditable], [onclick], ' +
+    '[role="button"], [role="link"], [role="slider"], [role="checkbox"], [draggable="true"], [data-wg-play]',
+  )) return;
+  send({ t: "requestReveal", seq: current.seq });
 }
 
 function onClick(e: MouseEvent): void {
@@ -249,6 +262,7 @@ function afterPaint(): Promise<void> {
 async function show(card: ShowCard): Promise<void> {
   current = card;
   revealed = card.side === "answer";
+  document.documentElement.style.cursor = card.tapToReveal && !revealed ? "pointer" : "";
   addMedia(card.media);
   clearMath(qa);
   window.scrollTo(0, 0);
@@ -322,6 +336,7 @@ async function reveal(seq: number, typeCompare: string | null): Promise<void> {
   const card = current;
   if (!card || card.seq !== seq) return;
   revealed = true;
+  document.documentElement.style.cursor = "";
   document.body.className = bodyClasses(card, "answer");
   clearMath(qa);
   if (card.mode === "wengu") {
