@@ -130,4 +130,51 @@ final class LibraryTests: XCTestCase {
             XCTFail("Malformed response")
         } catch is EngineFailure {}
     }
+
+    @MainActor
+    func testDraftAndSiblingActions() async throws {
+        let engine = MobileEngine(file: nil)
+        var card = Card(id: 0, deckId: 0, question: "甲", answer: "A")
+        card.typeId = -2
+        let draft: Draft = try await engine.call(Command(op: "draft", card: card))
+        XCTAssertEqual(draft.count, 2)
+        let home: Library = try await engine.call(Command(op: "save", card: card))
+        XCTAssertEqual(home.total, 2)
+        let page: Page = try await engine.call(Command(op: "browse"))
+        let reverse = try XCTUnwrap(page.cards.first?.items?.last)
+        let _: Library = try await engine.call(Command(op: "item", id: reverse.id, action: "suspend"))
+        let filtered: Page = try await engine.call(Command(op: "browse", filter: SearchFilter(state: "suspended")))
+        XCTAssertEqual(filtered.cards.first?.id, reverse.id)
+        let restored: Library = try await engine.call(Command(op: "restore"))
+        XCTAssertEqual(restored.counts.new, 2)
+    }
+
+    @MainActor
+    func testMobileSyncRejectsUntrustedHistoryAndKeepsPendingChanges() async throws {
+        let host = MobileEngine(file: nil)
+        let card = Card(id: 0, deckId: 0, question: "Hello", answer: "你好")
+        let _: Library = try await host.call(Command(op: "save", card: card))
+        let head = SyncHead(space: UUID().uuidString.lowercased(), rev: 0, tip: "")
+        let response = HTTPReply(status: 200, body: String(decoding: try JSONEncoder().encode(head), as: UTF8.self))
+        let start = Command(op: "sync", space: head.space)
+        let request: SyncStep = try await host.call(start)
+        XCTAssertEqual(request.request?.path, "head")
+        let first: SyncStep = try await host.call(Command(op: "resume", response: response))
+        XCTAssertEqual(first.request?.path, "commits")
+        XCTAssertEqual(first.request?.method, "POST")
+        do {
+            let _: SyncStep = try await host.call(Command(op: "resume", response: HTTPReply(status: 401, body: "")))
+            XCTFail("A rejected commit cannot advance the local cursor")
+        } catch is EngineFailure {}
+        let _: SyncStep = try await host.call(Command(op: "sync", space: UUID().uuidString.lowercased()))
+        do {
+            let _: SyncStep = try await host.call(Command(op: "resume", response: response))
+            XCTFail("A different space must be refused")
+        } catch is EngineFailure {}
+        let _: SyncStep = try await host.call(start)
+        let retry: SyncStep = try await host.call(Command(op: "resume", response: response))
+        XCTAssertEqual(first.request?.body, retry.request?.body)
+        let sent: SyncStep = try await host.call(Command(op: "resume", response: HTTPReply(status: 201, body: "")))
+        XCTAssertEqual(sent.head?.rev, 1)
+    }
 }

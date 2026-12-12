@@ -28,6 +28,9 @@ struct StudyView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage("intervals") private var intervals = true
     @State private var session: Session?
+    @State private var editing: Card?
+    @State private var editingRevision = 0
+    @State private var explaining = false
     @State private var busy = false
     @State private var revealed = false
     @State private var start = ContinuousClock.now
@@ -42,7 +45,9 @@ struct StudyView: View {
                     .tint(.seal).padding(.top, 14)
                     .accessibilityLabel("本轮进度")
                 if let card = session?.card {
-                    face(card).id(card.id)
+                    if session?.rich == true {
+                        RichCard(id: card.id, type: card.typeId, revealed: revealed, reveal: reveal).id(session?.token)
+                    } else { face(card).id(card.id) }
                     controls(card)
                         .frame(minHeight: 76)
                         .padding(.bottom, 18)
@@ -69,6 +74,21 @@ struct StudyView: View {
                         Text("本轮剩余 \(remaining) 张").font(.caption).monospacedDigit().foregroundStyle(Color.muted)
                     }
                 }
+                if let session, let card = session.card {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu("复习操作", systemImage: "ellipsis.circle") {
+                            Button("为什么现在复习？", systemImage: "calendar") { explaining = true }
+                            Button("编辑卡片", systemImage: "pencil") { editingRevision = store.revision; editing = card }
+                            Button("搁置到明天", systemImage: "moon") { action("bury") }
+                            Button("暂停复习", systemImage: "pause") { action("suspend") }
+                            Menu("标记", systemImage: session.flag > 0 ? "flag.fill" : "flag") {
+                                ForEach(Array(["清除标记","红色","橙色","绿色","蓝色","粉色","青色","紫色"].enumerated()), id: \.offset) { index, name in
+                                    Button(index == session.flag ? "✓ " + name : name) { action("flag", flag: index) }
+                                }
+                            }
+                        }.accessibilityIdentifier("reviewActions")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("撤销评分", systemImage: "arrow.uturn.backward", action: undo)
                         .disabled(session?.canUndo != true).accessibilityIdentifier("undo")
@@ -78,9 +98,22 @@ struct StudyView: View {
         .sensoryFeedback(.impact(weight: .light), trigger: revealed) { _, new in new }
         .sensoryFeedback(.selection, trigger: done)
         .disabled(busy)
+        .alert("排期依据", isPresented: $explaining) { Button("好") {} }
+            message: { Text(session?.why.joined(separator: "\n") ?? "") }
+        .sheet(item: $editing, onDismiss: {
+            if editingRevision != store.revision { Task { await apply(Command(op: "start", deckId: deck?.id)) } }
+        }) { CardEditor(card: $0) }
+        .onDisappear { store.studying = false }
         .task {
+            store.studying = true
             if !loaded { await apply(Command(op: "start", deckId: deck?.id)) }
         }
+    }
+
+    private func action(_ name: String, flag: Int? = nil) {
+        guard let session else { return }
+        Task { await apply(Command(op: "review", token: session.token, flag: flag, action: name),
+                           showAnswer: name == "flag" && revealed) }
     }
 
     private func apply(_ command: Command, showAnswer: Bool = false) async {

@@ -138,4 +138,53 @@ final class WenguUITests: XCTestCase {
         XCTAssertTrue(app.buttons["studyDeck"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["studyDeck"].label.contains("8"))
     }
+
+    func testReversedCardAndExplanation() {
+        let app = launch(empty: true)
+        app.buttons["添加第一张卡片"].tap()
+        app.buttons["type"].tap()
+        app.buttons["双向"].tap()
+        let front = app.descendants(matching: .any)["front"].firstMatch
+        let back = app.descendants(matching: .any)["back"].firstMatch
+        front.tap()
+        front.typeText("Water")
+        back.tap()
+        back.typeText("H2O")
+        app.buttons["saveCard"].tap()
+        app.buttons["studyAll"].tap()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.webViews.staticTexts["Water"].firstMatch.waitForExistence(timeout: 8))
+        capture("rich")
+        app.buttons["reveal"].tap()
+        XCTAssertTrue(app.webViews.staticTexts["H2O"].firstMatch.waitForExistence(timeout: 8))
+        capture("richanswer")
+        app.buttons["reviewActions"].tap()
+        app.buttons["为什么现在复习？"].tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5))
+        capture("why")
+        app.alerts.buttons.firstMatch.tap()
+        app.buttons["rate-4"].tap()
+        XCTAssertTrue(app.buttons["reveal"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.webViews.staticTexts["H2O"].firstMatch.waitForExistence(timeout: 8))
+    }
+
+    func testAccountTransferAndFilters() {
+        let app = launch()
+        app.buttons["settings"].tap()
+        app.buttons["温故账号"].tap()
+        XCTAssertTrue(app.secureTextFields.firstMatch.waitForExistence(timeout: 5))
+        capture("account")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["导入与导出"].tap()
+        XCTAssertTrue(app.buttons["导出 .apkg"].waitForExistence(timeout: 5))
+        capture("transfer")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["完成"].tap()
+        app.buttons["卡片"].firstMatch.tap()
+        app.buttons["cardActions"].tap()
+        app.buttons["筛选与排序"].tap()
+        XCTAssertTrue(app.buttons["应用"].waitForExistence(timeout: 5))
+        capture("filter")
+        app.buttons["应用"].tap()
+    }
 }

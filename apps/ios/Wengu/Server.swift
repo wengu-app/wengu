@@ -83,7 +83,9 @@ struct Server: Codable {
 
 struct Connection: Codable {
     let server: Server
-    let head: SyncHead
+    var head: SyncHead
+    var email: String? = nil
+    var enabled = false
 
     private static var query: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
@@ -115,5 +117,110 @@ struct Connection: Codable {
     static func forget() throws {
         let status = SecItemDelete(query as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw ServerError.keychain }
+    }
+}
+
+struct SyncStep: Decodable {
+    struct Request: Decodable {
+        let method: String
+        let path: String
+        var body: String?
+    }
+    var request: Request?
+    var head: SyncHead?
+}
+
+extension Connection {
+    private static let official = "https://app.wengu.dev"
+
+    private static func makeRequest(_ step: SyncStep.Request, using account: Connection?) throws -> URLRequest {
+        let origin = account?.server.origin ?? URL(string: official)!
+        let blob = step.path.wholeMatch(of: /blobs\/[a-f0-9]{64}/) != nil
+        let auth = ["auth/login", "auth/logout", "auth/register"].contains(step.path)
+        guard blob || auth || ["head", "commits", "events"].contains(step.path) ||
+                step.path.wholeMatch(of: /commits\/[1-9][0-9]*/) != nil else { throw ServerError.address }
+        var request = URLRequest(url: origin.appending(path: "api/v1/" + step.path))
+        request.httpMethod = step.method
+        request.setValue(blob ? "application/octet-stream" : "application/json", forHTTPHeaderField: "Content-Type")
+        if auth || account?.email != nil {
+            guard origin.absoluteString == official else { throw ServerError.address }
+            request.setValue(official, forHTTPHeaderField: "Origin")
+            if let account {
+                request.setValue("__Host-wengu=" + account.server.token, forHTTPHeaderField: "Cookie")
+                request.setValue(account.head.space, forHTTPHeaderField: "X-Wengu-Space")
+            }
+        } else if let account {
+            request.setValue("Bearer " + account.server.token, forHTTPHeaderField: "Authorization")
+        }
+        if let body = step.body {
+            request.httpBody = blob ? Data(base64Encoded: body) : Data(body.utf8)
+            guard request.httpBody != nil else { throw ServerError.incompatible }
+        }
+        return request
+    }
+
+    private static func transport() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.urlCredentialStorage = nil
+        config.urlCache = nil
+        config.timeoutIntervalForResource = 120
+        return URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
+    }
+
+    private static func send(_ step: SyncStep.Request, using account: Connection?) async throws -> (HTTPReply, String?) {
+        let request = try makeRequest(step, using: account)
+        let blob = step.path.hasPrefix("blobs/")
+        let session = transport()
+        defer { session.invalidateAndCancel() }
+        let (data, raw) = try await session.data(for: request)
+        guard let http = raw as? HTTPURLResponse else { throw ServerError.incompatible }
+        let value = blob ? data.base64EncodedString() : String(data: data, encoding: .utf8)
+        return (HTTPReply(status: http.statusCode, body: value ?? ""), http.value(forHTTPHeaderField: "Set-Cookie"))
+    }
+
+    static func login(email: String, password: String, register: Bool) async throws -> Connection {
+        let data = try JSONEncoder().encode(["email": email.trimmingCharacters(in: .whitespacesAndNewlines), "password": password])
+        let (reply, cookie) = try await send(.init(method: "POST", path: register ? "auth/register" : "auth/login",
+                                                 body: String(decoding: data, as: UTF8.self)), using: nil)
+        guard reply.status == 200 else { throw ServerError.status(reply.status) }
+        struct Profile: Decodable { let space: String; let email: String }
+        let profile = try JSONDecoder().decode(Profile.self, from: Data(reply.body.utf8))
+        guard let value = cookie?.split(separator: ";").first,
+              value.hasPrefix("__Host-wengu=" + profile.space + "."),
+              profile.space.wholeMatch(of: /[a-f0-9]{32}/) != nil else { throw ServerError.incompatible }
+        let server = try Server(address: official, token: String(value.dropFirst("__Host-wengu=".count)))
+        return Connection(server: server, head: SyncHead(space: profile.space, rev: 0, tip: ""), email: profile.email, enabled: true)
+    }
+
+    func logout() async throws {
+        guard email != nil else { return }
+        let (response, _) = try await Self.send(.init(method: "POST", path: "auth/logout", body: "{}"), using: self)
+        guard [204, 401].contains(response.status) else { throw ServerError.status(response.status) }
+    }
+
+    func observe(_ changed: @MainActor @Sendable (Int) async -> Void) async throws {
+        let session = Self.transport()
+        defer { session.invalidateAndCancel() }
+        var request = try Self.makeRequest(.init(method: "GET", path: "events"), using: self)
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        let (bytes, reply) = try await session.bytes(for: request)
+        guard (reply as? HTTPURLResponse)?.statusCode == 200 else { throw ServerError.incompatible }
+        for try await line in bytes.lines {
+            try Task.checkCancellation()
+            if line.hasPrefix("data: "), let rev = Int(line.dropFirst(6)) { await changed(rev) }
+        }
+    }
+
+    func synchronize(engine: MobileEngine) async throws -> Connection {
+        var step: SyncStep = try await engine.call(Command(op: "sync", space: head.space))
+        while let request = step.request {
+            try Task.checkCancellation()
+            let (response, _) = try await Self.send(request, using: self)
+            step = try await engine.call(Command(op: "resume", response: response))
+        }
+        guard let result = step.head, result.space == head.space else { throw ServerError.incompatible }
+        return Connection(server: server, head: result, email: email, enabled: true)
     }
 }

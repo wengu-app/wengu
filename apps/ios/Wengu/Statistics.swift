@@ -3,6 +3,7 @@ import SwiftUI
 struct Statistics: View {
     @Environment(LibraryStore.self) private var store
 
+    @State private var deckID: Int?
     @State private var report: Report?
 
     var body: some View {
@@ -25,6 +26,17 @@ struct Statistics: View {
                                     if !page.sideBySide { Divider() }
                                     ratings(report)
                                 }
+                                Divider()
+                                Text("到期预测 · 今天起 31 天").font(.title3.bold())
+                                let peak = max(1, report.upcoming.max() ?? 0)
+                                HStack(alignment: .bottom, spacing: 3) {
+                                    ForEach(Array(report.upcoming.enumerated()), id: \.offset) { index, count in
+                                        RoundedRectangle(cornerRadius: 3).fill(index == 0 ? Color.seal : Color.blueInk)
+                                            .frame(height: 1 + 95 * CGFloat(count) / CGFloat(peak))
+                                            .accessibilityLabel("\(index) 天后 \(count) 张")
+                                    }
+                                }
+                                ForEach(report.lines, id: \.self) { Text($0) }
                             }
                             .frame(width: page.contentWidth)
                             .padding(.vertical, 24)
@@ -34,9 +46,17 @@ struct Statistics: View {
                     }
                 } else { ProgressView() }
             }
-            .task(id: store.revision) {
+            .toolbar {
+                Menu {
+                    Picker("卡组", selection: $deckID) {
+                        Text("全部卡组").tag(Int?.none)
+                        ForEach(store.library.decks) { deck in Text(deck.name).tag(Optional(deck.id)) }
+                    }
+                } label: { Text(store.library.decks.first { $0.id == deckID }?.name ?? "全部卡组").lineLimit(1) }
+            }
+            .task(id: "\(store.revision):\(deckID ?? 0)") {
                 while !Task.isCancelled {
-                    do { report = try await store.engine.call(Command(op: "stats")) }
+                    do { report = try await store.engine.call(Command(op: "stats", deckId: deckID)) }
                     catch { store.error = error.localizedDescription; return }
                     do { try await Task.sleep(for: .seconds(60)) } catch { return }
                 }

@@ -15,8 +15,8 @@ iPad 支持横竖屏和窗口缩放。首页在宽窗口中并排展示今日复
 
 ## 接口边界
 
-[MobileEngine.swift](Wengu/MobileEngine.swift) 在独立 actor 中串行调用 JavaScriptCore，提供 SQLite 和随机字节。构建脚本与 Android 共用，调用 [移动端 TypeScript 入口](../../packages/core/src/mobile/index.ts)。原生界面通过 [Library.swift](Wengu/Library.swift) 中的命令和快照传递数据。当前支持双面纯文本卡。
+[MobileEngine.swift](Wengu/MobileEngine.swift) 在独立 actor 中串行调用 JavaScriptCore，提供 SQLite 和随机字节。构建脚本与 Android 共用，调用 [移动端 TypeScript 入口](../../packages/core/src/mobile/index.ts)。原生界面通过 [Library.swift](Wengu/Library.swift) 中的命令和快照传递数据。支持多字段、双向与填空卡片以及图片和音频。富文本卡片在隔离的 WKWebView 中显示，使用 Web 的排版、公式、输入答案和可视化组件运行时。
 
 「设置 → 自部署服务器」使用同步协议 v1 的 `GET /api/v1/head` 验证连接。填写 HTTPS 根地址和访问密钥。本机调试可用 HTTP 回环地址。客户端禁用重定向，验证成功后将地址、密钥和资料库版本一起保存到本机钥匙串。移除连接只清除本机配置。
 
-目前只验证连接。尚未实现提交批次、媒体及冲突合并。
+验证后点「开启自动同步」，同步本机独立资料库。首次同步要求至少一端为空。温故账号使用独立数据库，登录后自动同步，退出后离线数据留在此设备上。可从「导入与导出」读写 Anki 卡组，首次同步前建议导出含进度和媒体的备份。

@@ -3,6 +3,9 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("appearance") private var appearance = "system"
+    @Environment(LibraryStore.self) private var store
+    @AppStorage("autoplay") private var autoplay = true
+    @AppStorage("original") private var original = false
     @AppStorage("intervals") private var intervals = true
 
     var body: some View {
@@ -15,6 +18,8 @@ struct SettingsView: View {
                         Text("炭灰").tag("dark")
                     }
                     Toggle("显示评分间隔", isOn: $intervals)
+                    Toggle("自动播放音频", isOn: $autoplay)
+                    Toggle("使用原版排版", isOn: $original)
                 } header: { Text("复习") }
                 .listRowBackground(Color.sheet)
                 Section {
@@ -22,16 +27,28 @@ struct SettingsView: View {
                         ServerSettings()
                     } label: {
                         Label("自部署服务器", systemImage: "server.rack")
-                    }.accessibilityIdentifier("server")
+                    }.accessibilityIdentifier("server").disabled(store.connection?.email != nil)
+                    NavigationLink { AccountSettings() } label: {
+                        Label("温故账号", systemImage: "person.crop.circle")
+                    }
+                    NavigationLink { TransferView() } label: {
+                        Label("导入与导出", systemImage: "arrow.up.arrow.down")
+                    }
                 } header: { Text("资料库") } footer: {
-                    Text("卡片和复习进度保存在此设备上。评分间隔由 FSRS 计算。")
+                    Text(store.syncStatus.isEmpty ? "卡片和复习进度保存在此设备上。评分间隔由 FSRS 计算。" : store.syncStatus)
                 }
                 .listRowBackground(Color.sheet)
+                Section("笔记类型 · 制卡置顶与排版") {
+                    ForEach(store.library.types) { type in
+                        TemplateSetting(type: type, key: store.settingKey(type.id))
+                    }
+                }.listRowBackground(Color.sheet)
             }
             .scrollContentBackground(.hidden).background(Color.paper)
+            .interactiveDismissDisabled(store.saving)
             .navigationTitle("设置")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.disabled(store.saving) }
             }
         }
     }
@@ -41,7 +58,7 @@ struct ServerSettings: View {
     @Environment(LibraryStore.self) private var store
     @State private var address = ""
     @State private var token = ""
-    @State private var connection: Connection?
+    private var connection: Connection? { store.connection }
     @State private var issue: String?
     @State private var checking = false
     @State private var verified = false
@@ -61,7 +78,7 @@ struct ServerSettings: View {
                         .autocorrectionDisabled().accessibilityIdentifier("key")
                 }
             } header: { Text(connection == nil ? "服务器地址与密钥" : "已保存的服务器") } footer: {
-                Text("仅检查连接并读取资料库版本。密钥存入此设备的钥匙串，本机卡片不会上传。")
+                Text("验证后密钥存入此设备的钥匙串。首次同步要求至少一端为空，之后自动同步卡片、媒体和复习记录。")
             }
             .disabled(checking)
             .listRowBackground(Color.sheet)
@@ -76,7 +93,7 @@ struct ServerSettings: View {
                     }
                 }
                 .accessibilityIdentifier("verify")
-                .disabled(checking || (connection == nil && (address.isEmpty || token.isEmpty)))
+                .disabled(checking || store.saving || (connection == nil && (address.isEmpty || token.isEmpty)))
                 if let issue {
                     Text(issue).foregroundStyle(Color.seal).accessibilityIdentifier("serverError")
                 } else if verified {
@@ -85,23 +102,24 @@ struct ServerSettings: View {
                 }
             }.listRowBackground(Color.sheet)
             if connection != nil {
+                Button(connection?.enabled == true ? "立即同步" : "开启自动同步") {
+                    Task { await store.sync() }
+                }.disabled(checking || store.saving)
+                Text(store.syncStatus)
                 Button("移除此设备上的连接", role: .destructive) {
-                    do {
-                        try Connection.forget()
-                        connection = nil
-                        address = ""
-                        issue = nil
-                        verified = false
-                    } catch { issue = error.localizedDescription }
-                }.disabled(checking).listRowBackground(Color.sheet)
+                    Task {
+                        do {
+                            try await store.connect(nil)
+                            address = ""
+                            issue = nil
+                            verified = false
+                        } catch { issue = error.localizedDescription }
+                    }
+                }.disabled(checking || store.saving).listRowBackground(Color.sheet)
             }
         }
         .scrollContentBackground(.hidden).background(Color.paper)
         .navigationTitle("自部署服务器").navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            do { connection = try Connection.load() }
-            catch { issue = error.localizedDescription }
-        }
         .onDisappear { task?.cancel() }
     }
 
@@ -114,13 +132,38 @@ struct ServerSettings: View {
             let server = try connection?.server ?? Server(address: address, token: token)
             let head = try await server.check(engine: store.engine, previous: connection?.head)
             try Task.checkCancellation()
-            let saved = Connection(server: server, head: head)
-            try saved.save()
-            connection = saved
+            let saved = Connection(server: server, head: head, enabled: connection?.enabled == true)
+            try await store.connect(saved)
             token = ""
             verified = true
         } catch {
             if !Task.isCancelled { issue = error.localizedDescription }
+        }
+    }
+}
+
+private struct TemplateSetting: View {
+    let type: Template
+    @AppStorage private var pinned: Bool
+    @AppStorage private var mode: String
+
+    init(type: Template, key: String) {
+        self.type = type
+        _pinned = AppStorage(wrappedValue: false, key + ".pin")
+        _mode = AppStorage(wrappedValue: "auto", key)
+    }
+
+    var body: some View {
+        HStack {
+            Button(pinned ? "取消置顶" : "置顶", systemImage: pinned ? "pin.fill" : "pin") { pinned.toggle() }
+                .labelStyle(.iconOnly).buttonStyle(.borderless)
+            if type.id > 0 {
+                Picker(type.name, selection: $mode) {
+                    Text("跟随默认").tag("auto")
+                    Text("温故").tag("wengu")
+                    Text("原版").tag("original")
+                }
+            } else { Text(type.name) }
         }
     }
 }

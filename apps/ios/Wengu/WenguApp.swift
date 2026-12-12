@@ -50,8 +50,14 @@ struct HomeView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var deal
+    @Environment(\.scenePhase) private var scenePhase
     @State private var reviewing = false
     @State private var settings = false
+    private var stream: String? {
+        guard scenePhase == .active, !settings, !reviewing, !editor, !newDeck,
+              let current = store.connection, current.enabled else { return nil }
+        return current.head.space
+    }
     @State private var editor = false
     @State private var newDeck = false
 
@@ -80,12 +86,31 @@ struct HomeView: View {
                         .frame(maxWidth: .infinity)
                     }
                     .background(Color.paper)
+                    .disabled(store.saving)
                 }
             }
             .task {
                 while !Task.isCancelled {
                     do { try await Task.sleep(for: .seconds(15)) } catch { return }
-                    if !reviewing { await store.refresh() }
+                    if !reviewing && !settings && !editor && !newDeck && scenePhase == .active {
+                        if store.connection?.enabled == true { await store.sync() }
+                        else { await store.refresh() }
+                    }
+                }
+            }
+            .task(id: stream) {
+                guard let stream, let config = store.connection else { return }
+                var retry = 1
+                while !Task.isCancelled {
+                    do {
+                        try await config.observe { rev in
+                            guard self.stream == stream, store.connection?.head.rev != rev else { return }
+                            await store.sync()
+                        }
+                    } catch is CancellationError { return }
+                    catch { /* Periodic sync remains available when events are blocked. */ }
+                    do { try await Task.sleep(for: .seconds(retry)) } catch { return }
+                    retry = min(60, retry * 2)
                 }
             }
             .navigationDestination(for: Deck.self) { Browser(deck: $0) }
@@ -98,11 +123,12 @@ struct HomeView: View {
                     }.fixedSize()
                 }.sharedBackgroundVisibility(.hidden)
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    if store.saving { ProgressView() }
                     Menu("添加", systemImage: "plus") {
                         Button("添加卡片", systemImage: "rectangle.stack.badge.plus") { editor = true }
                         Button("新建卡组", systemImage: "folder.badge.plus") { newDeck = true }
-                    }.accessibilityIdentifier("add")
-                    Button("设置", systemImage: "gearshape") { settings = true }.accessibilityIdentifier("settings")
+                    }.accessibilityIdentifier("add").disabled(store.saving)
+                    Button("设置", systemImage: "gearshape") { settings = true }.accessibilityIdentifier("settings").disabled(store.saving)
                 }
             }
             .fullScreenCover(isPresented: $reviewing, onDismiss: store.studyEnded) {
