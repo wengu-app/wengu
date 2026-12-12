@@ -70,6 +70,7 @@
 
 M0 的导入导出、排期、沙箱和生成原型已完成。真实热门卡组（Ultimate Geography、MCAT、日语核心词汇等）的导入、渲染和导出往返已用 Anki 官方库逐项对照，结果一致；对照脚本是 `corepack pnpm --filter @wengu/anki verify:real <卡组路径>`。
 M1 的导入、复习、浏览编辑、统计、导出、本地持久化、三平台打包、macOS Developer ID 签名公证、应用内更新与本机 Agent（`wengu-mcp`）基础读写均已实现；5 万笔记卡组上评分到显示下一张卡的延迟 P95 约 60 毫秒，达到 100 毫秒以内的目标。
+英文界面默认使用随应用打包的 [Allo Friendly](https://github.com/joshpuckett/allo)（[OFL 1.1](apps/web/public/fonts/allo/OFL.txt)）。切换界面语言不会改变卡片正文的字体。
 桌面端详情与运行命令见 [apps/desktop/README.md](apps/desktop/README.md)；Linux AppImage 和 Apple 芯片版已验证启动，Intel 版和 Windows 版尚未在真机运行。
 当前已将 `apps/web` 彻底去除前期游戏风视觉外皮，完成极简专注界面的重构（暖纸墨浅色 + 雾面炭灰深色、单屏首页与真实按天复习历史的 28 周单色热力图、Zero-Chrome 零位移复习画布、可隐藏间隔预览与克制印章标识）；接下来完成作者本人连续 14 天真实日常自用验收，再进入 M2（Go 单二进制自部署 Web + 增量同步 + 手机 PWA）。
 

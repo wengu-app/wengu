@@ -3,6 +3,24 @@ import { readFileSync } from "node:fs";
 import { readAnkiPackage, writeAnkiPackage } from "@wengu/anki";
 import { fixture, importFixture, openApp, openNote, pick, previewFrame } from "./helpers.ts";
 
+test("Allo loads for the English interface and follows language changes", async ({ page }) => {
+  await openApp(page, { lang: "zh" });
+  await page.goto("./#/settings");
+  const heading = page.locator(".page-title");
+  const language = page.getByTestId("lang-setting");
+  await expect(heading).not.toHaveCSS("font-family", /Allo/);
+  await language.getByRole("radio", { name: "English" }).click();
+  await expect(heading).toHaveCSS("font-family", /^"?Allo Friendly/);
+  const loaded = await heading.evaluate(async (el) => {
+    const { fontSize, fontWeight, fontFamily } = getComputedStyle(el);
+    const faces = await document.fonts.load(`${fontWeight} ${fontSize} ${fontFamily}`, el.textContent!);
+    return faces.some((face) => face.family.includes("Allo") && face.status === "loaded");
+  });
+  expect(loaded).toBe(true);
+  await language.getByRole("radio", { name: "中文" }).click();
+  await expect(heading).not.toHaveCSS("font-family", /Allo/);
+});
+
 test("Wengu mode: stock note types in Wengu typography; images, MathJax, furigana, cloze, audio", async ({ page }) => {
   await page.addInitScript(() => {
     (window as unknown as { __plays: string[] }).__plays = [];
@@ -19,7 +37,7 @@ test("Wengu mode: stock note types in Wengu typography; images, MathJax, furigan
   const f = previewFrame(page);
   await expect(f.locator("body")).toHaveClass(/\bwg\b/);
   await expect(f.locator("#qa")).toContainText("What is the capital of France?");
-  await expect(f.locator("#qa")).not.toHaveCSS("font-family", /arial/i);
+  await expect(f.locator("#qa")).not.toHaveCSS("font-family", /arial|allo friendly/i);
   await page.getByRole("tab", { name: "Answer" }).click();
   await expect(f.locator("#qa hr#answer")).toHaveCount(1);
   await expect(f.locator("#qa")).toContainText("Paris");

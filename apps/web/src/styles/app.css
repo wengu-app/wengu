@@ -1,6 +1,14 @@
 /* Wengu app styles — Quiet Precision Instrument.
    Warm archival paper (light) & matte charcoal (dark), 1px hairline rules, flat controls, tabular monospace numbers,
    and zero-chrome review focus designed for multi-hour daily study. */
+/* allo-font 1.2.4, fixed ROND 50. The license ships alongside the font. */
+@font-face {
+  font-family: "Allo Friendly";
+  src: url("/fonts/allo/AlloVariableFriendly.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 :root {
   --c-bg: #f5f3ee;
   --c-surface: #fbfaf7;
@@ -79,6 +87,9 @@ body {
   text-rendering: optimizeLegibility;
   font-variant-numeric: tabular-nums;
 }
+html:lang(en) body { font-family: "Allo Friendly", var(--font-sans); }
+/* Allo's optical sizing already tightens the spacing at display sizes. */
+html:lang(en) :is(.welcome-title, .page-title) { letter-spacing: normal; }
 h1, h2, h3 { margin: 0; font-weight: 600; line-height: 1.3; }
 p { margin: 0; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -651,7 +662,7 @@ button.blk-more { border: 0; background: none; cursor: pointer; }
   letter-spacing: 0.06em;
   color: var(--c-faint);
 }
-.deck-header .num { color: inherit; font-family: var(--font-sans); font-size: 11.5px; font-weight: 500; }
+.deck-header .num { color: inherit; font-family: inherit; font-size: 11.5px; font-weight: 500; }
 .deck-name-col { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .twisty { color: var(--c-faint); }
 .twisty-space { width: 24px; flex: none; }
@@ -1172,7 +1183,7 @@ button.blk-more { border: 0; background: none; cursor: pointer; }
 .fe-tools { display: flex; gap: 2px; }
 .tool { width: 28px; height: 26px; border: 0; background: none; border-radius: 5px; color: var(--c-faint); cursor: pointer; display: grid; place-items: center; font-size: 12.5px; font-weight: 600; }
 .tool:hover, .tool.is-on { background: var(--hover); color: var(--c-ink); }
-.fe-rich { min-height: 44px; padding: 6px 12px 11px; outline: none; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.fe-rich { min-height: 44px; padding: 6px 12px 11px; outline: none; font-family: var(--font-sans); font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
 .fe-rich img { max-width: 100%; max-height: 200px; vertical-align: middle; border-radius: 5px; }
 .fe-html { width: 100%; display: block; border: 0; padding: 8px 12px 12px; font-family: var(--font-mono); font-size: 13px; background: var(--c-sunken); resize: vertical; outline: none; }
 .editor-save { display: flex; align-items: center; justify-content: flex-end; gap: 10px; position: sticky; bottom: -40px; padding: 12px 0 8px; background: linear-gradient(transparent, var(--c-surface) 30%); }
