@@ -3,7 +3,8 @@ import react from "@vitejs/plugin-react";
 import { build as esbuild } from "esbuild";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { copyFile, readdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -127,10 +128,35 @@ function hostCsp(): Plugin {
   };
 }
 
+function offline(): Plugin {
+  return {
+    name: "wengu-offline",
+    apply: "build",
+    async writeBundle(options) {
+      const dir = options.dir!;
+      for (const size of [256, 512]) {
+        await copyFile(path.join(root, `../desktop/resources/icons/${size}x${size}.png`), path.join(dir, `icon-${size}.png`));
+      }
+      const files: string[] = [];
+      const hash = createHash("sha256");
+      for (const f of (await readdir(dir, { recursive: true, withFileTypes: true })).filter(f => f.isFile())) {
+        const file = path.join(f.parentPath, f.name);
+        const rel = path.relative(dir, file).split(path.sep).join("/");
+        if (rel === "sw.js") continue;
+        files.push(rel === "index.html" ? "./" : rel);
+        hash.update(rel).update(await readFile(file));
+      }
+      const script = await readFile(path.join(root, "scripts/offline.js"), "utf8");
+      const version = hash.update(script).digest("hex").slice(0, 16);
+      await writeFile(path.join(dir, "sw.js"), `const PREFIX = "wengu:" + self.registration.scope + ":", CACHE = PREFIX + "${version}", FILES = ${JSON.stringify(files)};\n${script}`);
+    },
+  };
+}
+
 export default defineConfig({
   // Relative asset URLs: the build works from any directory and from a custom scheme (Electron).
   base: "./",
-  plugins: [react(), cardFrame(), visualFrame(), hostCsp()],
+  plugins: [react(), cardFrame(), visualFrame(), hostCsp(), offline()],
   optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm"] },
   worker: { format: "es" },
   server: { host: "127.0.0.1", port: 5173, strictPort: true },

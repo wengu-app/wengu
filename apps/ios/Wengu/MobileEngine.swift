@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import JavaScriptCore
 import SQLite3
@@ -73,6 +74,10 @@ private final class Database {
                 case SQLITE_INTEGER: value = sqlite3_column_int64(statement, i)
                 case SQLITE_FLOAT: value = sqlite3_column_double(statement, i)
                 case SQLITE_TEXT: value = String(cString: sqlite3_column_text(statement, i))
+                case SQLITE_BLOB:
+                    let size = Int(sqlite3_column_bytes(statement, i))
+                    let data = sqlite3_column_blob(statement, i).map { Data(bytes: $0, count: size) } ?? Data()
+                    value = ["blob": data.base64EncodedString()]
                 case SQLITE_NULL: value = NSNull()
                 default: throw EngineFailure(error: "不支持的查询结果")
                 }
@@ -83,6 +88,45 @@ private final class Database {
         }
         if op == "run" { return ["changes": sqlite3_changes(handle)] }
         return rows
+    }
+}
+
+private final class Archive {
+    private let url = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    private var db: Database?
+
+    private func close() {
+        db = nil
+        for suffix in ["", "-journal", "-wal", "-shm"] {
+            try? FileManager.default.removeItem(atPath: url.path + suffix)
+        }
+    }
+
+    deinit { close() }
+
+    func respond(_ input: String) -> String {
+        do {
+            guard let args = try JSONSerialization.jsonObject(with: Data(input.utf8)) as? [Any],
+                  let op = args.first as? String else { throw ServerError.incompatible }
+            switch op {
+            case "open":
+                close()
+                guard let content = args[1] as? String, let data = Data(base64Encoded: content) else { throw ServerError.incompatible }
+                try data.write(to: url, options: .atomic)
+                db = try Database(file: url)
+                return "[]"
+            case "close": close(); return "[]"
+            case "bytes":
+                let data = try Data(contentsOf: url).base64EncodedString()
+                return #"{"data":"\#(data)"}"#
+            default:
+                guard let db else { throw ServerError.incompatible }
+                return db.respond(input)
+            }
+        } catch {
+            close()
+            return #"{"error":"无法读写 Anki 临时文件"}"#
+        }
     }
 }
 
@@ -98,10 +142,18 @@ actor MobileEngine {
             throw EngineFailure(error: "无法加载温故引擎")
         }
         let db = try Database(file: file)
+        let archive = Archive()
+        let fileSQL: @convention(block) (String) -> String = { archive.respond($0) }
+        js.setObject(fileSQL, forKeyedSubscript: "nativeArchive" as NSString)
         let sql: @convention(block) (String) -> String = { db.respond($0) }
         let random: @convention(block) (Int) -> String = { size in
             "[" + (0..<size).map { _ in String(UInt8.random(in: .min ... .max)) }.joined(separator: ",") + "]"
         }
+        let digest: @convention(block) (String) -> String = { input in
+            guard let data = Data(base64Encoded: input) else { return "" }
+            return Data(SHA256.hash(data: data)).base64EncodedString()
+        }
+        js.setObject(digest, forKeyedSubscript: "nativeDigest" as NSString)
         js.setObject(sql, forKeyedSubscript: "nativeSql" as NSString)
         js.setObject(random, forKeyedSubscript: "nativeRandom" as NSString)
         js.evaluateScript(try String(contentsOf: url, encoding: .utf8))
@@ -113,8 +165,10 @@ actor MobileEngine {
     func call<T: Decodable & Sendable>(_ command: Command, as: T.Type = T.self) throws -> T {
         let js = try runtime()
         let request = String(decoding: try JSONEncoder().encode(command), as: UTF8.self)
-        let result = js.objectForKeyedSubscript("Wengu")?.invokeMethod("dispatch", withArguments: [request])
-        guard js.exception == nil, let response = result?.toString() else {
+        let api = js.objectForKeyedSubscript("Wengu")
+        api?.invokeMethod("begin", withArguments: [request])
+        let result = api?.invokeMethod("finish", withArguments: [])
+        guard js.exception == nil, result?.isString == true, let response = result?.toString() else {
             throw EngineFailure(error: js.exception?.toString() ?? "资料库未响应")
         }
         let data = Data(response.utf8)

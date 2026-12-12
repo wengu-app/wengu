@@ -10,11 +10,12 @@
  *   WENGU_DEBUG=1, WENGU_TIMING=1   log IPC/permission/download decisions, or startup timing, to stdout.
  */
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell, type IpcMainEvent, type MenuItemConstructorOptions } from "electron";
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { APP_ORIGIN, APP_URL, handleAppScheme, registerSchemePrivileges } from "./protocol.ts";
+import { syncRequest, watchRevisions, type Connection, type SyncRequest } from "../../web/src/lib/syncTransport.ts";
 import { AgentBridge } from "./agentBridge.ts";
 import type { AgentAnswer, AgentCall, AgentReply } from "../../web/src/agent/tools.ts";
 import { applyCommandLineHardening, hardenSession, hardenWebContents, isAppUrl, type AppOrigins } from "./security.ts";
@@ -127,11 +128,23 @@ function main(): void {
   });
 
   /** IPC only from the app's own top-level page. */
-  const fromApp = (e: IpcMainEvent) => {
+  const fromApp = (e: Pick<IpcMainEvent, "senderFrame" | "sender">) => {
     const f = e.senderFrame;
     const main = win?.webContents.mainFrame;
     return !!win && !!f && !!main && e.sender === win.webContents && f.processId === main.processId && f.routingId === main.routingId && isAppUrl(f.url, origins);
   };
+  ipcMain.handle("wengu:sync", (e, request: SyncRequest) => {
+    if (!fromApp(e)) throw new Error("Only the application can sync");
+    return syncRequest(request);
+  });
+  let stopWatch: (() => void) | undefined;
+  ipcMain.on("wengu:watch", (e, id: number, config: Connection | null) => {
+    if (!fromApp(e) || !Number.isSafeInteger(id)) return;
+    stopWatch?.();
+    stopWatch = config ? watchRevisions(config, (rev) => {
+      if (fromApp(e)) e.sender.send("wengu:revision", id, rev);
+    }) : undefined;
+  });
   // ----------------------------------------------------------------------------------------- agent access (MCP)
 
   let nextCall = 1;
@@ -161,6 +174,17 @@ function main(): void {
   ipcMain.on("wengu:agent-access", (e, on: unknown) => {
     if (!fromApp(e) || typeof on !== "boolean") return;
     bridge.setEnabled(on);
+    // Local discovery for agents. No commands, profile paths or secrets go on the website.
+    const file = path.join(app.getPath("userData"), "agent.json");
+    try {
+      if (on) {
+        const [command, ...args] = mcpCommand();
+        writeFileSync(file + ".tmp", JSON.stringify({ command, args }), { mode: 0o600 });
+        renameSync(file + ".tmp", file);
+      } else rmSync(file, { force: true });
+    } catch (error) {
+      console.warn("[wengu] agent discovery unavailable", error);
+    }
   });
   ipcMain.on("wengu:agent-reply", (e, r: AgentReply) => {
     if (!fromApp(e) || !r || typeof r.id !== "number") return;
@@ -276,7 +300,7 @@ function main(): void {
       ...(process.platform === "linux" ? { icon: path.join(__dirname, "../resources/icons/512x512.png") } : {}),
       webPreferences: {
         preload: path.join(__dirname, "preload.cjs"),
-        additionalArguments: [`--wengu-app-origin=${devUrl ? devUrl.origin : APP_ORIGIN}`, `--wengu-agent-command=${JSON.stringify(mcpCommand())}`],
+        additionalArguments: [`--wengu-app-origin=${devUrl ? devUrl.origin : APP_ORIGIN}`],
         contextIsolation: true,
         sandbox: true,
         nodeIntegration: false,
@@ -307,11 +331,13 @@ function main(): void {
     const wc = win.webContents;
     wc.on("did-start-navigation", (details) => {
       if (details.isMainFrame && !details.isSameDocument) {
+        stopWatch?.();
         rendererReady = false;
         failCalls("Wengu reloaded; try again.");
       }
     });
     wc.on("render-process-gone", () => {
+      stopWatch?.();
       rendererReady = false;
       failCalls("Wengu's window stopped; try again.");
     });
@@ -323,6 +349,7 @@ function main(): void {
       if (process.env.WENGU_TIMING === "1") console.log(`[wengu] ready-to-show ${Date.now() - t0} ms after main start`);
     });
     win.on("closed", () => {
+      stopWatch?.();
       win = null;
       rendererReady = false;
     });

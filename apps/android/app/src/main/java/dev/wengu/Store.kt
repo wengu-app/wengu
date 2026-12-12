@@ -9,7 +9,7 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.encodeToString
 import org.json.JSONObject
 
-enum class Page { Today, Cards, Stats, Deck, Study, Editor, Settings, Server }
+enum class Page { Today, Cards, Stats, Deck, Study, Editor, Settings, Server, Transfer, Account }
 
 class Store(app: Application) : AndroidViewModel(app) {
     private val preferences = app.getSharedPreferences("appearance", 0)
@@ -33,16 +33,85 @@ class Store(app: Application) : AndroidViewModel(app) {
     var query by mutableStateOf("")
     var editing by mutableStateOf<Card?>(null)
     private var editorOrigin = Page.Today
-    val engine = MobileEngine(app, app.filesDir.resolve("library.sqlite").path)
+    private val vault = Vault(app)
+    private val application = app
+    var connection by mutableStateOf<Connection?>(null)
+        private set
+    var syncStatus by mutableStateOf("")
+    var filter by mutableStateOf(Filter())
+    var original by mutableStateOf(preferences.getBoolean("original", false))
+    var autoplay by mutableStateOf(preferences.getBoolean("autoplay", true))
+    lateinit var engine: MobileEngine
+        private set
+
+    private suspend fun activate(next: Connection?) {
+        val file = application.filesDir.resolve(next?.database ?: "library.sqlite")
+        val candidate = MobileEngine(application, file.path)
+        try {
+            val opened: Library = decode(candidate.request(JSONObject().put("op", "open")))
+            if (::engine.isInitialized) engine.close()
+            engine = candidate
+            library = opened
+            connection = next
+            deck = null
+            session = null
+            editing = null
+            query = ""
+            filter = Filter()
+            revision++
+        } catch (e: Throwable) {
+            candidate.close()
+            throw e
+        }
+    }
+
+    fun connect(next: Connection?) = update {
+        if (next == null) {
+            connection?.let { logout(it) }
+            withContext(Dispatchers.IO) { vault.clear() }
+        } else withContext(Dispatchers.IO) { vault.save(next) }
+        activate(next)
+        syncStatus = ""
+        if (next?.enabled == true) synchronizeNow(next)
+    }
+
+    private suspend fun synchronizeNow(config: Connection) {
+        syncStatus = "正在同步…"
+        try {
+            val result = engine.synchronize(config)
+            withContext(Dispatchers.IO) { vault.save(result) }
+            connection = result
+            syncStatus = "已同步 · 版本 ${result.head.rev}"
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { syncStatus = e.message ?: "未能同步，已保留本地修改" }
+        library = request("home")
+        revision++
+    }
+
+    fun sync() {
+        val config = connection ?: return
+        update { synchronizeNow(config) }
+    }
+
+    fun rendering(originalMode: Boolean, play: Boolean) {
+        original = originalMode
+        autoplay = play
+        preferences.edit().putBoolean("original", originalMode).putBoolean("autoplay", play).apply()
+    }
+
 
     init { openLibrary() }
-    fun openLibrary() = update { library = request("open") }
-    override fun onCleared() { engine.close() }
+    fun openLibrary() = update {
+        val next = withContext(Dispatchers.IO) { vault.load() }
+        activate(next)
+        if (next?.enabled == true) synchronizeNow(next)
+    }
+    override fun onCleared() { if (::engine.isInitialized) engine.close() }
 
-    private suspend inline fun <reified T> request(op: String, params: JSONObject = JSONObject()): T =
+    internal suspend inline fun <reified T> request(op: String, params: JSONObject = JSONObject()): T =
         decode(engine.request(params.put("op", op)))
 
-    private fun update(action: suspend () -> Unit) {
+    fun update(action: suspend () -> Unit) {
         if (saving) return
         saving = true
         viewModelScope.launch {
@@ -54,6 +123,7 @@ class Store(app: Application) : AndroidViewModel(app) {
     }
 
     fun refresh() {
+        if (page == Page.Today && connection?.enabled == true) { sync(); return }
         if (page == Page.Today || page == Page.Deck) viewModelScope.launch {
             if (saving || library == null) return@launch
             try {
@@ -65,9 +135,32 @@ class Store(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun browse(id: Long?, text: String, offset: Int): CardPage =
-        request("browse", JSONObject().put("deckId", id).put("query", text).put("offset", offset))
+        request("browse", JSONObject().put("deckId", id).put("query", text).put("offset", offset).put("filter", filter.json()))
 
-    suspend fun stats(): Report = request("stats")
+    suspend fun stats(id: Long?): Report = request("stats", JSONObject().put("deckId", id))
+
+    fun change(op: String, data: JSONObject = JSONObject(), after: () -> Unit = {}) = update {
+        library = request(op, data)
+        revision++
+        after()
+    }
+
+    fun restoreHome() {
+        deck = null
+        query = ""
+        filter = Filter()
+        page = Page.Today
+    }
+
+    fun review(action: String, flag: Int = 0) = update {
+        show(request("review", JSONObject().put("token", session?.token).put("action", action).put("flag", flag)),
+            revealed && action == "flag")
+    }
+
+    suspend fun imported() {
+        library = request("home")
+        revision++
+    }
 
     fun save(card: Card, after: () -> Unit = {}) = update {
         library = request("save", JSONObject().put("card", JSONObject(wire.encodeToString(card))))
@@ -102,16 +195,27 @@ class Store(app: Application) : AndroidViewModel(app) {
                 if (deck == null) Page.Today else Page.Deck
             }
             Page.Editor -> editorOrigin
-            Page.Server -> Page.Settings
+            Page.Server, Page.Account, Page.Transfer -> Page.Settings
             else -> {
                 deck = null
                 query = ""
+                filter = Filter()
                 Page.Today
             }
         }
     }
 
-    fun finishEditing() { page = editorOrigin }
+    fun finishEditing() {
+        if (deck?.id == 0L) deck = library?.decks?.firstOrNull()
+        if (editorOrigin == Page.Study) startAfterEdit() else page = editorOrigin
+    }
+
+    private fun startAfterEdit() {
+        viewModelScope.launch {
+            try { show(request("start", JSONObject().put("deckId", deck?.id))) }
+            catch (e: Exception) { error = e.message; restoreHome() }
+        }
+    }
 
     fun editor(card: Card? = null) {
         editorOrigin = page

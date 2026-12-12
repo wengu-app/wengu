@@ -15,14 +15,20 @@ import kotlin.math.roundToInt
 @Composable
 fun Stats(store: Store, now: Long, wide: Boolean) {
     var value by remember { mutableStateOf<Report?>(null) }
-    LaunchedEffect(now) {
-        try { value = store.stats() }
+    var deck by remember { mutableStateOf<Long?>(null) }
+    val decks = store.library?.decks.orEmpty()
+    LaunchedEffect(now, deck, store.revision) {
+        try { value = store.stats(deck) }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { store.error = e.message }
     }
     val report = value ?: return
     Column {
-        Header("统计")
+        Header("统计") {
+            Choice("", listOf("全部卡组") + decks.map { it.name }, decks.indexOfFirst { it.id == deck } + 1) {
+                deck = decks.getOrNull(it - 1)?.id
+            }
+        }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(23.dp)) {
             Row {
@@ -45,6 +51,18 @@ fun Stats(store: Store, now: Long, wide: Boolean) {
                 HorizontalDivider()
                 Ratings(report)
             }
+            HorizontalDivider()
+            Title("到期预测 · 今天起 31 天")
+            val peak = maxOf(1, report.upcoming.maxOrNull() ?: 0)
+            Row(Modifier.fillMaxWidth().height(96.dp), horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.Bottom) {
+                report.upcoming.forEachIndexed { index, count ->
+                    Box(Modifier.weight(1f).height((1 + 95f * count / peak).dp)
+                        .background(if (index == 0) seal else palette.secondary, RoundedCornerShape(3.dp))
+                        .semantics { contentDescription = "$index 天后 $count 张" })
+                }
+            }
+            report.lines.forEach { Text(it) }
         }
     }
 }

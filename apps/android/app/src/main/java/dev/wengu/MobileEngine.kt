@@ -1,6 +1,8 @@
 package dev.wengu
 
 import android.content.Context
+import android.util.Base64
+import java.security.MessageDigest
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.dokar.quickjs.QuickJs
@@ -17,6 +19,29 @@ import org.json.JSONObject
 
 // Only packaged JS runs here. Neither card content nor server data becomes script source.
 class MobileEngine(context: Context, private val path: String) : Closeable {
+    private val archiveFile = context.cacheDir.resolve(java.util.UUID.randomUUID().toString())
+    private var archive: SQLiteConnection? = null
+    private fun closeArchive() {
+        archive?.close()
+        archive = null
+        for (suffix in listOf("", "-journal", "-wal", "-shm")) java.io.File(archiveFile.path + suffix).delete()
+    }
+
+    private fun fileSql(request: String): String {
+        val args = JSONArray(request)
+        return when (args.getString(0)) {
+            "open" -> {
+                closeArchive()
+                archiveFile.writeBytes(Base64.decode(args.getString(1), Base64.NO_WRAP))
+                archive = BundledSQLiteDriver().open(archiveFile.path)
+                "[]"
+            }
+            "bytes" -> JSONObject().put("data", Base64.encodeToString(archiveFile.readBytes(), Base64.NO_WRAP)).toString()
+            "close" -> { closeArchive(); "[]" }
+            else -> query(checkNotNull(archive), request)
+        }
+    }
+
     private val assets = context.applicationContext.assets
     private val thread = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val lock = Mutex()
@@ -48,6 +73,7 @@ class MobileEngine(context: Context, private val path: String) : Closeable {
                         1 -> statement.getLong(i)
                         2 -> statement.getDouble(i)
                         3 -> statement.getText(i)
+                        4 -> JSONObject().put("blob", Base64.encodeToString(statement.getBlob(i), Base64.NO_WRAP))
                         5 -> JSONObject.NULL
                         else -> error("Unsupported SQL result")
                     }
@@ -69,6 +95,13 @@ class MobileEngine(context: Context, private val path: String) : Closeable {
         db = connection
         val runtime = QuickJs.create(thread)
         try {
+            runtime.function<String, String>("nativeArchive") {
+                try { fileSql(it) }
+                catch (e: Exception) {
+                    closeArchive()
+                    JSONObject().put("error", e.message ?: "Anki file error").toString()
+                }
+            }
             runtime.function<String, String>("nativeSql") {
                 try { query(connection, it) }
                 catch (e: Exception) { JSONObject().put("error", e.message ?: "SQLite error").toString() }
@@ -77,6 +110,10 @@ class MobileEngine(context: Context, private val path: String) : Closeable {
                 val bytes = ByteArray(n)
                 random.nextBytes(bytes)
                 bytes.joinToString(",", "[", "]") { (it.toInt() and 255).toString() }
+            }
+            runtime.function<String, String>("nativeDigest") {
+                val bytes = MessageDigest.getInstance("SHA-256").digest(Base64.decode(it, Base64.NO_WRAP))
+                Base64.encodeToString(bytes, Base64.NO_WRAP)
             }
             runtime.function<String, String>("nativeInput") { input }
             runtime.evaluate<Boolean>(source + "\n;true", "wengu.js")
@@ -95,7 +132,7 @@ class MobileEngine(context: Context, private val path: String) : Closeable {
             val runtime = js ?: initialize()
             input = command.toString()
             try {
-                val response = runtime.evaluate<String>("Wengu.dispatch(nativeInput(''))")
+                val response = runtime.evaluate<String>("await Wengu.dispatch(nativeInput(''))")
                 if (response.startsWith("{\"error\":")) error(JSONObject(response).getString("error"))
                 response
             } finally { input = "" }
@@ -106,6 +143,7 @@ class MobileEngine(context: Context, private val path: String) : Closeable {
     override fun close() {
         CoroutineScope(thread).launch {
             lock.withLock {
+                closeArchive()
                 js?.close()
                 db?.close()
                 thread.close()

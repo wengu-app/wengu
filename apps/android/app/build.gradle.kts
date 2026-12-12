@@ -50,7 +50,8 @@ val mobileAssets = layout.buildDirectory.dir("generated/mobileAssets")
 val bundleEngine by tasks.registering(Exec::class) {
     val root = rootProject.projectDir.resolve("../..")
     workingDir(root)
-    inputs.files(fileTree(root.resolve("packages/core/src")), fileTree(root.resolve("packages/anki/src")),
+    inputs.files(fileTree(root.resolve("apps/web/src")), fileTree(root.resolve("packages/runtime/src")),
+        fileTree(root.resolve("packages/core/src")), fileTree(root.resolve("packages/anki/src")),
         root.resolve("packages/core/scripts/mobile.mjs"), root.resolve("pnpm-lock.yaml"))
     outputs.dir(mobileAssets)
     commandLine("node", "packages/core/scripts/mobile.mjs", mobileAssets.get().asFile.absolutePath)

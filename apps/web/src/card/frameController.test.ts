@@ -23,6 +23,9 @@ class Channel {
 
 class Frame extends EventTarget {
   src = "";
+  setAttribute = vi.fn();
+  removeAttribute = vi.fn();
+  contentDocument: object | null = null;
   nextSibling = null;
   parentNode = { insertBefore: vi.fn() };
   contentWindow = { postMessage: vi.fn() };
@@ -56,6 +59,27 @@ describe("card frame recovery", () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("only accepts a reveal request for the current question, once", async () => {
+    const port = frame.load();
+    port.receive({ t: "ready" });
+    const onRequestReveal = vi.fn(() => ctl.reveal(null));
+    ctl.events = { onRequestReveal };
+    const old = await ctl.show(card());
+    const seq = await ctl.show(card("next"));
+    port.receive({ t: "requestReveal", seq: old });
+    expect(onRequestReveal).not.toHaveBeenCalled();
+    port.receive({ t: "requestReveal", seq });
+    port.receive({ t: "requestReveal", seq });
+    expect(onRequestReveal).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses to deliver a port if the frame unexpectedly has same-origin access", () => {
+    frame.contentDocument = {};
+    frame.dispatchEvent(new Event("load"));
+    expect(frame.setAttribute).toHaveBeenCalledWith("sandbox", "allow-scripts");
+    expect(frame.contentWindow.postMessage).not.toHaveBeenCalled();
   });
 
   it("bounds a missing load/ready handshake and never blocks advancing to the next card", async () => {

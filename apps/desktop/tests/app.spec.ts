@@ -21,7 +21,7 @@ const counts = (page: Page) => page.evaluate(async () => (await window.__wenguDb
 
 declare global {
   interface Window {
-    __wenguDb?: { info(): Promise<{ counts: unknown; storage: string }> };
+    __wenguDb?: import("../../../packages/core/src/index.ts").WenguClient;
     __wenguPerf?: { answerToNext: number[]; answerRpc: number[] };
   }
 }

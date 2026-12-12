@@ -68,3 +68,57 @@ it("validates remote heads without allowing replacement, rollback or a fork", as
     expect(() => check({ ...previous, ...change })).toThrow();
   }
 });
+
+it("filters sibling cards, flags, buries, restores and deletes a whole note", async () => {
+  const { call } = await setup();
+  const card = { id: 0, deckId: 0, question: "水", answer: "water", typeId: -2, note: "", suspended: false, tags: "双语" };
+  expect(call({ op: "save", card }).total).toBe(2);
+  const page = call({ op: "browse", filter: { tags: ["双语"] } });
+  expect(page.cards[0].items).toHaveLength(2);
+  const first = call({ op: "start" });
+  const flagged = call({ op: "review", action: "flag", token: first.token, flag: 3 });
+  expect(flagged.flag).toBe(3);
+  expect(call({ op: "browse", filter: { state: "flagged" } }).total).toBe(1);
+  call({ op: "review", action: "bury", token: flagged.token });
+  expect(call({ op: "browse", filter: { state: "buried" } }).total).toBe(1);
+  expect(call({ op: "unbury", id: first.card.id }).counts.new).toBe(2);
+  expect(call({ op: "delete", id: first.card.id }).total).toBe(0);
+  expect(call({ op: "restore" }).total).toBe(2);
+});
+
+it("retries a lost acknowledgement, downloads media and exchanges grades across devices", async () => {
+  const a = await setup(), b = await setup();
+  const space = crypto.randomUUID();
+  const batches: string[] = [];
+  const media = new Map<string, string>();
+  async function sync(device: typeof a, lose = false) {
+    let step = await device.call({ op: "sync", space });
+    while (step.request) {
+      const { path, method, body } = step.request;
+      let reply = "", status = 200;
+      if (path === "head") reply = JSON.stringify({ space, rev: batches.length, tip: JSON.parse(batches.at(-1) ?? "{}").id ?? "" });
+      else if (path === "commits") {
+        batches.push(body);
+        if (lose) return;
+      } else if (path.startsWith("commits/")) reply = batches[Number(path.slice(8)) - 1]!;
+      else if (method === "PUT") media.set(path, body);
+      else if (method === "HEAD") status = media.has(path) ? 200 : 404;
+      else reply = media.get(path)!;
+      step = await device.call({ op: "resume", response: { status, body: reply } });
+    }
+    return step.head;
+  }
+  await a.call({ op: "media", name: "photo.png", body: "AP8Eggc=" });
+  a.call({ op: "save", card: { id: 0, deckId: 0, question: '<img src="photo.png">', answer: "water",
+    rich: true, note: "", suspended: false } });
+  await sync(a, true);
+  expect((await sync(a)).rev).toBe(1);
+  await sync(b);
+  const first = b.call({ op: "start" });
+  expect((await b.call({ op: "render", id: first.card.id })).payload).toContain("AP8Eggc=");
+  b.call({ op: "answer", rating: 4, token: first.token, takenMs: 3200 });
+  await sync(b);
+  await sync(a);
+  expect(a.call({ op: "stats" }).today).toBe(1);
+  expect(batches).toHaveLength(2);
+});

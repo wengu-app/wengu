@@ -1,3 +1,6 @@
+import { host } from "../lib/desktop.ts";
+import { useEffect, useRef, useState } from "react";
+import { SyncSection } from "./SyncSection.tsx";
 import { agentTag } from "../agent/run.ts";
 import { reasonText } from "../card/prepare.ts";
 import { agentName, forgetAgents, useAgents } from "../lib/agents.ts";
@@ -50,6 +53,8 @@ export function Settings() {
   return (
     <div className="page page-settings">
       <PageHead title={t("settings.title")} />
+
+      <SyncSection />
 
       <section className="set-section">
         <h2 className="section-title">{t("settings.appearance")}</h2>
@@ -159,31 +164,65 @@ export function Settings() {
         </Row>
         <Row
           label={t("settings.storageTitle")}
-          hint={`${t("settings.storage", { storage: info.storage })} ${t("settings.counts", { notes: n(info.counts.knowledgePoints), cards: n(info.counts.reviewItems), reviews: n(info.counts.reviewLog), media: n(info.counts.media) })}`}
+          hint={`${t("settings.storage")} ${t("settings.counts", { notes: n(info.counts.knowledgePoints), cards: n(info.counts.reviewItems), reviews: n(info.counts.reviewLog), media: n(info.counts.media) })}`}
         />
       </section>
 
-      <p className="set-foot">{t("settings.version", { sqlite: info.sqliteVersion, schema: info.schemaVersion })}</p>
+      <details className="set-foot">
+        <summary>{t("settings.details")}</summary>
+        {t("settings.version", { sqlite: info.sqliteVersion, schema: info.schemaVersion, storage: info.storage })}
+      </details>
     </div>
   );
 }
 
-/** Shell-quotes one argument (POSIX; Windows paths rarely need it). */
-const quote = (a: string) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`);
+function AgentSetup() {
+  const t = useT();
+  const text = useRef<HTMLParagraphElement>(null);
+  const prompt = t("settings.agents.prompt");
+  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
+  useEffect(() => {
+    if (status !== "copied") return;
+    const timer = setTimeout(() => setStatus("idle"), 2400);
+    return () => clearTimeout(timer);
+  }, [status]);
+  async function copy() {
+    try {
+      // Electron denies clipboard permissions. Copy only the selected prompt on this click.
+      const selection = window.getSelection();
+      if (!selection || !text.current) throw new Error();
+      selection.selectAllChildren(text.current);
+      if (!document.execCommand("copy")) throw new Error();
+      selection.removeAllRanges();
+      setStatus("copied");
+    } catch {
+      setStatus("failed");
+    }
+  }
+  return (
+    <div className="agent-setup">
+      <p ref={text} className="agent-prompt" data-testid="agent-prompt">{prompt}</p>
+      <div className="agent-actions">
+        <span className="set-hint" role="status">{t(status === "failed" ? "settings.agents.failed" : "settings.agents.hint")}</span>
+        <button type="button" className="btn btn-primary btn-small" onClick={copy} data-testid="agent-copy" aria-live="polite">
+          <Icon size={16} name={status === "copied" ? "check" : "copy"} />
+          {t(status === "copied" ? "settings.agents.copied" : "settings.agents.copy")}
+        </button>
+      </div>
+    </div>
+  );
+}
 
-export function AgentSection() {
+export function AgentSection({ compact = false }: { compact?: boolean }) {
   const t = useT();
   const lang = useLang();
   const s = useSettings();
   const agents = useAgents();
-  const bridge = window.wenguDesktop?.agent;
-  const [exe = "", ...args] = bridge?.command ?? [];
-  const config = JSON.stringify({ mcpServers: { wengu: { command: exe, args } } }, null, 2);
-  const claude = ["claude", "mcp", "add", "--scope", "user", "wengu", "--", exe, ...args].map(quote).join(" ");
+  const bridge = host.shell?.agent;
 
   return (
     <section className="set-section" data-testid="agent-settings">
-      <h2 className="section-title">{t("settings.agents")}</h2>
+      {!compact && <h2 className="section-title">{t("settings.agents")}</h2>}
       {!bridge ? (
         <p className="set-intro">{t("settings.agents.desktopOnly")}</p>
       ) : (
@@ -191,14 +230,7 @@ export function AgentSection() {
           <Row label={t("settings.agents.allow")} hint={t("settings.agents.allowHint")}>
             <Switch label={t("settings.agents.allow")} checked={s.agentAccess} testId="agent-access" onChange={(agentAccess) => updateSettings({ agentAccess })} />
           </Row>
-          {s.agentAccess && (
-            <div className="agent-setup">
-              <p className="small">{t("settings.agents.claude")}</p>
-              <pre className="code-block" data-testid="agent-claude-command">{claude}</pre>
-              <p className="small">{t("settings.agents.json")}</p>
-              <pre className="code-block" data-testid="agent-config">{config}</pre>
-            </div>
-          )}
+          {s.agentAccess && <AgentSetup />}
           {agents.length > 0 && (
             <div className="agent-list">
               <h3 className="set-label">{t("settings.agents.seen")}</h3>

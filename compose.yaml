@@ -1,0 +1,16 @@
+services:
+  wengu:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      WENGU_TOKEN: ${WENGU_TOKEN:?Set a random WENGU_TOKEN of at least 24 characters}
+      WENGU_COS_BUCKET: ${WENGU_COS_BUCKET:-}
+      WENGU_COS_REGION: ${WENGU_COS_REGION:-}
+      WENGU_COS_SECRET_ID: ${WENGU_COS_SECRET_ID:-}
+      WENGU_COS_SECRET_KEY: ${WENGU_COS_SECRET_KEY:-}
+    volumes:
+      - wengu:/data
+volumes:
+  wengu:

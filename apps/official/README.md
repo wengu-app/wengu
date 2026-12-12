@@ -1,0 +1,37 @@
+# 温故官方服务
+
+[注册](https://app.wengu.dev/#/register)后直接进入网页版。注册和登录只需邮箱和密码。桌面浏览器和手机 PWA 使用同一账号时，自动同步卡组、媒体和复习进度。网页和主屏幕应用可能各需登录一次。
+
+## 服务边界
+
+- Pages 项目 `wengu` 提供官网，`wengu-official` 提供 Web 静态资源。后者只接受生产域名的 API 请求，按固定路径转发到腾讯云广州的 Go 服务。Pages 不保存卡组。
+- 自部署程序默认仍是单人密钥模式。托管版启用 `WENGU_ACCOUNTS_ORIGIN` 后只接受账号会话。两种模式使用不同进程、不同目录，不导入私人服务的卡组。单机只运行一个写入进程。
+- 邮箱忽略大小写，未验证所有权。暂不提供找回密码。每台设备的会话有效期 30 天，最多同时保留 20 个会话。密码使用独立随机盐和 PBKDF2-HMAC-SHA256，600000 次迭代。会话使用 Secure、HttpOnly、SameSite=Strict 的主机 Cookie，服务端只保存摘要。注册和登录有频率限制。
+- 每个账号有 100 MB 附件空间，同一账号的相同文件只计一次，已上传的历史附件仍计入。单批 8 MiB，单个附件 32 MiB。卡片文字和学习记录不占附件额度。实例另设 24 GiB 的本地写入预算，按批次、索引和本地附件估算。超限后新修改保留在本机。同步数据没有端到端加密。退出登录会撤销当前会话，保留分账号的离线数据库；共用设备上请使用独立浏览器配置。
+- 账号进程独立配置广州私有 COS 桶。停服备份整个 `WENGU_DATA` 目录和桶中对象。具体变量、迁移和恢复步骤见[附件存储与备份](../server/README.md#附件存储与备份)。
+
+## 构建和部署
+
+在仓库根目录构建官方版，构建变量只对本次命令生效。自部署构建不设置它。
+
+```sh
+VITE_WENGU_OFFICIAL=1 apps/server/build.sh
+(cd apps/server && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/wengu-official .)
+```
+
+在腾讯云以非特权用户运行，设置 `WENGU_ACCOUNTS_ORIGIN=https://app.wengu.dev`、独立的 `WENGU_DATA`、回环地址端口和随机生成的 `WENGU_RELAY_SECRET`。通过同一隧道转发时，在入口服务设置 `WENGU_RELAY_PORT` 为账号进程的端口，此时仅 `/_official/api/` 转到该进程。在 Pages 设置生产环境密钥 `RELAY_ORIGIN`（隧道 HTTPS 源站，无尾斜杠）、`RELAY_SECRET`（与账号进程相同）。密钥不放入前端构建目录。
+
+```sh
+edge=$(mktemp -d)
+cp -R apps/web/dist/. "$edge/"
+cp apps/official/_headers apps/official/_worker.js "$edge/"
+wrangler pages deploy "$edge" --project-name wengu-official --branch main
+```
+
+## 验证
+
+```sh
+(cd apps/server && go test -race ./...)
+export WENGU_OFFICIAL_BINARY="$PWD/apps/server/wengu-server"
+(cd apps/web && pnpm exec playwright test tests/e2e/official.spec.ts --workers=1)
+```

@@ -14,7 +14,7 @@ import path from "node:path";
 
 import { loadStarterCards, STARTER_DECK } from "../../../examples/visual-cards/manifest.mjs";
 import { launch, waitSide, type Running } from "./launch.ts";
-import { startMcp } from "./mcp-client.ts";
+import { agentCommand, startMcp } from "./mcp-client.ts";
 
 let app: Running;
 test.afterEach(async () => {
@@ -53,10 +53,7 @@ test("starter visual cards pass MCP self-check and complete full two-phase revie
 
   await page.evaluate(() => (location.hash = "#/settings"));
   await page.getByTestId("agent-access").check();
-  const config = JSON.parse((await page.getByTestId("agent-config").textContent())!) as {
-    mcpServers: { wengu: { command: string; args: string[] } };
-  };
-  const mcp = await startMcp([config.mcpServers.wengu.command, ...config.mcpServers.wengu.args]);
+  const mcp = await startMcp(await agentCommand(app.userDataDir));
 
   const cards = loadStarterCards();
   try {

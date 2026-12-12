@@ -12,7 +12,7 @@ import {
 } from "@wengu/runtime";
 
 import { visualThemeFor } from "./VisualCard.tsx";
-import { loadVisualLibraries, visualFrameUrl } from "./visualLibs.ts";
+import { loadVisualLibraries, visualDelivery } from "./visualLibs.ts";
 
 export interface VisualVerifyInput {
   manifest: ComponentManifest;
@@ -158,7 +158,7 @@ export async function verifyVisualCard(input: VisualVerifyInput): Promise<Visual
       theme: visualThemeFor(false),
       mode: "review",
       phase: "question",
-      delivery: { kind: "url", url: visualFrameUrl() },
+      delivery: visualDelivery(),
       hostCspCheck: "off",
       watchdog: { intervalMs: 500, timeoutMs: 8_000 },
       onEvent(ev: HostEvent) {

@@ -42,7 +42,7 @@
 ## 架构要点
 
 - **核心单位是知识点**：常规文字卡片与可执行交互视觉卡面挂载在同一知识点下，共享记忆进度与复习历史。
-- **一套前端驱动三端形态**：`apps/web` 在后台 Worker 内直接运行 SQLite WASM（OPFS）与 FSRS 排期，通过 `HostAdapter` 同时适配 Electron 桌面端、Go 单二进制自部署 Web（`wengu-server`）与手机 PWA；同步层采用只追加 `revlog` + 字段级 LWW + SHA-256 媒体去重，支持端到端加密。
+- **一套前端驱动三端形态**：`apps/web` 在后台 Worker 内直接运行 SQLite WASM（OPFS）与 FSRS 排期，通过 `HostAdapter` 同时适配 Electron 桌面端、Go 单二进制自部署 Web（`wengu-server`）与手机 PWA；同步层采用只追加批次日志、笔记字段级合并与 SHA-256 媒体去重。端到端加密仍在规划中。
 - **单画布零位移原地揭晓**：视觉卡面作为独立 ES Module 运行在无网络、无存储权限的隔离 `iframe` 中，宿主注入图形库与主题变量；翻面时问题区零位移，在同一画布原地平滑揭晓答案，完整保留纯键盘 `Space` + `1–4` 的极速复习节奏。
 
 ## 技术选型
@@ -51,7 +51,7 @@
 - 一套 Web 前端（`apps/web`）同时封装为 Electron 桌面端、Go 单二进制自部署 Web 与移动端 PWA / 原生壳。
 - 本地存储用 SQLite（浏览器中用 WebAssembly + OPFS，配合合并回滚日志 VFS 保持低延迟）。
 - 排期用 FSRS 官方的开源 TypeScript 实现。
-- 本机代理与后续自部署同步服务均使用 Go 构建独立轻量二进制。
+- 本机代理与自部署同步服务均使用 Go 构建独立轻量二进制。
 
 ## 代码结构
 
@@ -60,7 +60,8 @@
 - `packages/anki`：`.apkg` 的导入和导出。
 - `packages/runtime`：沙箱宿主和组件接口。
 - `packages/generator`：M0 阶段自动生成、自检与修复的技术验证原型（其中的静态检查、沙箱验证与库注入能力将复用到 M3 校验链路）。
-- `apps/web`：核心 Web 应用（同时作为桌面端与未来自部署 Web 的唯一界面）。
+- `apps/web`：核心 Web 应用（桌面端、自部署 Web 与手机 PWA 共用）。
+- `apps/server`：[自部署服务和部署指南](apps/server/README.md)。
 - `apps/desktop`：Electron 桌面端、打包配置、`wengu-mcp` 与桌面集成测试。
 - `apps/android`：Jetpack Compose 原生应用，云端构建与验收见 [Android 说明](apps/android/README.md)。
 - `apps/ios`：SwiftUI 原生 iPhone 和 iPad 应用，运行步骤见 [iOS 说明](apps/ios/README.md)。
@@ -72,13 +73,20 @@
 
 iOS、iPadOS 与 Android 通过 [移动端入口](packages/core/src/mobile/collection.ts) 调用 Web 的 TypeScript 引擎。制卡与编辑、卡组、检索、暂停、复习队列、FSRS 评分与撤销、统计及服务器资料库版本校验在 TypeScript 中实现。SwiftUI 和 Compose 保留原生界面，JavaScriptCore 和 QuickJS 离线执行同一份脚本，SQLite 保存在设备上。
 
-移动端首次运行使用空库，支持双面纯文本卡。自部署服务器仅验证连接，尚未接入跨端数据同步、媒体或 Anki 文件导入。旧原型的 JSON 资料库留在设备上，不自动导入。
+移动端首次运行使用空库。共享引擎支持多字段笔记、双向卡、填空卡、标签、筛选、媒体、Anki 导入导出与增量同步。原生应用使用系统文件选择器和凭据存储，富文本卡片使用 Web 的隔离渲染器。账号资料库与本机独立资料库分开保存。首次自部署同步要求至少一端为空，双方都有内容时先导出备份并在同一端导入。
+网页版和手机 PWA 复习时，点题目或普通卡片内的空白处就能显示答案。互动卡可点题目翻面，图形区仍可拖动和点选。翻面后需单独评分。
+
 
 M0 的导入导出、排期、沙箱和生成原型已完成。真实热门卡组（Ultimate Geography、MCAT、日语核心词汇等）的导入、渲染和导出往返已用 Anki 官方库逐项对照，结果一致；对照脚本是 `corepack pnpm --filter @wengu/anki verify:real <卡组路径>`。
-M1 的导入、复习、浏览编辑、统计、导出、本地持久化、三平台打包、macOS Developer ID 签名公证、应用内更新与本机 Agent（`wengu-mcp`）基础读写均已实现；5 万笔记卡组上评分到显示下一张卡的延迟 P95 约 60 毫秒，达到 100 毫秒以内的目标。
+M1 的导入、手动制卡、复习、浏览编辑、统计、导出、本地持久化、三平台打包、macOS Developer ID 签名公证、应用内更新与本机 Agent（`wengu-mcp`）基础读写均已实现；5 万笔记卡组上评分到显示下一张卡的延迟 P95 约 60 毫秒，达到 100 毫秒以内的目标。
+[温故官网](https://wengu.dev/)已开放[免费注册](https://app.wengu.dev/#/register)。官方 Web 与手机 PWA 使用邮箱和密码登录，卡组、附件与复习进度自动同步。官方版和自部署版都支持 SSE 实时通知，前台设备收到通知后拉取增量，断线后会自动重连。每个账号有 100 MB 附件空间，卡片文字和复习记录不占用这部分额度。使用说明、限制和部署见[官方服务](apps/official/README.md)。
+
+自部署 Web 和手机 PWA 首次打开时可在欢迎页顶部输入访问密钥，直接同步已有卡组。也可从欢迎页或制卡页新建卡组。制卡途中创建卡组会自动选中它，并保留草稿。
 英文界面默认使用随应用打包的 [Allo Friendly](https://github.com/joshpuckett/allo)（[OFL 1.1](apps/web/public/fonts/allo/OFL.txt)）。切换界面语言不会改变卡片正文的字体。
 桌面端详情与运行命令见 [apps/desktop/README.md](apps/desktop/README.md)；Linux AppImage 和 Apple 芯片版已验证启动，Intel 版和 Windows 版尚未在真机运行。
-当前已将 `apps/web` 彻底去除前期游戏风视觉外皮，完成极简专注界面的重构（暖纸墨浅色 + 雾面炭灰深色、单屏首页与真实按天复习历史的 28 周单色热力图、Zero-Chrome 零位移复习画布、可隐藏间隔预览与克制印章标识）；接下来完成作者本人连续 14 天真实日常自用验收，再进入 M2（Go 单二进制自部署 Web + 增量同步 + 手机 PWA）。
+当前已将 `apps/web` 彻底去除前期游戏风视觉外皮，完成极简专注界面的重构（暖纸墨浅色 + 雾面炭灰深色、单屏首页与真实按天复习历史的 28 周单色热力图、Zero-Chrome 零位移复习画布、可隐藏间隔预览与克制印章标识）；作者本人连续 14 天真实日常自用验收仍待完成。桌面端可在「连接 Agent」复制一条通用指令，通过 [官网连接指南](https://wengu.dev/llms.txt) 发现并验证本机连接。
+
+M2 已开始。Go 单文件服务内嵌 Web，桌面端、Web 与手机 PWA 可同步卡组、笔记、媒体和复习进度。已用 Electron、Chromium 和移动视口 WebKit 验证停服离线复习与恢复同步。首次部署见[自部署指南](apps/server/README.md)，合并与冲突规则见[同步协议](docs/sync.md)。真机长期使用和 20 人连续 14 天验收待完成，端到端加密、远程 MCP 和英文文档后续推进。
 
 在仓库根目录运行：
 

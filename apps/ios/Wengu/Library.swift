@@ -18,6 +18,33 @@ struct Command: Encodable {
     var takenMs: Int?
     var body: String?
     var previous: SyncHead?
+    var id: Int?
+    var flag: Int?
+    var action: String?
+    var space: String?
+    var response: HTTPReply?
+    var media: Bool?
+    var scheduling: Bool?
+    var filter: SearchFilter?
+}
+
+struct SearchFilter: Encodable, Hashable {
+    struct Sort: Encodable, Hashable { var by = "created"; var direction = "asc" }
+    var state: String?
+    var tags: [String]?
+    var noteTypeId: Int?
+    var deckId: Int?
+    var sort = Sort()
+}
+
+struct HTTPReply: Codable { let status: Int; let body: String }
+struct ArchiveReply: Decodable { var body: String?; var message: String?; var warnings: [String]?; var name: String? }
+struct Item: Codable, Identifiable { let id: Int; let label: String }
+struct Template: Decodable, Identifiable {
+    let id: Int
+    let name: String
+    let fields: [String]
+    let cloze: Bool
 }
 
 struct Deck: Identifiable, Decodable, Hashable {
@@ -37,6 +64,15 @@ struct Card: Identifiable, Codable {
     var note = ""
     var suspended = false
     var due = false
+    var typeId = -1
+    var rich = false
+    var extra: [String] = []
+    var tags = ""
+    var summary: String?
+    var subtitle: String?
+    var buried: Bool?
+    var flag: Int?
+    var items: [Item]?
 }
 
 struct QueueCounts: Decodable, Hashable {
@@ -54,6 +90,9 @@ struct Library: Decodable {
     var question: String?
     var nextDue: Int?
     var createdId: Int?
+    var types: [Template] = []
+    var tags: [String] = []
+    var undo: String?
 }
 
 struct Page: Decodable {
@@ -63,6 +102,10 @@ struct Page: Decodable {
 }
 
 struct Session: Decodable {
+    let why: [String]
+    let rich: Bool
+    let typeId: Int
+    let flag: Int
     let token: Int
     let remaining: Int
     let done: Int
@@ -83,6 +126,8 @@ struct Report: Decodable {
     let month: Int
     let ratings: [Int]
     let retention: String
+    let lines: [String]
+    let upcoming: [Int]
 }
 
 extension Date {

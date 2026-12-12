@@ -104,9 +104,9 @@
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = ();
-			inputPaths = ("$(SRCROOT)/../../packages", "$(SRCROOT)/../../node_modules", "$(SRCROOT)/../../package.json",);
+			inputPaths = ("$(SRCROOT)/../web", "$(SRCROOT)/../../packages", "$(SRCROOT)/../../node_modules", "$(SRCROOT)/../../package.json",);
 			name = "Bundle shared engine";
-			outputPaths = ("$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/wengu.js",);
+			outputPaths = ("$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/wengu.js", "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/viewer.html",);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "set -eu\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"\ncd \"$SRCROOT/../..\"\nnode packages/core/scripts/mobile.mjs \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\n";

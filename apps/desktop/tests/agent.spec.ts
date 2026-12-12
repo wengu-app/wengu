@@ -1,5 +1,5 @@
 /**
- * Local agents over MCP: the command shown in Settings starts `wengu-mcp`, which relays tool calls to the running app.
+ * Local agents over MCP: the local discovery descriptor starts `wengu-mcp`, which relays tool calls to the running app.
  * Covers access off (no socket), adding notes (visible in the app, with the agent's tag and an undo toast), errors
  * returned to the agent, and the agent list in Settings.
  */
@@ -9,7 +9,7 @@ import path from "node:path";
 
 import { lineReader, MAX_LINE } from "../src/agentBridge.ts";
 import { launch, useTestSettings, waitSide, type Running } from "./launch.ts";
-import { startMcp } from "./mcp-client.ts";
+import { agentCommand, startMcp } from "./mcp-client.ts";
 
 test("agent messages preserve split UTF-8 characters and enforce the byte limit", () => {
   const lines: string[] = [];
@@ -37,12 +37,14 @@ test("an agent adds notes through MCP while access is on", async () => {
   const access = page.getByTestId("agent-access");
   await expect(access).not.toBeChecked();
   await access.check();
-  const config = JSON.parse((await page.getByTestId("agent-config").textContent())!) as { mcpServers: { wengu: { command: string; args: string[] } } };
-  const command = [config.mcpServers.wengu.command, ...config.mcpServers.wengu.args];
-  expect(path.basename(config.mcpServers.wengu.command)).toMatch(/^wengu-mcp(\.exe)?$/);
+  const command = await agentCommand(app.userDataDir);
+  expect(path.basename(command[0]!)).toMatch(/^wengu-mcp(\.exe)?$/);
   expect(command).not.toContain("--mcp");
   expect(command).toContain(`--wengu-profile=${app.userDataDir}`);
-  expect(await page.getByTestId("agent-claude-command").textContent()).toMatch(/^claude mcp add --scope user wengu -- /);
+  await expect(page.getByTestId("agent-prompt")).toContainText("https://wengu.dev/llms.txt");
+  await expect(page.getByTestId("agent-settings")).not.toContainText(/Claude|MCP|--wengu-profile/i);
+  await page.getByTestId("agent-copy").click();
+  await expect(page.getByTestId("agent-copy")).toHaveText("Copied");
   const socket = path.join(app.userDataDir, "agent.sock");
   await expect.poll(() => existsSync(socket)).toBe(true);
 
@@ -96,6 +98,7 @@ test("an agent adds notes through MCP while access is on", async () => {
     // access off: the socket closes and the agent is told what to do
     await page.evaluate(() => (location.hash = "#/settings"));
     await page.getByTestId("agent-access").uncheck();
+    await expect.poll(() => existsSync(path.join(app.userDataDir, "agent.json"))).toBe(false);
     await expect.poll(() => existsSync(socket)).toBe(false);
     const off = await mcp.call("list_decks", {});
     expect(off.isError).toBe(true);
@@ -111,8 +114,7 @@ test("undo from the toast removes the whole batch", async () => {
   await useTestSettings(page);
   await page.evaluate(() => (location.hash = "#/settings"));
   await page.getByTestId("agent-access").check();
-  const config = JSON.parse((await page.getByTestId("agent-config").textContent())!) as { mcpServers: { wengu: { command: string; args: string[] } } };
-  const mcp = await startMcp([config.mcpServers.wengu.command, ...config.mcpServers.wengu.args]);
+  const mcp = await startMcp(await agentCommand(app.userDataDir));
   try {
     const notes = Array.from({ length: 5 }, (_, i) => ({ fields: [`front ${i}`, `back ${i}`] }));
     expect((await mcp.call("add_notes", { deck: "Batch", notes })).isError).toBe(false);
@@ -167,10 +169,7 @@ test("set_visual_card runs static and offscreen sandbox verification over MCP, r
   await useTestSettings(page);
   await page.evaluate(() => (location.hash = "#/settings"));
   await page.getByTestId("agent-access").check();
-  const config = JSON.parse((await page.getByTestId("agent-config").textContent())!) as {
-    mcpServers: { wengu: { command: string; args: string[] } };
-  };
-  const mcp = await startMcp([config.mcpServers.wengu.command, ...config.mcpServers.wengu.args]);
+  const mcp = await startMcp(await agentCommand(app.userDataDir));
   try {
     const added = await mcp.call("add_notes", {
       deck: "Bio::Visual",

@@ -44,6 +44,7 @@ class Acceptance {
 
     private fun enter(tag: String, value: String) {
         val node = ui.onNodeWithTag(tag)
+        if (tag in listOf("front", "back", "note", "tags")) node.performScrollTo()
         node.performClick()
         node.performTextReplacement(value)
         pause(750)

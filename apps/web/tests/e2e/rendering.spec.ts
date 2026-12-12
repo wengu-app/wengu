@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { readAnkiPackage, writeAnkiPackage } from "@wengu/anki";
-import { fixture, importFixture, openApp, openNote, pick, previewFrame } from "./helpers.ts";
+import { cardFrame, fixture, importFixture, openApp, openNote, pick, previewFrame, waitSide } from "./helpers.ts";
 
 test("Allo loads for the English interface and follows language changes", async ({ page }) => {
   await openApp(page, { lang: "zh" });
@@ -75,7 +75,7 @@ test("Original mode: per-note-type switch, dark mode", async ({ page }) => {
   await importFixture(page, "full-latest.apkg");
   await page.goto("./#/settings");
   const row = page.getByTestId("nt-row").filter({ hasText: /^Basic(?! \()/ });
-  await expect(row).toContainText("Wengu typography is safe");
+  await expect(row).toContainText("Supports Wengu’s layout");
   await row.getByRole("radio", { name: "Deck’s own" }).click();
   await openNote(page, "capital", "France");
   const f = previewFrame(page);
@@ -132,6 +132,9 @@ var i = new Image(); i.onload = function () { d.img = "loaded"; }; i.onerror = f
     await page.waitForTimeout(50);
   }
   await expect(page.getByTestId("mode-note")).toContainText("the template runs scripts");
+  await waitSide(page, "question");
+  await cardFrame(page).locator(".front").click();
+  await waitSide(page, "answer");
 });
 
 test("Wengu typography: sans-serif body, short words centered, prose/cloze left-aligned without reveal jump", async ({ page }) => {

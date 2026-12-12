@@ -16,7 +16,7 @@ import { SandboxedComponent } from "@wengu/runtime/react";
 import { useT } from "../lib/i18n.ts";
 import { useIsDark } from "../lib/settings.ts";
 import { dark, fonts, light } from "../lib/theme.ts";
-import { loadVisualLibraries, visualFrameUrl } from "./visualLibs.ts";
+import { loadVisualLibraries, visualDelivery } from "./visualLibs.ts";
 
 export interface VisualCardProps {
   presentation: VisualPresentation;
@@ -122,7 +122,7 @@ export function VisualCard(p: VisualCardProps) {
     [p.presentation.props],
   );
 
-  const delivery = useMemo(() => ({ kind: "url" as const, url: visualFrameUrl() }), []);
+  const delivery = useMemo(visualDelivery, []);
 
   const handleEvent = useMemo(
     () => (e: HostEvent) => {

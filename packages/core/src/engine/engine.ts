@@ -73,6 +73,8 @@ import { computeStats } from "./stats.js";
 import { mediaReferences, normaliseTags, splitTags } from "./text.js";
 import type { Clock, DayTiming } from "./time.js";
 import { SchedulerDays, dayStartSecs, systemClock } from "./time.js";
+import { mediaHashes, type SyncBatch, type SyncHead } from "../sync.js";
+import { applyBatch, syncPrepare, syncStart } from "./sync.js";
 import { UndoRecorder, applyUndo } from "./undo.js";
 
 export interface EngineOptions {
@@ -446,6 +448,38 @@ export class Engine implements WenguApi {
   // ----------------------------------------------------------------------------------------------
   // info, decks, presets, note types, tags
   // ----------------------------------------------------------------------------------------------
+
+  syncStart(head: SyncHead) {
+    this.crtSecs();
+    return syncStart(this.db, head);
+  }
+
+  syncPrepare() { return syncPrepare(this.db); }
+
+  async syncBlob(hash: string, data?: Uint8Array) {
+    if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error("Invalid media hash");
+    if (!data) return this.media.bytes(hash);
+    if (await sha256Hex(data) !== hash) throw new Error("Invalid media content");
+    await this.media.put(hash, data);
+    return null;
+  }
+
+  async syncApply(batch: SyncBatch) {
+    for (const hash of mediaHashes(batch)) if (!await this.media.has(hash)) throw new Error("Missing media");
+    try {
+      return this.db.transaction(() => {
+        const changed = applyBatch(this.db, batch);
+        if (changed) {
+          this.reload();
+          this.pinnedItem = null;
+        }
+        return changed;
+      });
+    } catch (error) {
+      this.reload();
+      throw error;
+    }
+  }
 
   info(): CollectionInfo {
     const t = this.timing();

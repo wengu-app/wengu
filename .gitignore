@@ -37,3 +37,10 @@ packages/anki/parity-report.txt
 
 # third-party shared decks and generated comparison artifacts
 packages/anki/.real-decks/
+
+# Self-hosted server bundle and private collection
+/apps/server/web/*
+!/apps/server/web/.gitkeep
+/apps/server/wengu-server
+/wengu-data/
+/apps/server/wengu-data/

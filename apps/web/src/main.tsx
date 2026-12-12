@@ -3,6 +3,9 @@ import { createRoot } from "react-dom/client";
 import { connectWengu, type WenguClient } from "@wengu/core";
 
 import "./styles/app.css";
+import { hosted, profile } from "./lib/account.ts";
+import { Account } from "./screens/Account.tsx";
+import { host } from "./lib/desktop.ts";
 import { App } from "./App.tsx";
 import { useLang, useT } from "./lib/i18n.ts";
 import { useIsDark } from "./lib/settings.ts";
@@ -47,7 +50,7 @@ let connection: { attempt: number; promise: Promise<WenguClient> } | null = null
 function connect(attempt: number): Promise<WenguClient> {
   if (connection?.attempt === attempt) return connection.promise;
   const worker = new Worker(new URL("./db.worker.ts", import.meta.url), { type: "module" });
-  const promise = connectWengu(worker, attempt > 0 ? { waitForLockMs: 400 } : {}).then(
+  const promise = connectWengu(worker, { profileId: profile?.space, waitForLockMs: attempt > 0 || profile ? 400 : 0 }).then(
     (db) => {
       let debug = false;
       try {
@@ -102,6 +105,7 @@ function Boot() {
       </div>
     );
   const locked = state.kind === "locked";
+  const help = host.shell ? "boot.failed.desktop" : window.isSecureContext ? "boot.failed.body" : "boot.failed.insecure";
   return (
     <div className="boot">
       <div className="boot-card" role="alert">
@@ -109,7 +113,7 @@ function Boot() {
           <Icon name={locked ? "lock" : "warning"} size={22} />
         </span>
         <h1>{t(locked ? "boot.locked.title" : "boot.failed.title")}</h1>
-        <p>{t(locked ? "boot.locked.body" : "boot.failed.body")}</p>
+        <p>{t(locked ? "boot.locked.body" : help)}</p>
         <button type="button" className="btn btn-primary" onClick={retry} autoFocus>
           {t("common.retry")}
         </button>
@@ -127,6 +131,10 @@ window.__wenguPerf = { answerToNext: [], answerRpc: [] };
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeRoot />
-    <Boot />
+    {hosted && !profile ? <Account /> : <Boot />}
   </StrictMode>,
 );
+
+if (import.meta.env.PROD && /^https?:$/.test(location.protocol) && "serviceWorker" in navigator) {
+  void navigator.serviceWorker.register("./sw.js").catch(() => console.warn("Wengu offline cache unavailable"));
+}

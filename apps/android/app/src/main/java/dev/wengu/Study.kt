@@ -34,6 +34,25 @@ fun Study(store: Store, library: Library) {
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Caption("本轮剩余 ${session.remaining} 张")
             }
+            if (card != null) Box {
+                var menu by remember { mutableStateOf(false) }
+                var info by remember { mutableStateOf(false) }
+                Action(Icons.Outlined.MoreVert, "复习操作", !store.saving) { menu = true }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem({ Text("为什么现在复习？") }, { menu = false; info = true })
+                    DropdownMenuItem({ Text("编辑卡片") }, { menu = false; store.editor(card) })
+                    DropdownMenuItem({ Text("搁置到明天") }, { menu = false; store.review("bury") })
+                    DropdownMenuItem({ Text("暂停复习") }, { menu = false; store.review("suspend") })
+                    listOf("清除标记","红色","橙色","绿色","蓝色","粉色","青色","紫色").forEachIndexed { index, name ->
+                        DropdownMenuItem({ Text(if (index == session.flag) "✓ $name" else name) },
+                            { menu = false; store.review("flag", index) })
+                    }
+                }
+                if (info) AlertDialog(onDismissRequest = { info = false }, title = { Title("排期依据") },
+                    text = { Text(session.why.joinToString("
+")) },
+                    confirmButton = { TextButton({ info = false }) { Text("好") } })
+            }
             Action(Icons.AutoMirrored.Outlined.Undo, "撤销评分", session.canUndo && !store.saving, store::undo)
         }
         LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(),
@@ -56,7 +75,8 @@ fun Study(store: Store, library: Library) {
             }
         }
         key(session.token) {
-            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).clickable(enabled = !store.revealed) { reveal() }) {
+            if (session.rich) RichCard(store, card.id, store.revealed, Modifier.fillMaxWidth().weight(1f)) { reveal() }
+            else BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).clickable(enabled = !store.revealed) { reveal() }) {
                 val top = (maxHeight * .16f).coerceAtMost(132.dp)
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = top, bottom = 28.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {

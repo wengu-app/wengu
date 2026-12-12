@@ -8,3 +8,4 @@ export type { OpenOptions, Port } from "./rpc/protocol.js";
 export { API_METHODS } from "./rpc/protocol.js";
 export { mediaReferences, replaceMediaReferences } from "./media/refs.js";
 export * from "./types.js";
+export * from "./sync.js";

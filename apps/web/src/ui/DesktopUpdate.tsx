@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import type { UpdateState } from "../lib/desktop.ts";
+import { host, type UpdateState } from "../lib/desktop.ts";
 import { useT } from "../lib/i18n.ts";
 import { Icon, type IconName } from "./Icon.tsx";
 
@@ -19,7 +19,7 @@ const FACES: readonly [Phase, IconName][] = [
 export function DesktopUpdate() {
   const t = useT();
   const [state, setState] = useState<UpdateState>({ phase: "idle" });
-  const desktop = window.wenguDesktop;
+  const desktop = host.shell;
   useEffect(() => desktop?.onCommand(command => {
     if (command.type === "update") setState(command.state);
   }), [desktop]);

@@ -6,7 +6,7 @@ import { formatNumber } from "../lib/format.ts";
 import { useLang, useT, type Lang, type Translate } from "../lib/i18n.ts";
 import { updateSettings, useSettings } from "../lib/settings.ts";
 import { deckColor } from "../lib/theme.ts";
-import { Dialog } from "../ui/Dialog.tsx";
+import { DeckNameDialog } from "./DeckNameDialog.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Menu } from "../ui/Menu.tsx";
 
@@ -331,54 +331,5 @@ function DeckRows(props: { deck: DeckNode; depth: number; color: string; onRenam
       </div>
       {hasKids && !collapsed && deck.children.map((c) => <DeckRows key={c.id} {...props} deck={c} depth={depth + 1} />)}
     </>
-  );
-}
-
-function DeckNameDialog(props: {
-  state: { kind: "create" } | { kind: "rename"; deck: DeckNode } | null;
-  onClose(): void;
-  onSubmit(name: string): Promise<void>;
-}) {
-  const t = useT();
-  const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const { state } = props;
-  useEffect(() => {
-    setName(state?.kind === "rename" ? state.deck.name : "");
-    setError(null);
-  }, [state]);
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const v = name.trim();
-    if (!v) return;
-    setBusy(true);
-    try {
-      await props.onSubmit(v);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Dialog open={!!state} title={t(state?.kind === "rename" ? "decks.renameTitle" : "decks.createTitle")} onClose={props.onClose} width="sm">
-      <form onSubmit={submit} className="form">
-        <label className="field">
-          <span className="field-label">{t("decks.nameLabel")}</span>
-          <input className="input" value={name} onChange={(e) => setName(e.target.value)} autoFocus required />
-          <span className="field-hint">{t("decks.nameHint")}</span>
-        </label>
-        {error && <p className="error-text">{error}</p>}
-        <div className="form-actions">
-          <button type="button" className="btn btn-ghost" onClick={props.onClose}>
-            {t("common.cancel")}
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={busy || !name.trim()}>
-            {t(state?.kind === "rename" ? "common.rename" : "common.create")}
-          </button>
-        </div>
-      </form>
-    </Dialog>
   );
 }

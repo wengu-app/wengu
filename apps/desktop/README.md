@@ -45,7 +45,7 @@ without a dialog), `WENGU_DEVTOOLS=1` (DevTools in a packaged build), `WENGU_DEB
 - `src/main.ts` creates the window, menu, single-instance lock and file handling. Files opened from the OS (command
   line, file association, a second launch, macOS `open-file`) and File → Import… (native open dialog) are read by the
   main process and handed to the page.
-- `src/preload.ts` exposes one function to the app's top-level page: `window.wenguDesktop.onCommand(cb)`. The web app
+- `src/preload.ts` exposes shell commands, updates, local agent controls and a scoped sync request to the top-level page. The web app
   subscribes in `apps/web/src/lib/desktop.ts` (and does nothing when it is absent, i.e. in a browser).
 - Exports are ordinary browser downloads (`blob:` from the app), saved through a native save dialog.
 - `src/frameWatchdog.ts` recovers from deck scripts that never yield (see below).
@@ -68,10 +68,10 @@ app data) loading `card-frame.html` with a no-network CSP. The shell adds:
   started by the card frame is never handed to the OS. No second Electron window can open.
 - **Permissions**: all permission requests and checks are denied (camera, microphone, geolocation, notifications,
   clipboard read, MIDI, HID/USB/serial/Bluetooth, display capture, …).
-- **No network at all**: every http(s)/ws(s)/ftp request is cancelled (`webRequest`); host resolution is disabled
+- **Renderer network restrictions**: every http(s)/ws(s)/ftp request is cancelled (`webRequest`); host resolution is disabled
   (`--host-resolver-rules=MAP * ~NOTFOUND`, which also stops DNS prefetch/preconnect); WebRTC is restricted to
   proxied connections (`disable_non_proxied_udp`) and the session proxy is a dead end (`127.0.0.1:9`), so WebRTC
-  has no route out (in plain Chromium the same deck reaches STUN/TURN servers and arbitrary peers).
+  has no route out. Opt-in sync uses a main-process IPC handler restricted to the top-level app and fixed sync API paths, with HTTPS (or loopback HTTP), no redirects and no cookies. See [self-hosting](../server/README.md).
 - **Card frames in their own process**: sandboxed iframes are site-isolated (`IsolateSandboxedIframes`), so a deck
   script that loops forever only blocks its own renderer. The app's watchdog cannot revive such a frame by itself
   (Chromium can send a reload to the same busy process), so the shell kills a card-frame renderer that has not answered
@@ -92,9 +92,9 @@ reaches local test servers and Chromium's net log.
 ## Local agents (MCP)
 
 Agents on the same computer (Claude Code, Codex, Cursor, …) can read the collection and add or edit notes through
-MCP. It is off by default: Settings → Agents → "Allow local agents". The settings page then shows the exact command
-for the agent's configuration (`claude mcp add --scope user wengu -- <command>` for Claude Code, or an
-`mcpServers` JSON block).
+MCP. It is off by default: Settings → Agents → "Allow local agents". Copy the prompt into a local agent. It reads
+[the setup guide](https://wengu.dev/llms.txt), finds the profile's agent.json, registers
+the bundled executable and checks connectivity with list_decks. Disabling access removes the descriptor.
 
 - The command is the standalone Go MCP proxy (`wengu-mcp` / `wengu-mcp.exe`, source in `apps/desktop/mcp/`), bundled in
   the app's resources directory (`Contents/Resources/wengu-mcp` on macOS, `resources/wengu-mcp[.exe]` on Linux `.deb`
@@ -113,7 +113,7 @@ for the agent's configuration (`claude mcp add --scope user wengu -- <command>` 
   (definitions in `apps/web/src/agent/tools.ts`). Nothing can be deleted. `add_notes` adds a batch in one undo step
   and tags every note `agent::<client name>`; the app shows a toast with Undo. Settings lists the agents that have
   connected (from the MCP `clientInfo`), with what they added and edited.
-- No media yet: fields are HTML, and images from the web do not load (the app has no network).
+- No media yet: fields are HTML, and images from the web do not load (the card sandbox has no network).
 - A `wengu-mcp` process exits when its agent closes stdin or goes away.
 - Tested on Linux (`tests/agent.spec.ts`), Go unit tests (`apps/desktop/mcp`), and macOS with a packaged build
   (`tests/agent.spec.ts`, `tests/mac-reopen.spec.ts`, which needs `WENGU_APP_EXECUTABLE`).

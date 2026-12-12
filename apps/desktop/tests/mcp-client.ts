@@ -1,5 +1,7 @@
-/** A minimal MCP client over stdio, started with the command the app shows in Settings, as an agent would. */
-import { expect, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+/** A minimal MCP client over stdio, started with the local discovery descriptor, as an agent would. */
+import { expect } from "@playwright/test";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 
 export class McpClient {
@@ -45,7 +47,7 @@ export class McpClient {
   }
 }
 
-/** Starts the MCP server with the command the app shows in Settings, as an agent would. */
+/** Starts the MCP server with the local discovery descriptor, as an agent would. */
 export async function startMcp(command: string[]): Promise<McpClient> {
   const [exe, ...args] = command;
   const env = { ...process.env };
@@ -58,8 +60,10 @@ export async function startMcp(command: string[]): Promise<McpClient> {
   return client;
 }
 
-/** The MCP command from Settings (the page must be on #/settings with agent access on). */
-export async function agentCommand(page: Page): Promise<string[]> {
-  const config = JSON.parse((await page.getByTestId("agent-config").textContent())!) as { mcpServers: { wengu: { command: string; args: string[] } } };
-  return [config.mcpServers.wengu.command, ...config.mcpServers.wengu.args];
+/** Use the same discovery path as a local agent. */
+export async function agentCommand(userDataDir: string): Promise<string[]> {
+  const read = () => JSON.parse(readFileSync(path.join(userDataDir, "agent.json"), "utf8")) as { command: string; args: string[] };
+  await expect(async () => { expect(read().command).toBeTruthy(); }).toPass({ timeout: 5000 });
+  const { command, args } = read();
+  return [command, ...args];
 }

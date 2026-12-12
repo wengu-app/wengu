@@ -131,9 +131,9 @@ test("visual card: two-phase in-place reveal, forwarded shortcuts, text fallback
   const initialToken = await vFrame.locator("html").getAttribute("data-mount-token");
   expect(initialToken).toBeTruthy();
 
-  // Focus inside the sandboxed visual iframe (corner avoids picking meshes) and press Space:
-  // shortcut forwards to host and reveals in place.
-  await vFrame.locator(".wg-card").click({ position: { x: 12, y: 12 } });
+  // The scene owns its clicks. Focus inside it, away from meshes, then use the shortcut.
+  await vFrame.locator("canvas").click({ position: { x: 12, y: 12 } });
+  await waitSide(page, "question");
   await page.keyboard.press("Space");
   await waitSide(page, "answer");
 
@@ -166,9 +166,8 @@ test("visual card: two-phase in-place reveal, forwarded shortcuts, text fallback
   await expect(vFrame.locator(".wg-card")).toHaveAttribute("data-phase", "question");
   expect(await vFrame.locator("html").getAttribute("data-mount-token")).not.toBe(initialToken);
 
-  // Reveal again via forwarded Space, then graduate immediately with '4' (Easy).
-  await vFrame.locator(".wg-card").click({ position: { x: 12, y: 12 } });
-  await page.keyboard.press("Space");
+  // The prompt reveals without a keyboard. Then graduate with '4' (Easy).
+  await vFrame.locator(".wg-card-prompt-title").click();
   await waitSide(page, "answer");
   await vFrame.locator(".wg-card").click({ position: { x: 12, y: 12 } });
   await page.keyboard.press("Digit4");

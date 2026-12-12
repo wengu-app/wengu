@@ -5,6 +5,7 @@ import { useApp } from "../lib/app.tsx";
 import { formatBytes } from "../lib/format.ts";
 import { useLang, useT } from "../lib/i18n.ts";
 import { Dialog } from "../ui/Dialog.tsx";
+import { TransferError } from "./TransferError.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { deckOptions, Select } from "../ui/Select.tsx";
 import { flattenDecks } from "./Editor.tsx";
@@ -140,15 +141,7 @@ export function ExportDialog(props: { open: boolean; deckId: Id | null; onClose(
             <Icon name="check" /> {t("export.done", { file: state.name, size: formatBytes(state.blob.size, lang) })}
           </p>
         )}
-        {state.kind === "error" && (
-          <div className="callout callout-error" role="alert">
-            <Icon name="warning" />
-            <div>
-              <p className="strong">{t("export.failed")}</p>
-              <p className="muted small break">{state.message}</p>
-            </div>
-          </div>
-        )}
+        {state.kind === "error" && <TransferError operation="export" detail={state.message} />}
       </div>
     </Dialog>
   );

@@ -75,6 +75,31 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), bytes)
     }
 
+    @MainActor
+    func testAnkiRoundTripWithMedia() async throws {
+        let host = MobileEngine(file: nil)
+        let data = Data([0, 255, 4, 130, 7]).base64EncodedString()
+        let media: ArchiveReply = try await host.call(Command(op: "media", name: "图.png", body: data))
+        XCTAssertEqual(media.name, "图.png")
+        var card = Card(id: 0, deckId: 0, question: "水<img src=\"图.png\">", answer: "Water")
+        card.rich = true
+        card.typeId = -2
+        card.tags = "双语"
+        let home: Library = try await host.call(Command(op: "save", card: card))
+        XCTAssertEqual(home.total, 2)
+        let package: ArchiveReply = try await host.call(Command(op: "export"))
+        let target = MobileEngine(file: nil)
+        let report: ArchiveReply = try await target.call(Command(op: "import", body: package.body))
+        XCTAssertNotNil(report.message)
+        let page: Page = try await target.call(Command(op: "browse", query: "Water"))
+        let entry = try XCTUnwrap(page.cards.first)
+        XCTAssertEqual(entry.tags, "双语")
+        XCTAssertEqual(entry.items?.count, 2)
+        struct Rendered: Decodable { let payload: String }
+        let rendered: Rendered = try await target.call(Command(op: "render", id: entry.id))
+        XCTAssertTrue(rendered.payload.contains(data))
+    }
+
     func testServerOrigin() throws {
         for address in ["http://example.org", "https://example.org/other", "https://example.org?x",
                         "https://user@example.org", "https://example.org/#x", "http://127.0.0.1.example.org"] {

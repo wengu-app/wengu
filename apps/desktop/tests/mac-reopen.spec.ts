@@ -59,7 +59,7 @@ async function onlyMcpLeft(n: number): Promise<string> {
   await useTestSettings(page);
   await page.evaluate(() => (location.hash = "#/settings"));
   await page.getByTestId("agent-access").check();
-  const command = await agentCommand(page);
+  const command = await agentCommand(app.userDataDir);
   expect(command[0]).toBe(mcpExe);
   await expect.poll(() => existsSync(path.join(app.userDataDir, "agent.sock"))).toBe(true);
   for (let i = 0; i < n; i++) clients.push(await startMcp(command));

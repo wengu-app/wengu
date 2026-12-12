@@ -1,0 +1,71 @@
+# 自部署温故
+
+同一个服务提供 Web、手机 PWA 和同步 API。默认密钥模式供一个人使用。多人账号模式见[官方服务](../official/README.md)。服务器持有卡片、复习记录和媒体的明文，部署在你信任的环境中。访问密钥可读写整个资料库，仅在自己的设备上保存。
+
+## 在 Render 上部署
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/wengu-app/wengu)
+
+使用仓库根目录的 [Render Blueprint](../../render.yaml)。确认费用后部署一个 Starter 实例和 5 GB 持久盘。服务使用平台的 HTTPS 地址。首次部署会自动生成随机的 `WENGU_TOKEN`，从服务的 Environment 页面复制。更换仓库时将按钮链接的 repo 参数换成自己的仓库地址。模板关闭自动部署，升级前先备份。
+
+## 在自己的服务器部署
+
+安装 Docker Compose、OpenSSL 和 curl。在仓库根目录执行以下命令，一次构建并启动前后端，检查服务是否可用。
+
+```sh
+./apps/server/deploy.sh
+```
+
+首次运行生成访问密钥，默认保存在当前用户的 `~/.config/wengu/sync.key`，脚本会显示实际路径。升级前先备份，使用同一用户重新运行脚本，会复用密钥和数据卷。Compose 在宿主机上只绑定回环地址。已有自定义密钥的用户也可以直接设置环境变量 `WENGU_TOKEN` 后运行 `docker compose -p wengu up -d --build`。
+
+在已有的反向代理中将一个独立的 HTTPS 域名转发到该服务的根路径。以 Caddy 为例，将示例域名换成你自己的，并将域名解析到服务器。
+
+```caddyfile
+cards.example.com {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+代理需传递 Authorization、COOP 和 COEP 响应头，允许上传卡组及附件，并禁用 API 缓存。外部 HTTP 地址无法启用离线存储。
+
+## 连接与验证
+
+1. 先在有卡组的桌面端导出备份。打开「设置 → 多端同步」，填写服务器的 HTTPS 根地址与访问密钥。等待显示上次同步时间。
+2. 手机访问同一网址，添加到主屏幕。**从主屏幕打开后再连接**，避免浏览器和独立应用使用不同的本地存储。在首页的「同步已有卡组」下输入访问密钥，点「连接并同步」。首次保持联网，等到卡组与媒体都同步完成。Web 端同样操作。
+3. 断网打开卡组、评分，再次打开确认进度。联网后返回卡组页，电脑上点「立即同步」，核对当日统计。更新时不要清空浏览器网站数据，离线期间尚未上传的记录只在本机。
+4. 启动、回到前台、恢复联网、评分和编辑会触发同步，前台通过 SSE 实时接收更新通知，约每 5 分钟额外检查一次。推送不可用时每 20 秒检查一次，并自动重连。反向代理需允许 `/api/v1/events` 流式传输，关闭响应缓冲，读取超时应超过 25 秒的心跳间隔。在编辑或复习时，其他设备的新变更延至退出后载入。断开连接只移除本机保存的连接信息，保留卡组和同步历史。
+
+首次连接时若两端已有不同的资料，先导出次设备的卡组，在主设备导入合并后同步，再用空白浏览器配置或新设备连接。已绑定的资料库拒绝更换为其他库或倒退的服务器历史。遇到冲突先分别导出备份，保留原资料库和服务端数据目录。详见[协议与一致性规则](../../docs/sync.md)。
+
+## 单文件运行与测试
+
+从仓库根目录用 Node 24、pnpm 12.21.0 和 Go 1.24 或更高版本构建。编译完成后只需分发一个二进制文件。运行时默认绑定 127.0.0.1:8080，使用当前目录下的 wengu-data。可通过 WENGU_HOST、PORT 和 WENGU_DATA 改写。访问密钥由环境提供，至少 24 个字符，推荐 32 字节随机值。
+
+```sh
+pnpm install --frozen-lockfile
+./apps/server/build.sh
+export WENGU_TOKEN="$(openssl rand -hex 32)"
+./apps/server/wengu-server
+```
+
+单个附件和单个同步批次各限 128 MiB。大库首次同步会传完整基线。仅运行一个写入进程。同步记录存入 SQLite，每批无损压缩，历史包含被删除的旧内容。未提供端到端加密。
+
+## 附件存储与备份
+
+默认使用本地磁盘。选用腾讯云 COS 时，在服务端同时设置以下四个环境变量。Docker Compose 会转交这些变量。密钥用部署平台的密钥管理功能或权限为 600 的配置文件保存，放在仓库外。
+
+- `WENGU_COS_BUCKET` 填含 APPID 后缀的完整桶名。
+- `WENGU_COS_REGION` 填桶的地域，例如 `ap-guangzhou`。
+- `WENGU_COS_SECRET_ID` 和 `WENGU_COS_SECRET_KEY` 使用专用子账号的 API 密钥，只授予私有桶内 `wengu/*` 的 `GetObject`、`PutObject` 权限。无需公开读写或配置跨域。
+
+升级前先停服，备份整个 `WENGU_DATA` 目录，包括隐藏文件、`sync.sqlite` 及其日志、账号目录和本地附件。首次启动会导入原有批次并保留原文件。启用 COS 时，逐个上传本地附件并读回校验，成功后才切换索引。中断后使用相同配置重启即可继续。新附件仅保存在桶内，另行备份桶中的 `wengu/` 对象，并单独保管密钥。恢复时一并还原数据目录和对应的对象，使用原桶和地域启动。旧程序无法读取新数据库。
+
+下面的测试自动启动独立服务和临时资料库。WebKit 测试需额外安装 Playwright WebKit。
+
+```sh
+(cd apps/server && go test -race ./...)
+pnpm --filter @wengu/core exec vitest run test/sync.test.ts
+export WENGU_SYNC_BINARY="$PWD/apps/server/wengu-server"
+(cd apps/desktop && pnpm test tests/sync.spec.ts --workers=1)
+(cd apps/desktop && WENGU_SYNC_WEBKIT=1 pnpm test tests/sync.spec.ts --workers=1)
+```

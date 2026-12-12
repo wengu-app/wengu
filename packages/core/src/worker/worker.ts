@@ -59,9 +59,11 @@ export async function openEngine(options: OpenOptions): Promise<Engine> {
     const db = new SqliteWasmDatabase(sqlite3, new sqlite3.oo1.DB(":memory:", "c"));
     return Engine.open(db, new MemoryMediaStore(), { storage: "memory", sqliteVersion: sqlite3.version.libVersion, readPackage, sqlJs: shim });
   }
+  if (options.profileId && !/^[0-9a-f]{32}$/.test(options.profileId)) throw new Error("Invalid profile");
+  const suffix = options.profileId ? "-" + options.profileId : "";
   await acquireLock();
   try {
-    pool ??= await sqlite3.installOpfsSAHPoolVfs({ name: VFS_NAME, directory: VFS_DIR, initialCapacity: 6 });
+    pool ??= await sqlite3.installOpfsSAHPoolVfs({ name: VFS_NAME, directory: VFS_DIR + suffix, initialCapacity: 6 });
     if (!journalBuffered) { bufferRollbackJournal(sqlite3, VFS_NAME); journalBuffered = true; }
     if (pool.isPaused()) await pool.unpauseVfs();
     const raw = new pool.OpfsSAHPoolDb(options.dbName ?? "/wengu.sqlite3");
@@ -72,7 +74,7 @@ export async function openEngine(options: OpenOptions): Promise<Engine> {
     // (WAL also works in exclusive mode and halves the answer latency, ~17 ms vs ~32 ms at 20k notes, but the SAH
     // pool VFS does not officially support WAL and large imports get 2x slower; revisit if commits matter.)
     db.exec("PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = PERSIST; PRAGMA synchronous = NORMAL;");
-    const media = await OpfsMediaStore.open();
+    const media = await OpfsMediaStore.open("wengu-media" + suffix);
     const engine = Engine.open(db, media, { storage: "opfs-sahpool", sqliteVersion: sqlite3.version.libVersion, readPackage, sqlJs: shim, exportSink: opfsExportSink });
     // Page cache: up to 128 MB (a 50k-note collection with history is ~75 MB), so after first use reads rarely
     // touch OPFS. Memory grows only as pages are actually read.

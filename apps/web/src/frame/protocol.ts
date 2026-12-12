@@ -28,6 +28,8 @@ export interface ShowCard {
   media: Record<string, Blob>;
   /** Start on the answer side (e.g. re-showing a card after an edit). */
   side: "question" | "answer";
+  /** Only the reviewer accepts taps. Editor previews have their own side controls. */
+  tapToReveal: boolean;
   /** Restored when reconnecting on a typed-answer card. */
   typeCompare?: string | null;
   /** Wengu mode: deck class → Wengu emphasis classes (see emphasisMap). */
@@ -57,6 +59,7 @@ export type FrameToHost =
   | { t: "ready" }
   /** Painted (after typesetting). */
   | { t: "shown"; seq: number; side: "question" | "answer" }
+  | { t: "requestReveal"; seq: number }
   | { t: "key"; ev: FrameKey; inInput: boolean }
   | { t: "play"; side: "q" | "a"; index: number }
   | { t: "typed"; seq: number; value: string }

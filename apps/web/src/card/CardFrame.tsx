@@ -33,7 +33,7 @@ export function CardFrame(props: { onController(c: FrameController | null): void
       ref={ref}
       className={`card-frame ${props.className ?? ""}`}
       title={t("editor.preview")}
-      sandbox="allow-scripts"
+      sandbox={import.meta.env.PROD && navigator.serviceWorker?.controller ? undefined : "allow-scripts"}
       referrerPolicy="no-referrer"
       allow="camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'; clipboard-read 'none'; clipboard-write 'none'"
       data-testid={props.testId ?? "card-frame"}

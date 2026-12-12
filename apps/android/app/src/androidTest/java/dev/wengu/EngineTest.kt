@@ -66,4 +66,31 @@ class EngineTest {
             }
         } finally { file.delete() }
     }
+
+    @Test fun mediaAndReversedCardsSurviveAnkiRoundTrip() = runBlocking {
+        val bytes = "AP8Eggc="
+        val data = MobileEngine(context, ":memory:").use { e ->
+            val result = e.request(JSONObject().put("op", "media").put("name", "图.png").put("body", bytes))
+            assertEquals("图.png", JSONObject(result).getString("name"))
+            val card = Card(0, 0, "水<img src=\"图.png\">", "Water", "", false,
+                rich = true, typeId = -2, tags = "双语")
+            val home = e.call<Library>("save", JSONObject().put("card", JSONObject(wire.encodeToString(Card.serializer(), card))))
+            assertEquals(2, home.total)
+            JSONObject(e.request(JSONObject().put("op", "export"))).getString("body")
+        }
+        MobileEngine(context, ":memory:").use { e ->
+            e.request(JSONObject().put("op", "import").put("body", data))
+            val page = e.call<CardPage>("browse", JSONObject().put("filter", Filter(tag = "双语").json()))
+            val entry = page.cards.single()
+            assertEquals(2, entry.items.size)
+            val rendered = e.request(JSONObject().put("op", "render").put("id", entry.id))
+            assertTrue(JSONObject(rendered).getString("payload").contains(bytes))
+            val first = e.call<Session>("start")
+            assertTrue(first.rich)
+            val flagged = e.call<Session>("review", JSONObject().put("action", "flag").put("flag", 3).put("token", first.token))
+            assertEquals(3, flagged.flag)
+            val buried = e.call<Session>("review", JSONObject().put("action", "bury").put("token", flagged.token))
+            assertNotEquals(first.card?.id, buried.card?.id)
+        }
+    }
 }

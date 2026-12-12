@@ -140,6 +140,7 @@ private fun Tabs(store: Store) {
                 Column(Modifier.width(86.dp).clip(CircleShape).background(bg).clickable {
                     if (store.page != page) {
                         store.query = ""
+                        store.filter = Filter()
                         store.deck = null
                         store.page = page
                     }
@@ -155,11 +156,12 @@ private fun Tabs(store: Store) {
 @Composable
 private fun Wengu(store: Store) {
     val library = store.library
+    val view = LocalView.current
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
             value = System.currentTimeMillis()
             delay(15000)
-            store.refresh()
+            if (view.hasWindowFocus()) store.refresh()
         }
     }
     BackHandler(store.page != Page.Today) { store.back() }
@@ -190,6 +192,8 @@ private fun Wengu(store: Store) {
                                         Page.Editor -> Editor(store, library)
                                         Page.Settings -> Settings(store)
                                         Page.Server -> ServerSettings(store)
+                                        Page.Account -> Account(store)
+                                        Page.Transfer -> Transfer(store, library)
                                     }
                                 }
                             }

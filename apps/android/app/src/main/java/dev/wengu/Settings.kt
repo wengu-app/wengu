@@ -49,33 +49,35 @@ fun Settings(store: Store) {
                 Icon(Icons.Outlined.ChevronRight, null, tint = muted)
             }
         }
-        Caption("卡片和复习记录保存在本机。复习间隔由 FSRS 根据评分计算。")
+        listOf(Page.Account to "温故账号", Page.Transfer to "导入与导出").forEach { (page, title) ->
+            Surface({ store.page = page }, shape = RoundedCornerShape(18.dp)) {
+                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (page == Page.Account) Icons.Outlined.Person else Icons.Outlined.SwapVert, null, tint = seal)
+                    Text(title, Modifier.weight(1f).padding(start = 12.dp))
+                    Icon(Icons.Outlined.ChevronRight, null, tint = muted)
+                }
+            }
+        }
+        if (store.syncStatus.isNotBlank()) Caption(store.syncStatus)
+        ToggleRow("自动播放音频", store.autoplay) { store.rendering(store.original, it) }
+        ToggleRow("使用原版排版", store.original) { store.rendering(it, store.autoplay) }
     }
 }
 
 @Composable
 fun ServerSettings(store: Store) {
-    val context = LocalContext.current
-    val vault = remember { Vault(context) }
     val scope = rememberCoroutineScope()
-    var saved by remember { mutableStateOf<Connection?>(null) }
     var address by remember { mutableStateOf("") }
     var key by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    var unreadable by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        try {
-            saved = withContext(Dispatchers.IO) { vault.load() }
-        } catch (_: Exception) {
-            unreadable = true
-            message = "无法读取已保存的连接，请移除后重试。"
-        } finally { busy = false }
-    }
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Header("自部署服务器", store::back)
-        val connection = saved
+        val connection = store.connection
+        if (connection?.email != null) {
+            Text("请先在温故账号中退出登录，再连接自部署服务器。")
+            return@Column
+        }
         if (connection == null) {
             OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("HTTPS 根地址") },
                 singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), enabled = !busy)
@@ -86,9 +88,9 @@ fun ServerSettings(store: Store) {
             Text(connection.address)
             Text("资料库版本  ${connection.head.rev}")
         }
-        Caption("仅验证连接并读取资料库版本。访问密钥在本机加密保存，卡片不会上传。")
+        Caption("验证后密钥加密保存。首次同步要求至少一端为空，之后自动同步卡片、媒体与复习记录。")
         Primary(if (busy) "请稍候…" else if (connection == null) "验证并保存" else "重新验证",
-            enabled = !busy && !unreadable && (connection != null || (address.isNotBlank() && key.isNotBlank()))) {
+            enabled = !busy && !store.saving && (connection != null || (address.isNotBlank() && key.isNotBlank()))) {
             busy = true
             message = ""
             scope.launch {
@@ -96,8 +98,7 @@ fun ServerSettings(store: Store) {
                     val next = withContext(Dispatchers.IO) {
                         store.engine.verify(connection?.address ?: address, connection?.token ?: key, connection?.head)
                     }
-                    withContext(Dispatchers.IO) { vault.save(next) }
-                    saved = next
+                    store.connect(next.copy(enabled = connection?.enabled == true))
                     key = ""
                     message = "连接成功"
                 } catch (e: ProbeError) {
@@ -108,15 +109,12 @@ fun ServerSettings(store: Store) {
             }
         }
         if (message.isNotBlank()) Text(message, color = if (message == "连接成功") palette.tertiary else seal)
-        if (connection != null || unreadable) TextButton({
-            try {
-                vault.clear()
-                saved = null
-                unreadable = false
-                address = ""
-                key = ""
-                message = ""
-            } catch (_: Exception) { message = "移除失败，请重试。" }
-        }, enabled = !busy) { Text("移除此设备上的连接") }
+        if (connection != null) {
+            Primary(if (connection.enabled) "立即同步" else "开启自动同步", enabled = !busy && !store.saving) { store.sync() }
+            Caption(store.syncStatus)
+            TextButton({ store.connect(null); message = ""; address = "" }, enabled = !busy && !store.saving) {
+                Text("移除此设备上的连接")
+            }
+        }
     }
 }

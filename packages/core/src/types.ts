@@ -616,6 +616,10 @@ export interface MediaInfo {
  * the client (`WenguClient`) exposes every method as async.
  */
 export interface WenguApi {
+  syncStart(head: import("./sync.js").SyncHead): import("./sync.js").SyncHead;
+  syncPrepare(): import("./sync.js").SyncBatch | null;
+  syncApply(batch: import("./sync.js").SyncBatch): Promise<boolean>;
+  syncBlob(hash: string, data?: Uint8Array): Promise<Uint8Array | null>;
   info(): CollectionInfo;
 
   // decks & presets

@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: wengu
+    runtime: docker
+    plan: starter
+    autoDeployTrigger: "off"
+    healthCheckPath: /healthz
+    disk:
+      name: wengu
+      mountPath: /data
+      sizeGB: 5
+    envVars:
+      - key: WENGU_TOKEN
+        generateValue: true

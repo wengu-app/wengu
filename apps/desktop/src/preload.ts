@@ -10,18 +10,23 @@ import type { DesktopCommand } from "../../web/src/lib/desktop.ts";
 
 // The shell's URL: wengu://app in a packaged build, or the dev server it was started against.
 const allowed = (process.argv.find((a) => a.startsWith("--wengu-app-origin=")) ?? "").slice("--wengu-app-origin=".length);
-const agentCommand = (() => {
-  try {
-    const v = JSON.parse((process.argv.find((a) => a.startsWith("--wengu-agent-command=")) ?? "").slice("--wengu-agent-command=".length)) as unknown;
-    return Array.isArray(v) && v.every((x) => typeof x === "string") ? (v as string[]) : [];
-  } catch {
-    return [];
-  }
-})();
-
 if (window.top === window && allowed && location.origin === allowed) {
+  let subscription = 0;
   contextBridge.exposeInMainWorld("wenguDesktop", {
     platform: process.platform,
+    sync: (request: unknown) => ipcRenderer.invoke("wengu:sync", request),
+    watchRevisions(config: unknown, notify: (rev: number | null) => void) {
+      const id = ++subscription;
+      const listener = (_event: IpcRendererEvent, key: number, rev: number | null) => {
+        if (key === id) notify(rev);
+      };
+      ipcRenderer.on("wengu:revision", listener);
+      ipcRenderer.send("wengu:watch", id, config);
+      return () => {
+        ipcRenderer.off("wengu:revision", listener);
+        if (id === subscription) ipcRenderer.send("wengu:watch", id, null);
+      };
+    },
     update(action: "download" | "install") {
       ipcRenderer.send("wengu:update-action", action);
     },
@@ -35,8 +40,6 @@ if (window.top === window && allowed && location.origin === allowed) {
       };
     },
     agent: {
-      /** The command line agents run to reach this profile: [executable, ...args]. */
-      command: agentCommand,
       /** Opens or closes the local agent socket. */
       setAccess(on: boolean): void {
         ipcRenderer.send("wengu:agent-access", on === true);

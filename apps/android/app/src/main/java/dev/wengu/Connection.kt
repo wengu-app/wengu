@@ -5,6 +5,10 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import java.io.File
+import android.util.Base64
+import org.json.JSONObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.net.URI
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -26,7 +30,7 @@ suspend fun MobileEngine.checkHead(body: String, previous: Head?): Head {
     catch (e: IllegalStateException) { throw ProbeError(e.message ?: "无法检查资料库版本") }
 }
 
-class ProbeError(val description: String) : Exception()
+class ProbeError(val description: String) : Exception(description)
 
 fun origin(input: String): URI {
     val uri = runCatching { URI(input.trim()) }.getOrNull()
@@ -39,7 +43,87 @@ fun origin(input: String): URI {
 }
 
 @Serializable
-class Connection(val address: String, val token: String, val head: Head)
+data class Connection(val address: String, val token: String, val head: Head, val email: String? = null, val enabled: Boolean = false) {
+    val database: String get() {
+        if (email == null) return "library.sqlite"
+        check(head.space.matches(Regex("[a-f0-9]{32}")))
+        return "account-${head.space}.sqlite"
+    }
+}
+
+private const val official = "https://app.wengu.dev"
+
+private fun exchangeHttp(server: String, method: String, path: String, data: String?, account: Connection?): Pair<JSONObject, String?> {
+    val blob = Regex("blobs/[a-f0-9]{64}").matches(path)
+    val auth = path in listOf("auth/register", "auth/login", "auth/logout")
+    require(blob || auth || path == "head" || path == "commits" || Regex("commits/[1-9][0-9]*").matches(path))
+    val http = origin(server).resolve("/api/v1/$path").toURL().openConnection() as HttpsURLConnection
+    try {
+        http.instanceFollowRedirects = false
+        http.useCaches = false
+        http.connectTimeout = 15000
+        http.readTimeout = 120000
+        http.requestMethod = method
+        http.setRequestProperty("Content-Type", if (blob) "application/octet-stream" else "application/json")
+        if (auth || account?.email != null) {
+            require(server == official)
+            http.setRequestProperty("Origin", official)
+            if (account != null) {
+                http.setRequestProperty("Cookie", "__Host-wengu=${account.token}")
+                http.setRequestProperty("X-Wengu-Space", account.head.space)
+            }
+        } else http.setRequestProperty("Authorization", "Bearer ${requireNotNull(account).token}")
+        if (data != null) {
+            val bytes = if (blob) Base64.decode(data, Base64.NO_WRAP) else data.encodeToByteArray()
+            http.doOutput = true
+            http.setFixedLengthStreamingMode(bytes.size)
+            http.outputStream.use { it.write(bytes) }
+        }
+        val code = http.responseCode
+        val payload = if (method == "HEAD" || code !in 200..299 || code == 204) "" else {
+            val bytes = http.inputStream.use { it.readBytes() }
+            if (blob) Base64.encodeToString(bytes, Base64.NO_WRAP) else bytes.decodeToString(throwOnInvalidSequence = true)
+        }
+        return JSONObject().put("status", code).put("body", payload) to http.getHeaderField("Set-Cookie")
+    } finally { http.disconnect() }
+}
+
+suspend fun authenticate(email: String, password: String, register: Boolean): Connection = withContext(Dispatchers.IO) {
+    val path = if (register) "auth/register" else "auth/login"
+    val (response, cookie) = exchangeHttp(official, "POST", path,
+        JSONObject().put("email", email.trim()).put("password", password).toString(), null)
+    when (response.getInt("status")) {
+        200 -> Unit
+        409 -> error("邮箱已注册")
+        429 -> error("请求过于频繁，请稍后再试")
+        400 -> error("请检查邮箱和密码，密码至少 10 个字符")
+        else -> error("登录失败，请检查邮箱和密码")
+    }
+    val profile = JSONObject(response.getString("body"))
+    val space = profile.getString("space")
+    val session = cookie?.substringBefore(';')?.substringAfter("__Host-wengu=", "") ?: ""
+    require(space.matches(Regex("[a-f0-9]{32}")) && session.startsWith("$space."))
+    Connection(official, session, Head(space, 0, ""), profile.getString("email"), true)
+}
+
+suspend fun logout(connection: Connection) = withContext(Dispatchers.IO) {
+    if (connection.email != null) {
+        val response = exchangeHttp(official, "POST", "auth/logout", "{}", connection).first
+        check(response.getInt("status") in listOf(204, 401)) { "退出失败，请检查网络" }
+    }
+}
+
+suspend fun MobileEngine.synchronize(connection: Connection): Connection = withContext(Dispatchers.IO) {
+    var step = JSONObject(request(JSONObject().put("op", "sync").put("space", connection.head.space)))
+    while (step.has("request")) {
+        val command = step.getJSONObject("request")
+        val path = command.getString("path")
+        val response = exchangeHttp(connection.address, command.getString("method"), path,
+            if (command.has("body")) command.getString("body") else null, connection).first
+        step = JSONObject(request(JSONObject().put("op", "resume").put("response", response)))
+    }
+    connection.copy(head = decode(step.getJSONObject("head").toString()), enabled = true)
+}
 
 suspend fun MobileEngine.verify(address: String, token: String, previous: Head?): Connection {
     val root = origin(address)
