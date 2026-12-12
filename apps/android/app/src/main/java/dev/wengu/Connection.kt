@@ -8,6 +8,10 @@ import java.io.File
 import android.util.Base64
 import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URI
 import java.security.KeyStore
@@ -203,3 +207,33 @@ class Vault(context: Context) {
         check(!file.baseFile.exists())
     }
 }
+
+// A revision is a notification only. The engine verifies history via GET head.
+fun Connection.revisions() = callbackFlow<Long> {
+    val http = origin(address).resolve("/api/v1/events").toURL().openConnection() as HttpsURLConnection
+    val reader = launch(Dispatchers.IO) {
+        try {
+            http.instanceFollowRedirects = false
+            http.useCaches = false
+            http.connectTimeout = 15000
+            http.readTimeout = 45000
+            http.setRequestProperty("Accept", "text/event-stream")
+            if (email == null) http.setRequestProperty("Authorization", "Bearer $token")
+            else {
+                require(address == official)
+                http.setRequestProperty("Origin", official)
+                http.setRequestProperty("Cookie", "__Host-wengu=$token")
+                http.setRequestProperty("X-Wengu-Space", head.space)
+            }
+            if (http.responseCode == 200) http.inputStream.bufferedReader().use { stream ->
+                while (true) {
+                    val line = stream.readLine() ?: break
+                    if (line.startsWith("data: ")) line.drop(6).toLongOrNull()?.let { trySend(it) }
+                }
+            }
+        } catch (_: java.io.IOException) {
+            // Retry after a foreground backoff. Local changes stay in the journal.
+        } finally { channel.close() }
+    }
+    awaitClose { http.disconnect(); reader.cancel() }
+}.flowOn(Dispatchers.IO)

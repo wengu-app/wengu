@@ -32,14 +32,16 @@ type storage struct {
 
 // One WAL database per deployment. The primary keys make space isolation explicit.
 // v1 clients require every original batch (including whitespace) on reinstall or retry.
+const rowSchema = `(
+ space TEXT, kind TEXT, k TEXT, value BLOB NOT NULL,
+ PRIMARY KEY(space,kind,k)) WITHOUT ROWID`
+
 const schema = `
 CREATE TABLE IF NOT EXISTS spaces(space TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS revisions(
  space TEXT, rev INTEGER, id TEXT, body BLOB NOT NULL, cost INTEGER NOT NULL,
  PRIMARY KEY(space,rev), UNIQUE(space,id)) WITHOUT ROWID;
-CREATE TABLE IF NOT EXISTS current_rows(
- space TEXT, kind TEXT, k TEXT, value BLOB NOT NULL,
- PRIMARY KEY(space,kind,k)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS current_rows` + rowSchema + `;
 CREATE TABLE IF NOT EXISTS media(
  space TEXT, hash TEXT, size INTEGER NOT NULL, backend TEXT NOT NULL, cost INTEGER NOT NULL,
  PRIMARY KEY(space,hash)) WITHOUT ROWID;`
@@ -242,6 +244,10 @@ func (s *store) revision(n int) ([]byte, error) {
 	if err := s.db.QueryRow("SELECT body FROM revisions WHERE space=? AND rev=?", s.head.Space, n).Scan(&data); err != nil {
 		return nil, err
 	}
+	return decodeBatch(data)
+}
+
+func decodeBatch(data []byte) ([]byte, error) {
 	z, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
@@ -281,6 +287,10 @@ func writeBatch(tx *sql.Tx, b Batch, body []byte, cost int64) error {
 	if _, err := tx.Exec("INSERT INTO revisions VALUES(?,?,?,?,?)", b.Space, b.Base+1, b.ID, body, cost); err != nil {
 		return err
 	}
+	return applyChanges(tx, b)
+}
+
+func applyChanges(tx *sql.Tx, b Batch) error {
 	upsert, err := tx.Prepare("INSERT INTO current_rows VALUES(?,?,?,?) ON CONFLICT(space,kind,k) DO UPDATE SET value=excluded.value")
 	if err != nil {
 		return err

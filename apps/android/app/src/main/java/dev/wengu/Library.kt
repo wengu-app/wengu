@@ -7,7 +7,8 @@ enum class Grade(val label: String) { Again("重来"), Hard("困难"), Good("良
 @Serializable data class Counts(val new: Int, val learning: Int, val review: Int, val total: Int, val minutes: Int)
 @Serializable data class Deck(val id: Long, val name: String, val cover: Int, val counts: Counts, val total: Int)
 @Serializable data class Template(val id: Long, val name: String, val fields: List<String>, val cloze: Boolean)
-@Serializable data class Item(val id: Long, val label: String)
+@Serializable data class Item(val id: Long, val label: String, val deckId: Long, val suspended: Boolean, val buried: Boolean)
+@Serializable data class Draft(val message: String, val count: Int)
 @Serializable data class Card(
     val id: Long, val deckId: Long, val question: String, val answer: String,
     val note: String, val suspended: Boolean, val due: Boolean = false,

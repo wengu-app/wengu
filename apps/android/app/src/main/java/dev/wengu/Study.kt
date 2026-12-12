@@ -74,7 +74,7 @@ fun Study(store: Store, library: Library) {
             }
         }
         key(session.token) {
-            if (session.rich) RichCard(store, card.id, store.revealed, Modifier.fillMaxWidth().weight(1f)) { reveal() }
+            if (session.rich) RichCard(store, card.id, card.typeId, store.revealed, Modifier.fillMaxWidth().weight(1f)) { reveal() }
             else BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).clickable(enabled = !store.revealed) { reveal() }) {
                 val top = (maxHeight * .16f).coerceAtMost(132.dp)
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = top, bottom = 28.dp),

@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.*
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import androidx.compose.ui.platform.LocalWindowInfo
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -157,6 +159,20 @@ private fun Tabs(store: Store) {
 private fun Wengu(store: Store) {
     val library = store.library
     val view = LocalView.current
+    val focused = LocalWindowInfo.current.isWindowFocused
+    val active = store.connection?.takeIf { it.enabled && store.page == Page.Today && focused }
+    LaunchedEffect(active?.head?.space) {
+        if (active == null) return@LaunchedEffect
+        var backoff = 1000L
+        while (isActive) {
+            active.revisions().collect { rev ->
+                backoff = 1000L
+                if (store.connection?.head?.rev != rev && store.page == Page.Today) store.sync()
+            }
+            delay(backoff)
+            backoff = minOf(60000L, backoff * 2)
+        }
+    }
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
             value = System.currentTimeMillis()

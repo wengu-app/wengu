@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import android.util.Base64
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.*
+import kotlinx.serialization.encodeToString
 import org.json.JSONObject
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -134,7 +135,8 @@ fun Editor(store: Store, library: Library) {
     var tags by rememberSaveable { mutableStateOf(original?.tags.orEmpty()) }
     var rich by rememberSaveable { mutableStateOf(original?.rich ?: false) }
     var typeId by rememberSaveable { mutableLongStateOf(original?.typeId ?: -1L) }
-    val type = library.types.first { it.id == typeId }
+    val types = remember(library) { library.types.sortedBy { !store.pinned(it.id) } }
+    val type = types.first { it.id == typeId }
     var extra by rememberSaveable(typeId) { mutableStateOf(ArrayList(type.fields.drop(3).mapIndexed { j, _ ->
         original?.extra?.getOrNull(j).orEmpty()
     })) }
@@ -160,15 +162,36 @@ fun Editor(store: Store, library: Library) {
         }, dismissButton = { TextButton({ deleting = false }) { Text("取消") } })
     var paused by rememberSaveable { mutableStateOf(original?.suspended ?: false) }
     var menu by remember { mutableStateOf(false) }
+    var preview by remember { mutableStateOf<Item?>(null) }
+    val card = Card(original?.id ?: 0L, deckId, question, answer, note, paused,
+        typeId = typeId, tags = tags, rich = rich, extra = extra)
+    var draft by remember { mutableStateOf<Draft?>(null) }
+    LaunchedEffect(card) {
+        if (original == null) {
+            delay(150)
+            try { draft = store.request("draft", JSONObject().put("card", JSONObject(wire.encodeToString(card)))) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { store.error = e.message }
+        }
+    }
+    preview?.let { item ->
+        androidx.compose.ui.window.Dialog(onDismissRequest = { preview = null }) {
+            Surface(shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().fillMaxHeight(.8f)) {
+                    Header("预览", { preview = null })
+                    RichCard(store, item.id, typeId, true, Modifier.weight(1f).fillMaxWidth()) {}
+                }
+            }
+        }
+    }
     Column {
         Header(if (original == null) "添加卡片" else "编辑卡片", store::back) {
             TextButton({
-                store.save(Card(original?.id ?: 0L, deckId, question, answer, note, paused, typeId = typeId,
-                    tags = tags, rich = rich, extra = extra)) {
+                store.save(card) {
                     if (original == null) store.query = ""
                     store.finishEditing()
                 }
-            }, enabled = !store.saving && question.isNotBlank() && (type.cloze || type.fields.size < 2 || answer.isNotBlank())) {
+            }, enabled = !store.saving && question.isNotBlank()) {
                 Text("保存", fontSize = 17.sp)
             }
         }
@@ -193,8 +216,8 @@ fun Editor(store: Store, library: Library) {
                 OutlinedTextField(value, change, Modifier.fillMaxWidth().testTag(tag), label = { Text(name) },
                     minLines = if (tag == "note") 2 else 3, shape = RoundedCornerShape(18.dp))
             }
-            if (original == null) Choice("笔记类型", library.types.map { it.name }, library.types.indexOf(type)) {
-                typeId = library.types[it].id
+            if (original == null) Choice("笔记类型", types.map { it.name }, types.indexOf(type)) {
+                typeId = types[it].id
             } else Caption(type.name)
             if (type.cloze) Caption("用 {{c1::内容}} 标记填空，用 c2 添加另一张卡。")
             field(type.fields.first(), "front", question) { question = it }
@@ -203,13 +226,27 @@ fun Editor(store: Store, library: Library) {
             extra.forEachIndexed { index, value ->
                 field(type.fields[index + 3], "extra-$index", value) { next -> extra = ArrayList(extra).apply { set(index, next) } }
             }
+            if (original == null && question.isNotEmpty()) draft?.let { Caption(it.message) }
             OutlinedTextField(tags, { tags = it }, Modifier.fillMaxWidth().testTag("tags"), label = { Text("标签 · 用空格分隔") })
             ToggleRow("编辑 HTML 源码", rich) { rich = it }
             TextButton({ attach.launch(arrayOf("image/*", "audio/*")) }) { Text("正面插入图片或音频") }
-            original?.items?.forEach { Caption(it.label) }
-            if (original?.buried == true) TextButton({ store.change("unbury", JSONObject().put("id", original.id)) {
-                store.finishEditing()
-            } }) { Text("取消搁置") }
+            original?.items?.forEach { item ->
+                HorizontalDivider()
+                TextButton({ preview = item }) { Text(item.label + " · 预览") }
+                fun updateItem(action: String, dest: Long? = null) {
+                    val data = JSONObject().put("id", item.id).put("action", action).put("deckId", dest)
+                    store.change(if (action == "unbury") "unbury" else "item", data) { store.finishEditing() }
+                }
+                if (item.id != original?.id) {
+                    Choice("移动至", library.decks.map { it.name }, library.decks.indexOfFirst { it.id == item.deckId }) {
+                        updateItem("move", library.decks[it].id)
+                    }
+                    TextButton({ updateItem(if (item.suspended) "resume" else "suspend") }) {
+                        Text(if (item.suspended) "恢复此卡片" else "暂停此卡片")
+                    }
+                }
+                if (item.buried) TextButton({ updateItem("unbury") }) { Text("取消搁置") }
+            }
             if (original != null) TextButton({ deleting = true }) { Text("删除笔记", color = palette.error) }
             if (original != null) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("暂停复习", Modifier.weight(1f))

@@ -159,7 +159,7 @@ fun Account(store: Store) {
 }
 
 @Composable
-fun RichCard(store: Store, id: Long, revealed: Boolean, modifier: Modifier, reveal: () -> Unit) {
+fun RichCard(store: Store, id: Long, type: Long, revealed: Boolean, modifier: Modifier, reveal: () -> Unit) {
     val context = LocalContext.current
     var html by remember(id) { mutableStateOf<String?>(null) }
     val onReveal by rememberUpdatedState(reveal)
@@ -171,7 +171,11 @@ fun RichCard(store: Store, id: Long, revealed: Boolean, modifier: Modifier, reve
                 val data = Base64.encodeToString(JSONObject(result).getString("payload").encodeToByteArray(), Base64.NO_WRAP)
                 context.assets.open("viewer.html").bufferedReader().use { it.readText() }
                     .replace("__AUDIO__", if (store.autoplay) "yes" else "no")
-                    .replace("__MODE__", if (store.original) "original" else "auto")
+                    .replace("__MODE__", when (store.mode(type)) {
+                        1 -> "wengu"
+                        2 -> "original"
+                        else -> if (store.original) "original" else "auto"
+                    })
                     .replace("__WENGU_DATA__", data)
             }
         } catch (e: CancellationException) { throw e }
@@ -197,7 +201,7 @@ fun RichCard(store: Store, id: Long, revealed: Boolean, modifier: Modifier, reve
                     if (answer) view.evaluateJavascript("window.reveal?.()", null)
                 }
             }
-            loadDataWithBaseURL(null, document, "text/html", "UTF-8", null)
+            loadDataWithBaseURL("https://localhost/", document, "text/html", "UTF-8", null)
         }
     }, modifier = modifier, onRelease = { it.destroy() }, update = {
         if (revealed) it.evaluateJavascript("window.reveal?.()", null)

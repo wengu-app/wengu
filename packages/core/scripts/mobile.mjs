@@ -3,6 +3,8 @@ import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 
+import "../../runtime/scripts/build-frame.mjs";
+
 if (!process.argv[2]) throw new Error("Pass the output directory");
 await build({
   absWorkingDir: fileURLToPath(new URL("..", import.meta.url)),

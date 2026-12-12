@@ -78,7 +78,7 @@ func (c *cosMedia) put(ctx context.Context, key string, raw []byte) error {
 	}
 	return nil
 }
-func (s *store) objectKey(hash string) string { return "wengu/" + s.head.Space + "/" + hash }
+func objectKey(space, hash string) string { return "wengu/" + space + "/" + hash }
 
 func mediaCost(size int, remote bool) int64 {
 	if remote {
@@ -108,7 +108,7 @@ func (s *store) migrateMedia() error {
 			return errors.New("invalid local attachment")
 		}
 		ctx := context.Background()
-		key := s.objectKey(hash)
+		key := objectKey(s.head.Space, hash)
 		if err = s.remote.put(ctx, key, raw); err != nil {
 			return err
 		}
@@ -167,7 +167,7 @@ func (s *store) blob(w http.ResponseWriter, r *http.Request) {
 		if s.remote == nil {
 			err = save(path, raw)
 		} else {
-			err = s.remote.put(r.Context(), s.objectKey(hash), raw)
+			err = s.remote.put(r.Context(), objectKey(s.head.Space, hash), raw)
 		}
 		if err == nil {
 			_, err = s.db.Exec("INSERT INTO media VALUES(?,?,?,?,?)", s.head.Space, hash, len(raw), s.remote.name(), cost)
@@ -198,7 +198,7 @@ func (s *store) blob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.releaseDownload()
-	raw, err = s.remote.read(r.Context(), s.objectKey(hash), hash, size)
+	raw, err = s.remote.read(r.Context(), objectKey(s.head.Space, hash), hash, size)
 	if err != nil {
 		w.WriteHeader(502)
 		return

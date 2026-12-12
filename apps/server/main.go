@@ -233,6 +233,20 @@ func env(k, fallback string) string {
 }
 func main() {
 	dir := env("WENGU_DATA", "wengu-data")
+	if len(os.Args) > 1 {
+		if len(os.Args) != 3 || os.Args[1] != "backup" {
+			log.Fatal("Usage: wengu-server backup <new-directory>")
+		}
+		remote, err := configuredCOS()
+		if err == nil {
+			err = backup(dir, os.Args[2], remote)
+		}
+		if err != nil {
+			log.Fatal(err)
+		}
+		log.Print("Backup verified and ready")
+		return
+	}
 	var handler http.Handler
 	if origin := os.Getenv("WENGU_ACCOUNTS_ORIGIN"); origin != "" {
 		accounts, err := openAccounts(dir, origin, os.Getenv("WENGU_RELAY_SECRET"))

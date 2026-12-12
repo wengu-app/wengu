@@ -61,6 +61,21 @@ fun Settings(store: Store) {
         if (store.syncStatus.isNotBlank()) Caption(store.syncStatus)
         ToggleRow("自动播放音频", store.autoplay) { store.rendering(store.original, it) }
         ToggleRow("使用原版排版", store.original) { store.rendering(it, store.autoplay) }
+        Caption("笔记类型 · 制卡置顶与排版")
+        store.library?.types?.forEach { type ->
+            key(type.id) {
+                var pinned by remember { mutableStateOf(store.pinned(type.id)) }
+                var mode by remember { mutableIntStateOf(store.mode(type.id)) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(pinned, { pinned = it; store.pin(type.id, it) })
+                    Text(type.name, Modifier.weight(1f))
+                    if (type.id > 0) Choice("", listOf("跟随默认", "温故", "原版"), mode) {
+                        mode = it
+                        store.mode(type.id, it)
+                    }
+                }
+            }
+        }
     }
 }
 

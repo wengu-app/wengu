@@ -5,7 +5,8 @@ import { encode, decode } from "./bytes.js";
 import { exchange, type Reply } from "./exchange.js";
 import { Engine } from "../engine/engine.js";
 import { stockNoteType } from "../engine/defaults.js";
-import { FIELD_SEP, type ItemRow } from "../engine/rows.js";
+import { cardCount, isImageOcclusion } from "../make.js";
+import { FIELD_SEP, noteTypeToPublic, type ItemRow } from "../engine/rows.js";
 import { RATING_NAMES } from "../engine/scheduler.js";
 import type { BrowseQuery, DeckNode, QueueCounts, Rating, StudyState } from "../types.js";
 import { fixture } from "./fixture.js";
@@ -29,6 +30,8 @@ export type Command =
   | { op: "rename" | "deleteDeck"; deckId: number; name?: string }
   | { op: "delete" | "unbury"; id: number }
   | { op: "review"; token: number; action: "bury" | "flag" | "suspend"; flag?: number }
+  | { op: "draft"; card: Edit }
+  | { op: "item"; id: number; deckId?: number; action: "move" | "resume" | "suspend" }
   | { op: "render"; id: number }
   | { op: "media"; name: string; body: string }
   | { op: "import"; body: string }
@@ -107,19 +110,34 @@ export class MobileCollection {
   constructor(private readonly e: Engine) {}
 
   private flow?: ReturnType<typeof exchange>;
+  private template(id: number, key: number) {
+    const kind = id === -3 ? "cloze" : id === -2 ? "basic-reversed" : "basic";
+    const type = stockNoteType(kind, key, Math.floor(this.e.clock.now() / 1000));
+    if (id === -1) {
+      type.name = "温故 · 双面";
+      type.fields.push({ ...type.fields[1]!, name: "Note", ord: 2 });
+      type.templates[0]!.afmt += "{{#Note}}<br><br>{{Note}}{{/Note}}";
+    }
+    return type;
+  }
+
+  private draft(card: Edit) {
+    const id = card.typeId || -1;
+    const type = id < 0 ? this.template(id, id) : this.e.noteTypes.get(id);
+    if (!type) throw Error("笔记类型不存在");
+    const nt = noteTypeToPublic(type);
+    const count = cardCount(nt, [card.question, card.answer, card.note, ...(card.extra ?? [])].slice(0, nt.fields.length));
+    if (isImageOcclusion(nt)) return { count: 0, message: "图片遮罩笔记需要使用 Anki 编辑" };
+    return { count, message: count ? `将生成 ${count} 张卡片` : nt.kind === "cloze" ? "请用 {{c1::内容}} 标记填空" : "没有可生成的卡片" };
+  }
+
   private typeId(id: number) {
     const e = this.e;
     if (id > 0) {
       if (!e.noteTypes.has(id)) throw Error("笔记类型不存在");
       return id;
     }
-    const kind = id === -3 ? "cloze" : id === -2 ? "basic-reversed" : "basic";
-    const type = stockNoteType(kind, e.newId("note_types"), Math.floor(e.clock.now() / 1000));
-    if (id === -1) {
-      type.name = "温故 · 双面";
-      type.fields.push({ ...type.fields[1]!, name: "Note", ord: 2 });
-      type.templates[0]!.afmt += "{{#Note}}<br><br>{{Note}}{{/Note}}";
-    }
+    const type = this.template(id, e.newId("note_types"));
     const existing = [...e.noteTypes.values()].find(t => t.name === type.name && t.kind === type.kind &&
       t.fields.length === type.fields.length && t.templates.length === type.templates.length &&
       t.templates.every((tpl, index) => tpl.afmt === type.templates[index]?.afmt && tpl.qfmt === type.templates[index]?.qfmt));
@@ -176,7 +194,13 @@ export class MobileCollection {
     const allowed = scope ? new Set(e.subtree(scope)) : null;
     const cards = page.rows.flatMap(note => {
       const items = rows.filter(row => row.kp_id === note.id);
-      const item = items.find(r => !allowed || allowed.has(r.deck_id)) ?? items[0];
+      const scoped = items.filter(r => !allowed || allowed.has(r.deck_id));
+      const item = scoped.find(r => filter.state === "flagged" ? (r.flags & 7) !== 0 :
+        filter.state === "buried" ? r.queue < -1 : filter.state === "suspended" ? r.queue === -1 :
+        filter.state === "new" ? r.type === 0 : filter.state === "review" ? r.type === 2 :
+        filter.state === "learning" ? r.type === 1 || r.type === 3 :
+        filter.state === "due" ? r.queue > 0 && r.due <= ([1, 4].includes(r.queue) ? now.nowMs / 1000 : now.today) : true)
+        ?? scoped[0] ?? items[0];
       if (!item) return [];
       const raw = item.fields.split(FIELD_SEP);
       return [{
@@ -193,7 +217,7 @@ export class MobileCollection {
   private itemInfo(row: ItemRow) {
     const due = row.queue === 0 ? "新卡" : row.queue < 0 ? row.queue === -1 ? "已暂停" : "已搁置" :
       [1,4].includes(row.queue) ? "学习中" : "间隔 " + row.ivl + " 天";
-    return { id: row.id, label: `卡 ${row.ord + 1} · ${due} · 复习 ${row.reps} 次 · 遗忘 ${row.lapses} 次` };
+    return { id: row.id, deckId: row.deck_id, suspended: row.queue === -1, buried: row.queue < -1, label: `卡 ${row.ord + 1} · ${due} · 复习 ${row.reps} 次 · 遗忘 ${row.lapses} 次` };
   }
 
   private save(card: Edit) {
@@ -201,6 +225,10 @@ export class MobileCollection {
     const row = card.id ? e.getItemRow(card.id) : null;
     const kp = row && e.getKpRow(row.kp_id);
     if (card.id && !kp) throw Error("未找到笔记");
+    if (!kp) {
+      const draft = this.draft(card);
+      if (!draft.count) throw Error(draft.message);
+    }
     const noteTypeId = kp?.note_type_id ?? this.typeId(card.typeId || -1);
     const type = e.noteTypes.get(noteTypeId)!;
     const deckId = card.deckId || e.createDeck("默认卡组");
@@ -301,6 +329,17 @@ export class MobileCollection {
         case "stats": return this.report(cmd.deckId);
         case "sync": this.flow = exchange(e, cmd.space); return this.step();
         case "resume": return this.step(cmd.response);
+        case "draft": return this.draft(cmd.card);
+        case "item": {
+          if (!e.getItemRow(cmd.id)) throw Error("未找到卡片");
+          if (cmd.action === "move") {
+            if (!cmd.deckId || !e.decks.has(cmd.deckId)) throw Error("未找到卡组");
+            e.moveItems([cmd.id], cmd.deckId);
+          } else if (cmd.action === "suspend" || cmd.action === "resume") e.setSuspended([cmd.id], cmd.action === "suspend");
+          else throw Error("未知操作");
+          this.session = undefined;
+          return this.home();
+        }
         case "render": return this.render(cmd.id);
         case "media": return e.putMedia(cmd.name, decode(cmd.body)).then(name => ({ name }));
         case "import":

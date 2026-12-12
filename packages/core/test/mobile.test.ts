@@ -122,3 +122,21 @@ it("retries a lost acknowledgement, downloads media and exchanges grades across 
   expect(a.call({ op: "stats" }).today).toBe(1);
   expect(batches).toHaveLength(2);
 });
+
+it("previews a draft without seeding sync data and can move or pause just the reverse", async () => {
+  const { call } = await setup();
+  const card = { id: 0, deckId: 0, question: "A", answer: "B", note: "", typeId: -2, suspended: false };
+  expect(call({ op: "draft", card }).count).toBe(2);
+  expect(call({ op: "draft", card: { ...card, typeId: -3, question: "{{c1::A}} {{c2::B}}" } }).count).toBe(2);
+  expect(call({ op: "home" }).types).toHaveLength(3);
+  call({ op: "save", card });
+  const items = call({ op: "browse" }).cards[0].items;
+  const id = items[1].id;
+  const deckId = call({ op: "create", name: "反向" }).createdId;
+  call({ op: "item", action: "move", deckId, id });
+  call({ op: "item", action: "suspend", id });
+  expect(call({ op: "browse", filter: { state: "suspended" } }).cards[0].id).toBe(id);
+  expect(call({ op: "start", deckId }).card).toBeNull();
+  call({ op: "item", action: "resume", id });
+  expect(call({ op: "start", deckId }).card.id).toBe(id);
+});

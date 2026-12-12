@@ -30,9 +30,10 @@ let typed = "";
 let answer = false;
 let audio: HTMLAudioElement | undefined;
 let original = document.body.dataset.mode === "original";
+let forceWengu = document.body.dataset.mode === "wengu";
 const autoplay = document.body.dataset.audio === "yes";
 const prepare = () => prepareCard({ presentation: input.template, noteType: input.noteType,
-  analysis: analyseNoteType(input.noteType), fields: input.fields, ord: input.ord, modeSetting: undefined,
+  analysis: analyseNoteType(input.noteType), fields: input.fields, ord: input.ord, modeSetting: forceWengu ? "wengu" : undefined,
   renderDefault: original ? "original" : "auto", labels: { replay: "重播", typePlaceholder: "输入答案" } });
 let card = prepare();
 function post(message: HostToFrame) { port?.postMessage(message); }
@@ -70,6 +71,7 @@ function textCard() {
       if (m.t === "typed") typed = m.value;
       if (m.t === "play") play(m.side, m.index);
       if (m.t === "requestReveal") document.title = "wengu-reveal";
+      if (m.t === "shown") document.title = "wengu-" + m.side;
       if (m.t === "shown" && autoplay) play(m.side === "answer" ? "a" : "q", 0, true);
       if (m.t !== "ready") return;
       post({ t: "theme", theme: { dark: night, vars: frameVars(night ? dark : light) } });
@@ -82,7 +84,7 @@ function textCard() {
   };
   root.append(frame);
   button.textContent = original ? "自动排版" : "原版排版";
-  button.onclick = () => { original = !original; textCard(); };
+  button.onclick = () => { original = !original; forceWengu = false; textCard(); };
 }
 const v = input.visual;
 if (v) {

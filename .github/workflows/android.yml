@@ -28,7 +28,6 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/tools" pnpm@12.21.0
           "$RUNNER_TEMP/tools/node_modules/.bin/pnpm" --filter @wengu/web... install --frozen-lockfile
-          node packages/runtime/scripts/build-frame.mjs
       - uses: actions/setup-java@v5
         with:
           distribution: temurin

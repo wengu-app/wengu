@@ -12,7 +12,7 @@ import org.junit.Test
 class Acceptance {
     @get:Rule(order = 0) val seed = object : org.junit.rules.ExternalResource() {
         override fun before() {
-            if (InstrumentationRegistry.getArguments().getString("scene") == "first") return
+            if (InstrumentationRegistry.getArguments().getString("scene") in listOf("first", "rich")) return
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             kotlinx.coroutines.runBlocking {
                 MobileEngine(context, context.filesDir.resolve("library.sqlite").path).use {
@@ -211,5 +211,63 @@ class Acceptance {
         see("复习节律")
         capture("stats")
         pause(1600)
+    }
+
+    @Test fun tools() {
+        ready()
+        icon("设置")
+        tap("温故账号")
+        see("登录并同步")
+        capture("account")
+        icon("返回")
+        ui.onNodeWithText("导入与导出").performScrollTo().tap()
+        see("导出 .apkg")
+        capture("transfer")
+        icon("返回")
+        icon("返回")
+        tap("卡片")
+        icon("卡片操作")
+        tap("筛选与排序")
+        see("应用")
+        capture("filter")
+        tap("应用")
+        tap("今日")
+        tap("开始复习")
+        icon("复习操作")
+        tap("为什么现在复习？")
+        see("排期依据")
+        capture("why")
+        tap("好")
+        pause()
+    }
+
+    private fun rendered(side: String) {
+        fun find(view: android.view.View): Boolean {
+            if (view is android.webkit.WebView) return view.title == "wengu-$side"
+            return view is android.view.ViewGroup && (0 until view.childCount).any { find(view.getChildAt(it)) }
+        }
+        ui.waitUntil(15000) { ui.runOnUiThread { find(ui.activity.window.decorView) } }
+        pause(600)
+    }
+
+    @Test fun rich() {
+        ready("添加第一张卡片")
+        tap("添加第一张卡片")
+        ui.onNodeWithText("笔记类型", substring = true).tap()
+        tap("双向")
+        enter("front", "Water")
+        enter("back", "H2O")
+        tap("保存")
+        see("开始复习")
+        tap("开始复习")
+        rendered("question")
+        capture("rich")
+        tap("显示答案")
+        rendered("answer")
+        capture("richanswer")
+        tap("简单")
+        see("显示答案")
+        rendered("question")
+        pause()
     }
 }

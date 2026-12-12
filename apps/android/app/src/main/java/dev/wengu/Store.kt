@@ -44,11 +44,12 @@ class Store(app: Application) : AndroidViewModel(app) {
     lateinit var engine: MobileEngine
         private set
 
-    private suspend fun activate(next: Connection?) {
+    private suspend fun activate(next: Connection?, persist: Boolean = false) {
         val file = application.filesDir.resolve(next?.database ?: "library.sqlite")
         val candidate = MobileEngine(application, file.path)
         try {
             val opened: Library = decode(candidate.request(JSONObject().put("op", "open")))
+            if (persist && next != null) withContext(Dispatchers.IO) { vault.save(next) }
             if (::engine.isInitialized) engine.close()
             engine = candidate
             library = opened
@@ -69,8 +70,8 @@ class Store(app: Application) : AndroidViewModel(app) {
         if (next == null) {
             connection?.let { logout(it) }
             withContext(Dispatchers.IO) { vault.clear() }
-        } else withContext(Dispatchers.IO) { vault.save(next) }
-        activate(next)
+        }
+        activate(next, persist = next != null)
         syncStatus = ""
         if (next?.enabled == true) synchronizeNow(next)
     }
@@ -92,6 +93,12 @@ class Store(app: Application) : AndroidViewModel(app) {
         val config = connection ?: return
         update { synchronizeNow(config) }
     }
+
+    private fun key(type: Long) = "${connection?.database ?: "library.sqlite"}.type.$type"
+    fun mode(type: Long): Int = preferences.getInt(key(type), 0)
+    fun mode(type: Long, value: Int) { preferences.edit().putInt(key(type), value).apply() }
+    fun pinned(type: Long) = preferences.getBoolean(key(type) + ".pin", false)
+    fun pin(type: Long, value: Boolean) { preferences.edit().putBoolean(key(type) + ".pin", value).apply() }
 
     fun rendering(originalMode: Boolean, play: Boolean) {
         original = originalMode

@@ -116,7 +116,7 @@ func TestCOSGateway(t *testing.T) {
 	endpoint, _ := url.Parse(mock.URL)
 	client := cos.NewClient(&cos.BaseURL{BucketURL: endpoint}, mock.Client())
 	remote := &cosMedia{client, "test-bucket"}
-	a, err := st.open(filepath.Join(dir, "a"))
+	a, err := st.open(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,6 +150,20 @@ func TestCOSGateway(t *testing.T) {
 	if _, err = os.Stat(filepath.Join(a.dir, "blobs", digest("file"))); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("new blob stored locally")
 	}
+	dest := filepath.Join(t.TempDir(), "offline")
+	if err := backup(dir, dest, nil); err == nil {
+		t.Fatal("missing bucket credentials")
+	}
+	if err := backup(dir, dest, remote); err != nil {
+		t.Fatal(err)
+	}
+	offline, err := openStore(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer offline.db.Close()
+	check(offline, "GET", "old", 200)
+	check(offline, "GET", "file", 200)
 	b, err := st.open(filepath.Join(dir, "b"))
 	if err != nil {
 		t.Fatal(err)
@@ -160,7 +174,7 @@ func TestCOSGateway(t *testing.T) {
 	if puts != 3 || len(objects) != 3 {
 		t.Fatal("incorrect deduplication")
 	}
-	objects["/"+a.objectKey(digest("file"))] = []byte("oops")
+	objects["/"+objectKey(a.head.Space, digest("file"))] = []byte("oops")
 	mu.Unlock()
 	check(a, "GET", "file", 502)
 	check(b, "GET", "file", 200)

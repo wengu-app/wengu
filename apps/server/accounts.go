@@ -139,16 +139,15 @@ func openAccounts(dir, origin, relay string) (*accounts, error) {
 			continue
 		}
 		d := filepath.Join(a.dir, entry.Name())
-		raw, err := os.ReadFile(filepath.Join(d, "account.json"))
-		if errors.Is(err, os.ErrNotExist) {
+		u, err := readAccount(d)
+		if os.IsNotExist(err) {
 			continue
 		} // registration never committed
 		if err != nil {
 			return nil, err
 		}
-		u := &account{dir: d}
-		if json.Unmarshal(raw, u) != nil || !spaceID.MatchString(u.Space) || !validEmail(u.Email) || !hashPattern.MatchString(u.Hash) || a.byEmail[u.Email] != nil || a.spaces[u.Space] != nil {
-			return nil, errors.New("invalid account metadata")
+		if a.byEmail[u.Email] != nil || a.spaces[u.Space] != nil {
+			return nil, errors.New("duplicate account")
 		}
 		s, err := a.open(d)
 		if err != nil {
@@ -163,6 +162,18 @@ func openAccounts(dir, origin, relay string) (*accounts, error) {
 	}
 	return a, nil
 }
+func readAccount(dir string) (*account, error) {
+	raw, err := os.ReadFile(filepath.Join(dir, "account.json"))
+	if err != nil {
+		return nil, err
+	}
+	u := &account{dir: dir}
+	if json.Unmarshal(raw, u) != nil || !spaceID.MatchString(u.Space) || !validEmail(u.Email) || !hashPattern.MatchString(u.Hash) || u.Salt == "" {
+		return nil, errors.New("invalid account metadata")
+	}
+	return u, nil
+}
+
 func randomHex(n int) string     { b := make([]byte, n); rand.Read(b); return hex.EncodeToString(b) }
 func digest(value string) string { d := sha256.Sum256([]byte(value)); return hex.EncodeToString(d[:]) }
 func derive(pass, salt string) string {

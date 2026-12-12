@@ -79,7 +79,7 @@ iOS、iPadOS 与 Android 通过 [移动端入口](packages/core/src/mobile/colle
 
 M0 的导入导出、排期、沙箱和生成原型已完成。真实热门卡组（Ultimate Geography、MCAT、日语核心词汇等）的导入、渲染和导出往返已用 Anki 官方库逐项对照，结果一致；对照脚本是 `corepack pnpm --filter @wengu/anki verify:real <卡组路径>`。
 M1 的导入、手动制卡、复习、浏览编辑、统计、导出、本地持久化、三平台打包、macOS Developer ID 签名公证、应用内更新与本机 Agent（`wengu-mcp`）基础读写均已实现；5 万笔记卡组上评分到显示下一张卡的延迟 P95 约 60 毫秒，达到 100 毫秒以内的目标。
-[温故官网](https://wengu.dev/)已开放[免费注册](https://app.wengu.dev/#/register)。官方 Web 与手机 PWA 使用邮箱和密码登录，卡组、附件与复习进度自动同步。官方版和自部署版都支持 SSE 实时通知，前台设备收到通知后拉取增量，断线后会自动重连。每个账号有 100 MB 附件空间，卡片文字和复习记录不占用这部分额度。使用说明、限制和部署见[官方服务](apps/official/README.md)。
+[温故官网](https://wengu.dev/)已开放[免费注册](https://app.wengu.dev/#/register)。官方 Web 与手机 PWA 使用邮箱和密码登录，卡组、附件与复习进度自动同步。官方版和自部署版都支持 SSE 实时通知，前台设备收到通知后拉取增量，断线后会自动重连。每个账号有 100 MB 附件空间，卡片文字和复习记录不占用这部分额度。两个版本都使用 SQLite 保存同步历史，支持[在线备份与恢复](apps/server/README.md#在线备份与恢复)。官方版附件存入私有 COS，自部署版默认存到本地磁盘。使用说明、限制和部署见[官方服务](apps/official/README.md)。
 
 自部署 Web 和手机 PWA 首次打开时可在欢迎页顶部输入访问密钥，直接同步已有卡组。也可从欢迎页或制卡页新建卡组。制卡途中创建卡组会自动选中它，并保留草稿。
 英文界面默认使用随应用打包的 [Allo Friendly](https://github.com/joshpuckett/allo)（[OFL 1.1](apps/web/public/fonts/allo/OFL.txt)）。切换界面语言不会改变卡片正文的字体。
