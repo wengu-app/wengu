@@ -3,13 +3,13 @@ import SwiftUI
 
 extension Font {
     // Use the text cut of New York to keep the strokes even at display size.
-    static let reviewCount: Font = {
-        let base = UIFont.systemFont(ofSize: 64)
+    static func reviewCount(size: CGFloat) -> Font {
+        let base = UIFont.systemFont(ofSize: size)
         guard let serif = base.fontDescriptor.withDesign(.serif) else { return Font(base) }
         let opticalSize = UIFontDescriptor.AttributeName(rawValue: kCTFontOpticalSizeAttribute as String)
         let descriptor = serif.addingAttributes([opticalSize: 14])
         return Font(UIFont(descriptor: descriptor, size: base.pointSize))
-    }()
+    }
 }
 
 extension Color {
@@ -30,6 +30,22 @@ extension Color {
     static let blueInk = pair(0x42658D, 0x89AEDA)
     static let goldInk = pair(0x936422, 0xDBAC62)
     static let greenInk = pair(0x346F5A, 0x79B9A0)
+}
+
+struct PageLayout {
+    let sideBySide: Bool
+    let contentWidth: CGFloat
+
+    init(_ size: CGSize) {
+        sideBySide = size.width >= 960 && size.width > size.height
+        let margin: CGFloat = size.width >= 600 ? 48 : 24
+        contentWidth = min(sideBySide ? 1100 : 672, max(0, size.width - 2 * margin))
+    }
+
+    func sections(spacing: CGFloat) -> AnyLayout {
+        sideBySide ? AnyLayout(HStackLayout(alignment: .top, spacing: 64))
+                   : AnyLayout(VStackLayout(alignment: .leading, spacing: spacing))
+    }
 }
 
 struct PrimaryButton: View {

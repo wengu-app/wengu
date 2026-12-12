@@ -45,53 +45,27 @@ struct HomeView: View {
                 let now = timeline.date
                 let queue = store.library.studyQueue(nil, now: now)
                 let counts = QueueCounts(queue)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(now.formatted(.dateTime.month().day().weekday(.wide).locale(Locale(identifier: "zh_CN"))))
-                            .font(.subheadline).foregroundStyle(Color.muted)
-                            .padding(.top, 21)
-                        HStack(alignment: .center, spacing: 3) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(counts.total > 0 ? "今日待复习" : "已完成当前复习")
-                                    .font(.title3.weight(.medium))
-                                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                    total(counts)
-                                    Text("张").font(.subheadline).foregroundStyle(Color.muted)
-                                }
-                                estimate(counts)
-                            }
-                            Spacer(minLength: 0)
-                            ReviewFan(counts: counts, question: queue.first?.question, namespace: deal)
-                                .aspectRatio(1.5, contentMode: .fit)
-                                .containerRelativeFrame(.horizontal) { width, _ in min(206, width * 0.50) }
-                                .offset(x: 4, y: -3)
-                        }
-                        .padding(.top, 8)
-                        Breakdown(counts: counts).padding(.vertical, 16)
-                        if counts.total > 0 {
-                            PrimaryButton("开始复习", icon: "arrow.right") { reviewing = true }
-                                .accessibilityIdentifier("studyAll")
-                        } else if let date = store.library.nextLearning(in: nil, now: now) {
-                            Text("下一张学习卡在 \(date, style: .time) 到期").foregroundStyle(Color.muted)
-                        }
-                        HStack {
-                            Text("我的卡组").font(.title3.bold())
-                            Spacer()
-                            Text("\(store.library.decks.count) 组 · \(store.library.cards.count) 张")
+                GeometryReader { proxy in
+                    let width = proxy.size.width
+                    let page = PageLayout(proxy.size)
+                    let layout = page.sections(spacing: 34)
+                    let fanWidth = width < 600 ? min(206, width / 2) : page.contentWidth * (page.sideBySide ? 0.25 : 0.5)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(now.formatted(.dateTime.month().day().weekday(.wide).locale(Locale(identifier: "zh_CN"))))
                                 .font(.subheadline).foregroundStyle(Color.muted)
-                        }.padding(.top, 34).padding(.bottom, 8)
-                        ForEach(store.library.decks) { deck in
-                            NavigationLink(value: deck) {
-                                deckRow(deck, now: now)
+                            layout {
+                                today(counts, question: queue.first?.question, now: now, fanWidth: fanWidth)
+                                decks(now: now)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("deck-\(deck.id)")
-                            if deck != store.library.decks.last { Divider().padding(.leading, 56) }
                         }
+                        .frame(width: page.contentWidth)
+                        .padding(.top, width < 600 ? 21 : (page.sideBySide ? 80 : 48))
+                        .padding(.bottom, 24)
+                        .frame(maxWidth: .infinity)
                     }
-                    .padding(.horizontal, 24).padding(.bottom, 24)
+                    .background(Color.paper)
                 }
-                .background(Color.paper)
             }
             .navigationDestination(for: Deck.self) { Browser(deck: $0) }
             .navigationBarTitleDisplayMode(.inline)
@@ -124,6 +98,56 @@ struct HomeView: View {
         .foregroundStyle(Color.ink)
     }
 
+    private func today(_ counts: QueueCounts, question: String?, now: Date, fanWidth: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 3) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(counts.total > 0 ? "今日待复习" : "已完成当前复习")
+                        .font(.title3.weight(.medium))
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        total(counts, expanded: fanWidth > 240)
+                        Text("张").font(.subheadline).foregroundStyle(Color.muted)
+                    }
+                    estimate(counts)
+                }
+                Spacer(minLength: 0)
+                ReviewFan(counts: counts, question: question, namespace: deal)
+                    .aspectRatio(1.5, contentMode: .fit)
+                    .frame(width: fanWidth)
+                    .offset(x: 4, y: -3)
+            }
+            .padding(.top, 8)
+            Breakdown(counts: counts).padding(.vertical, 16)
+            if counts.total > 0 {
+                PrimaryButton("开始复习", icon: "arrow.right") { reviewing = true }
+                    .accessibilityIdentifier("studyAll")
+            } else if let date = store.library.nextLearning(in: nil, now: now) {
+                Text("下一张学习卡在 \(date, style: .time) 到期").foregroundStyle(Color.muted)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func decks(now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("我的卡组").font(.title3.bold())
+                Spacer()
+                Text("\(store.library.decks.count) 组 · \(store.library.cards.count) 张")
+                    .font(.subheadline).foregroundStyle(Color.muted)
+            }.padding(.bottom, 8)
+            ForEach(store.library.decks) { deck in
+                NavigationLink(value: deck) {
+                    deckRow(deck, now: now)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("deck-\(deck.id)")
+                if deck != store.library.decks.last { Divider().padding(.leading, 56) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     @ViewBuilder private func estimate(_ counts: QueueCounts) -> some View {
         if counts.total > 0 {
             Label("约 \(counts.minutes) 分钟", systemImage: "clock")
@@ -131,9 +155,9 @@ struct HomeView: View {
         }
     }
 
-    private func total(_ counts: QueueCounts) -> some View {
+    private func total(_ counts: QueueCounts, expanded: Bool) -> some View {
         Text("\(counts.total)")
-            .font(.reviewCount)
+            .font(.reviewCount(size: expanded ? 84 : 64))
             .foregroundStyle(Color.ink)
             .lineLimit(1)
             .minimumScaleFactor(0.45)

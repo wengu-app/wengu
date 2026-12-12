@@ -1,6 +1,8 @@
 # 温故 iOS
 
-在 Xcode 26 或更高版本打开 [Wengu.xcodeproj](Wengu.xcodeproj)，选择共享 Scheme `Wengu` 和 iOS 26 以上的 iPhone 模拟器。按 ⌘R 运行，按 ⌘U 执行单测和界面测试。无需安装 Web 依赖或启动服务器。
+在 Xcode 26 或更高版本打开 [Wengu.xcodeproj](Wengu.xcodeproj)，选择共享 Scheme `Wengu` 和系统版本为 26 或更高的 iPhone 或 iPad 模拟器。按 ⌘R 运行，按 ⌘U 执行单测和界面测试。无需安装 Web 依赖或启动服务器。
+
+iPad 支持横竖屏和窗口缩放。首页在宽窗口中并排展示今日复习和卡组，窗口收窄后自动改为上下排列。
 
 ## 本机试用
 

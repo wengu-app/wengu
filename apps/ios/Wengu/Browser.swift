@@ -69,7 +69,10 @@ struct Browser: View {
                     }
                 } header: { Text("\(cards.count) 张卡片") }
             }
-            .scrollContentBackground(.hidden).background(Color.paper)
+            .scrollContentBackground(.hidden)
+            .frame(maxWidth: 808)
+            .frame(maxWidth: .infinity)
+            .background(Color.paper)
         }
         .foregroundStyle(Color.ink)
         .navigationTitle(deck?.name ?? "卡片")

@@ -17,6 +17,32 @@ final class WenguUITests: XCTestCase {
         add(attachment)
     }
 
+    func testPadHomeReflowsOnRotation() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        let device = XCUIDevice.shared
+        let original = device.orientation
+        defer { device.orientation = original }
+        device.orientation = .portrait
+        let app = launch()
+        let review = app.buttons["studyAll"]
+        let deck = app.buttons["deck-1"]
+        XCTAssertTrue(deck.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(deck.frame.minY, review.frame.maxY)
+
+        device.orientation = .landscapeLeft
+        if app.windows.firstMatch.frame.width >= 960 {
+            XCTAssertGreaterThan(deck.frame.minX, review.frame.maxX)
+        } else {
+            XCTAssertGreaterThan(deck.frame.minY, review.frame.maxY)
+        }
+        capture("landscape")
+        review.tap()
+        XCTAssertTrue(app.buttons["reveal"].waitForExistence(timeout: 5))
+        device.orientation = .portrait
+        app.buttons["reveal"].tap()
+        XCTAssertTrue(app.staticTexts["answer"].waitForExistence(timeout: 5))
+    }
+
     func testReviewAndUndo() {
         let app = launch()
         XCTAssertTrue(app.buttons["studyAll"].waitForExistence(timeout: 8))
@@ -56,10 +82,10 @@ final class WenguUITests: XCTestCase {
         capture("server")
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["完成"].tap()
-        app.tabBars.buttons["统计"].tap()
+        app.buttons["统计"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["复习节律"].waitForExistence(timeout: 5))
         capture("stats")
-        app.tabBars.buttons["卡片"].tap()
+        app.buttons["卡片"].firstMatch.tap()
         XCTAssertTrue(app.buttons["addCard"].waitForExistence(timeout: 5))
         capture("cards")
     }

@@ -62,14 +62,14 @@
 - `packages/generator`：M0 阶段自动生成、自检与修复的技术验证原型（其中的静态检查、沙箱验证与库注入能力将复用到 M3 校验链路）。
 - `apps/web`：核心 Web 应用（同时作为桌面端与未来自部署 Web 的唯一界面）。
 - `apps/desktop`：Electron 桌面端、打包配置、`wengu-mcp` 与桌面集成测试。
-- `apps/ios`：SwiftUI 原生 iPhone 应用，运行步骤见 [iOS 说明](apps/ios/README.md)。
+- `apps/ios`：SwiftUI 原生 iPhone 和 iPad 应用，运行步骤见 [iOS 说明](apps/ios/README.md)。
 - `apps/prototype/quiet`：极简专注风静态可交互原型（暖纸墨浅色 + 雾面炭灰深色 + 零位移复习画布）。
 - `apps/prototype/magazine`：前期探索的杂志风界面原型（数据写死），部署在 https://magazine.wengu.dev。
 - `apps/prototype/game`：前期探索的游戏风界面原型，部署在 https://game.wengu.dev。
 
 ## 当前开发状态
 
-iOS 原生原型支持本机示例卡组、复习评分与撤销、制卡与编辑、统计和自部署服务器连接验证。当前使用演示间隔，尚未接入 FSRS 和跨端卡片同步。
+iOS 原生原型支持 iPhone 和 iPad，可使用本机示例卡组、复习评分与撤销、制卡与编辑、统计和自部署服务器连接验证。当前使用演示间隔，尚未接入 FSRS 和跨端卡片同步。
 
 M0 的导入导出、排期、沙箱和生成原型已完成。真实热门卡组（Ultimate Geography、MCAT、日语核心词汇等）的导入、渲染和导出往返已用 Anki 官方库逐项对照，结果一致；对照脚本是 `corepack pnpm --filter @wengu/anki verify:real <卡组路径>`。
 M1 的导入、复习、浏览编辑、统计、导出、本地持久化、三平台打包、macOS Developer ID 签名公证、应用内更新与本机 Agent（`wengu-mcp`）基础读写均已实现；5 万笔记卡组上评分到显示下一张卡的延迟 P95 约 60 毫秒，达到 100 毫秒以内的目标。

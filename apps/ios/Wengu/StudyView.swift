@@ -25,6 +25,7 @@ struct StudyView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage("intervals") private var intervals = true
     @State private var queue: [Int] = []
     @State private var answered: [Card] = []
@@ -54,6 +55,7 @@ struct StudyView: View {
             // Let the miniature question fade out before the full-size text appears.
             .opacity(loaded ? 1 : 0)
             .animation(deck == nil && !reduceMotion ? .easeOut(duration: 0.10).delay(0.08) : nil, value: loaded)
+            .frame(maxWidth: 640)
             .padding(.horizontal, 22)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.paper)
@@ -115,7 +117,7 @@ struct StudyView: View {
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 6)
-            .padding(.top, 96).padding(.bottom, 30)
+            .padding(.top, sizeClass == .regular ? 156 : 96).padding(.bottom, 30)
         }
         .scrollBounceBehavior(.basedOnSize)
         .contentShape(Rectangle())
