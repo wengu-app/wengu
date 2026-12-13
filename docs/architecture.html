@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>温故 · 跨平台架构</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --ink: var(--foreground, light-dark(#182d36, #e7eff5));
+        --low: color-mix(in srgb, var(--ink) 38%, var(--muted-foreground, light-dark(#556772, #aab7c4)));
+        --edge: var(--border, light-dark(#d6dde2, #3c4754));
+        --jade: light-dark(#00735b, #70e1bd);
+        --indigo: light-dark(#514fbb, #b2b0ff);
+        --amber: light-dark(#a45612, #ffbf81);
+        --wire: light-dark(#93a3af, #798992);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          13px/1.5 var(--font-sans, system-ui),
+          sans-serif;
+        color: var(--ink);
+      }
+      article {
+        max-width: 840px;
+        margin: auto;
+      }
+      b,
+      strong {
+        font-weight: 650;
+      }
+      small {
+        font-size: 12px;
+        color: var(--low);
+      }
+      header,
+      nav,
+      .bar,
+      .cap,
+      .legend,
+      .service,
+      .detail {
+        display: flex;
+        align-items: center;
+      }
+      header,
+      .bar {
+        justify-content: space-between;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      header {
+        margin-bottom: 14px;
+      }
+      .legend {
+        gap: 14px;
+        font-size: 12px;
+        color: var(--low);
+      }
+      .legend span {
+        display: flex;
+        gap: 5px;
+        align-items: center;
+      }
+      .legend i {
+        display: block;
+        background: var(--c);
+        height: 9px;
+        width: 9px;
+        border-radius: 3px;
+      }
+      .all {
+        --c: var(--jade);
+      }
+      .mob {
+        --c: var(--indigo);
+      }
+      .local {
+        --c: var(--low);
+      }
+      .remote {
+        --c: var(--amber);
+      }
+      nav {
+        gap: 4px;
+      }
+      button {
+        appearance: none;
+        border: 1px solid var(--edge);
+        font: inherit;
+        color: inherit;
+        background: none;
+        cursor: pointer;
+        transition:
+          background 0.15s,
+          border-color 0.15s;
+      }
+      nav button {
+        padding: 4px 10px;
+        border-radius: 20px;
+        font-size: 12px;
+      }
+      nav [aria-pressed="true"] {
+        background: var(--ink);
+        color: var(--background, light-dark(white, #17232d));
+        border-color: var(--ink);
+      }
+      button:focus-visible {
+        outline: 2px solid var(--ring, var(--indigo));
+        outline-offset: 2px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        text-align: center;
+      }
+      .box {
+        border: 1px solid var(--edge);
+        border-radius: 12px;
+        padding: 12px 6px;
+        background: color-mix(in srgb, var(--low) 5%, transparent);
+      }
+      .cap {
+        justify-content: center;
+        gap: 6px;
+        margin-bottom: 4px;
+        font-size: 15px;
+      }
+      .cap svg,
+      .service svg {
+        width: 21px;
+        height: 21px;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 1.6;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex: none;
+      }
+      .box .line {
+        border-top: 1px solid var(--edge);
+        margin: 9px 6px 6px;
+        padding-top: 7px;
+        color: var(--low);
+        font-size: 12px;
+      }
+      .box small,
+      .module small {
+        display: block;
+      }
+      .join {
+        height: 24px;
+        display: block;
+        width: 100%;
+        overflow: visible;
+      }
+      .link {
+        stroke: var(--wire);
+        stroke-width: 1.4;
+        fill: none;
+        vector-effect: non-scaling-stroke;
+      }
+      .violet {
+        stroke: var(--indigo);
+      }
+      .green {
+        stroke: var(--jade);
+      }
+      .mid {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        padding: 10px 5px;
+      }
+      .mid b {
+        font-size: 14px;
+      }
+      .mid.mob {
+        grid-column: span 2;
+      }
+      .tint {
+        border: 1px solid color-mix(in srgb, var(--c) 47%, transparent);
+        background: color-mix(in srgb, var(--c) 7%, transparent);
+        border-radius: 12px;
+      }
+      .tint b,
+      .tint strong,
+      .tint svg {
+        color: var(--c);
+      }
+      .core {
+        padding: 14px;
+      }
+      .bar {
+        margin-bottom: 11px;
+      }
+      .bar strong {
+        font-size: 16px;
+      }
+      .modules {
+        gap: 7px;
+      }
+      .module {
+        border: 1px solid color-mix(in srgb, var(--jade) 20%, transparent);
+        border-radius: 8px;
+        padding: 9px 2px;
+        line-height: 1.6;
+        background: color-mix(in srgb, var(--background, light-dark(#fff, #13181b)) 66%, transparent);
+      }
+      .module[aria-pressed="true"],
+      .module:hover {
+        border-color: var(--jade);
+        background: color-mix(in srgb, var(--jade) 11%, transparent);
+      }
+      .module b {
+        font-size: 14px;
+      }
+      .detail {
+        gap: 8px;
+        margin-top: 12px;
+        font-size: 12px;
+        min-height: 36px;
+      }
+      .detail i {
+        flex: none;
+        width: 3px;
+        height: 28px;
+        background: var(--jade);
+        border-radius: 4px;
+      }
+      .detail div {
+        flex: 1;
+      }
+      .network {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        font-size: 11px;
+        color: var(--low);
+        height: 38px;
+      }
+      .network i {
+        height: 100%;
+        border-left: 1.5px dashed var(--amber);
+      }
+      .network span {
+        width: 45%;
+      }
+      .network span:first-child {
+        text-align: right;
+      }
+      .service {
+        justify-content: center;
+        gap: 12px;
+        padding: 12px;
+        flex-wrap: wrap;
+      }
+      .service b {
+        font-size: 14px;
+      }
+      .service small {
+        color: var(--ink);
+      }
+      [data-path] {
+        transition: opacity 0.2s;
+      }
+      .dim {
+        opacity: 0.28;
+      }
+      .foot {
+        text-align: center;
+        color: var(--low);
+        font-size: 11px;
+        margin-top: 9px;
+      }
+      @media (max-width: 540px) {
+        .grid {
+          gap: 5px;
+        }
+        .cap {
+          font-size: 12px;
+          flex-direction: column;
+          gap: 2px;
+        }
+        .box {
+          font-size: 11px;
+          padding: 9px 1px;
+        }
+        .box .line {
+          margin: 6px 1px 3px;
+          font-size: 10px;
+        }
+        .box small,
+        .mid small,
+        .module small {
+          font-size: 10px;
+        }
+        .mid b,
+        .module b {
+          font-size: 12px;
+        }
+        .mid {
+          padding: 8px 2px;
+        }
+        .bar strong {
+          font-size: 14px;
+        }
+        .core {
+          padding: 9px;
+        }
+        .bar small {
+          font-size: 10px;
+        }
+        .service {
+          gap: 6px;
+          padding: 9px;
+        }
+        .service small {
+          text-align: center;
+          font-size: 11px;
+        }
+        .legend {
+          gap: 10px;
+        }
+        header {
+          justify-content: center;
+          gap: 10px;
+        }
+        nav button {
+          padding: 4px 11px;
+        }
+        .detail {
+          font-size: 11px;
+        }
+        .module {
+          padding: 8px 1px;
+        }
+        .network {
+          font-size: 10px;
+        }
+        .hide {
+          display: none;
+        }
+      }
+      @media print {
+        .dim {
+          opacity: 1;
+        }
+        nav {
+          display: none;
+        }
+      }
+      .snapshot {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 4px 12px;
+        margin-bottom: 16px;
+      }
+      h1 {
+        font-size: 18px;
+        margin: 0;
+      }
+      .snapshot small {
+        font-variant-numeric: tabular-nums;
+      }
+      @media screen {
+        body {
+          padding: clamp(10px, 3vw, 32px);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <article>
+      <div class="snapshot">
+        <h1>温故 · 跨平台架构</h1>
+        <small>架构快照 <time datetime="2026-12-13">2026-12-13</time> · <code>main @ 6831bff</code></small>
+      </div>
+      <header>
+        <div class="legend">
+          <span class="all"><i></i>全端共享</span><span class="mob"><i></i>iOS 与安卓共享</span
+          ><span class="local"><i></i>各端实现</span><span class="remote"><i></i>公共服务</span>
+        </div>
+        <nav aria-label="查看平台调用路径">
+          <button aria-pressed="true">全部</button><button>Web</button><button>iOS</button
+          ><button>Android</button>
+        </nav>
+      </header>
+      <div class="grid">
+        <div class="box" data-path="1">
+          <div class="cap">
+            <svg viewBox="0 0 24 24">
+              <rect x="2" y="4" width="20" height="15" rx="2" />
+              <path d="M2 9h20M5 6.5h1m2 0h1M9 22h6" /></svg
+            ><b>Web · 桌面</b>
+          </div>
+          React <span class="hide">界面</span><small>PWA / Electron</small>
+          <div class="line">浏览器运行环境</div>
+          <small>SQLite WASM<span class="hide"> · OPFS</span></small>
+        </div>
+        <div class="box" data-path="2">
+          <div class="cap">
+            <svg viewBox="0 0 24 24">
+              <rect x="5" y="1.5" width="14" height="21" rx="3.5" />
+              <path d="M10 4h4M10 20h4" /></svg
+            ><b>iOS · iPadOS</b>
+          </div>
+          SwiftUI<small>Swift</small>
+          <div class="line">JavaScriptCore</div>
+          <small>SQLite · 钥匙串</small>
+        </div>
+        <div class="box" data-path="3">
+          <div class="cap">
+            <svg viewBox="0 0 24 24">
+              <path
+                d="M3 16a9 9 0 0 1 18 0zM7.5 8 5 4m11.5 4L19 4M8 12h.3m7.4 0h.3"
+                stroke-width="1.9"
+              /></svg
+            ><b>Android</b>
+          </div>
+          <span class="hide">Jetpack </span>Compose<small>Kotlin</small>
+          <div class="line">QuickJS</div>
+          <small>SQLite · Keystore</small>
+        </div>
+      </div>
+      <svg viewBox="0 0 720 24" preserveAspectRatio="none" class="join" aria-hidden="true">
+        <path class="link" d="M116 0V24" data-path="1" />
+        <path class="link violet" d="M360 0V12H482V24" data-path="2" />
+        <path class="link violet" d="M604 0V12H482V24" data-path="3" />
+      </svg>
+      <div class="grid">
+        <div class="mid box" data-path="1"><b>Web Worker</b><small>核心通过 RPC 调用</small></div>
+        <div class="mid mob tint" data-path="23">
+          <b>移动端共用 wengu.js</b><small>命令分发 · SQLite 桥接 · 同步流程</small>
+        </div>
+      </div>
+      <svg viewBox="0 0 720 26" preserveAspectRatio="none" class="join" aria-hidden="true">
+        <path class="link green" d="M116 0V12H360V22" data-path="1" />
+        <path class="link green" d="M482 0V12H360V22" data-path="23" />
+        <path d="M355 18L360 26L365 18Z" fill="var(--jade)" />
+      </svg>
+      <section class="core all tint">
+        <div class="bar"><strong>全端共享的 TypeScript 代码</strong><small>点击模块查看实现</small></div>
+        <div class="grid modules">
+          <button class="module" aria-pressed="true"><b>FSRS 排期</b><small>记忆状态 · 间隔</small></button>
+          <button class="module"><b>复习引擎</b><small>队列 · 评分 · 撤销</small></button>
+          <button class="module"><b>资料库</b><small>制卡 · 检索 · 统计</small></button>
+          <button class="module"><b>Anki 兼容</b><small>导入 · 导出 · 模板</small></button>
+          <button class="module"><b>卡片渲染</b><small>富文本 · 公式 · 互动</small></button>
+          <button class="module"><b>增量同步</b><small>变更合并 · 媒体校验</small></button>
+        </div>
+        <div class="detail" aria-live="polite">
+          <i></i>
+          <div id="desc">
+            点选评分后，各端都调用同一份 scheduler.ts，计算记忆状态和下次复习时间。断网也能完成。
+          </div>
+        </div>
+      </section>
+      <div class="network"><span>登录与同步时联网</span><i></i><span>HTTPS · SSE 通知</span></div>
+      <div class="service remote tint">
+        <svg viewBox="0 0 24 24">
+          <rect x="2" y="3" width="20" height="7" rx="2" />
+          <rect x="2" y="14" width="20" height="7" rx="2" />
+          <path d="M6 6.5h.5M6 17.5h.5M10 6.5h8M10 17.5h8" /></svg
+        ><b>Go 服务端</b><small>账号认证 · 同步历史 · 媒体存储 · 备份</small>
+      </div>
+      <div class="foot">各端独立存储，分别处理登录、网络请求与文件访问。</div>
+    </article>
+    <script>
+      const list = [
+        "点选评分后，各端都调用同一份 scheduler.ts，计算记忆状态和下次复习时间。断网也能完成。",
+        "Engine 负责选出下一张卡、保存评分和撤销复习。翻面动画、手势与按钮由各端界面实现。",
+        "卡片生成规则、检索与统计都来自共享核心。编辑器、筛选面板和图表由各端绘制。",
+        "各端共用 @wengu/anki 处理 .apkg 和卡片模板。文件选择、读取与保存由平台负责。",
+        "复用 Web 的隔离渲染器和互动组件。手机用内嵌网页显示富文本卡片，导航栏和评分栏仍是原生界面。",
+        "各端共用增量数据格式和合并规则。Web 与移动端分别组织请求，两个移动端共用 exchange.ts。",
+      ];
+      const choose = (selector, action) => {
+        let group = [...document.querySelectorAll(selector)];
+        group.forEach((b, i) => {
+          b.setAttribute("aria-pressed", i === 0);
+          b.onclick = () => {
+            group.forEach((peer) => peer.setAttribute("aria-pressed", b === peer));
+            action(i);
+          };
+        });
+      };
+      choose("nav button", (i) =>
+        document
+          .querySelectorAll("[data-path]")
+          .forEach((el) => el.classList.toggle("dim", i !== 0 && !el.dataset.path.includes(String(i)))),
+      );
+      choose(".module", (i) => (document.querySelector("#desc").textContent = list[i]));
+    </script>
+  </body>
+</html>
