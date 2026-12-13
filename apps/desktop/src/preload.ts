@@ -14,6 +14,10 @@ if (window.top === window && allowed && location.origin === allowed) {
   let subscription = 0;
   contextBridge.exposeInMainWorld("wenguDesktop", {
     platform: process.platform,
+    requestVoiceCapture() {
+      if (!navigator.userActivation.isActive) throw new Error("Recording requires a user gesture");
+      return ipcRenderer.invoke("wengu:voice");
+    },
     sync: (request: unknown) => ipcRenderer.invoke("wengu:sync", request),
     watchRevisions(config: unknown, notify: (rev: number | null) => void) {
       const id = ++subscription;

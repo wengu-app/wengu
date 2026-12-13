@@ -18,7 +18,7 @@ import { APP_ORIGIN, APP_URL, handleAppScheme, registerSchemePrivileges } from "
 import { syncRequest, watchRevisions, type Connection, type SyncRequest } from "../../web/src/lib/syncTransport.ts";
 import { AgentBridge } from "./agentBridge.ts";
 import type { AgentAnswer, AgentCall, AgentReply } from "../../web/src/agent/tools.ts";
-import { applyCommandLineHardening, hardenSession, hardenWebContents, isAppUrl, type AppOrigins } from "./security.ts";
+import { applyCommandLineHardening, hardenSession, hardenWebContents, isAppUrl, requestVoiceCapture, type AppOrigins } from "./security.ts";
 import { watchCardFrames } from "./frameWatchdog.ts";
 import { initialBounds, loadWindowState, MIN_SIZE, trackWindowState } from "./windowState.ts";
 
@@ -133,6 +133,10 @@ function main(): void {
     const main = win?.webContents.mainFrame;
     return !!win && !!f && !!main && e.sender === win.webContents && f.processId === main.processId && f.routingId === main.routingId && isAppUrl(f.url, origins);
   };
+  ipcMain.handle("wengu:voice", (e) => {
+    if (!fromApp(e)) throw new Error("Only the editor can record audio");
+    requestVoiceCapture(e.sender);
+  });
   ipcMain.handle("wengu:sync", (e, request: SyncRequest) => {
     if (!fromApp(e)) throw new Error("Only the application can sync");
     return syncRequest(request);

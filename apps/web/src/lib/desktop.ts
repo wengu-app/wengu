@@ -20,6 +20,7 @@ export type DesktopCommand = { type: "update"; state: UpdateState } | { type: "i
 
 export interface WenguDesktop {
   readonly platform: string;
+  requestVoiceCapture(): Promise<void>;
   readonly sync: typeof syncRequest;
   readonly watchRevisions: typeof watchRevisions;
   readonly update?: (action: "download" | "install") => void;

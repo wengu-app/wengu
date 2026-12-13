@@ -14,15 +14,61 @@ type AvTag = AnkiTemplatePresentation["questionAvTags"][number];
 import { useSettings } from "../lib/settings.ts";
 import { Dialog } from "../ui/Dialog.tsx";
 import { Icon } from "../ui/Icon.tsx";
+import { AudioDialog, audioFile } from "./AudioDialog.tsx";
 import { deckOptions, Select } from "../ui/Select.tsx";
 
 // ------------------------------------------------------------------------------------------ field editor
+
+// The editor alone renders controls. The persisted field remains an Anki sound tag.
+function soundChip(name: string, t: Translate) {
+  const chip = document.createElement("span");
+  chip.className = "fe-sound";
+  chip.contentEditable = "false";
+  chip.dataset.wgSound = name;
+  const label = /^voice-\d+\.wav$/.test(name) ? t("audio.recording") : name;
+  for (const action of ["play", "remove"] as const) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.soundAction = action;
+    button.title = t(action === "play" ? "audio.play" : "audio.remove", { name: label });
+    button.setAttribute("aria-label", button.title);
+    if (action === "play") {
+      const text = document.createElement("span");
+      text.textContent = label;
+      button.append(text);
+    }
+    chip.append(button);
+  }
+  return chip;
+}
+
+function renderSounds(root: DocumentFragment, t: Translate) {
+  for (const el of root.querySelectorAll("[data-wg-sound]")) el.removeAttribute("data-wg-sound");
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    if (node.data.includes("[sound:") && !node.parentElement?.closest("style,textarea,svg")) nodes.push(node);
+  }
+  for (const node of nodes) {
+    const fragment = document.createDocumentFragment();
+    let start = 0;
+    for (const match of node.data.matchAll(/\[sound:([^\]\r\n]+)\]/g)) {
+      fragment.append(node.data.slice(start, match.index), soundChip(match[1]!, t));
+      start = match.index + match[0].length;
+    }
+    if (start) {
+      fragment.append(node.data.slice(start));
+      node.replaceWith(fragment);
+    }
+  }
+}
 
 /**
  * Field HTML from shared decks is untrusted: it is cleaned (no scripts, handlers, frames) before it enters the
  * app's DOM, and media file names are swapped for the app's object URLs while editing (and back when saving).
  */
-async function toEditable(html: string, media: MediaCache): Promise<string> {
+async function toEditable(html: string, media: MediaCache, t: Translate): Promise<string> {
   const tpl = document.createElement("template");
   tpl.innerHTML = html;
   cleanTree(tpl.content, { restyle: false });
@@ -37,6 +83,7 @@ async function toEditable(html: string, media: MediaCache): Promise<string> {
     if (url) img.setAttribute("src", url);
     else img.removeAttribute("src");
   }
+  renderSounds(tpl.content, t);
   return tpl.innerHTML;
 }
 
@@ -45,6 +92,9 @@ function fromEditable(el: HTMLElement): string {
   for (const img of Array.from(clone.querySelectorAll("img[data-wg-media]"))) {
     img.setAttribute("src", img.getAttribute("data-wg-media")!);
     img.removeAttribute("data-wg-media");
+  }
+  for (const chip of clone.querySelectorAll<HTMLElement>("[data-wg-sound]")) {
+    chip.replaceWith(`[sound:${chip.dataset.wgSound}]`);
   }
   let html = clone.innerHTML;
   if (html === "<br>") html = "";
@@ -64,11 +114,14 @@ export function FieldEditor(props: {
   /** Shows the cloze tool; returns the number for the next deletion. */
   nextCloze?(): number;
 }) {
-  const { db, media } = useApp();
+  const { db, media, toast } = useApp();
   const t = useT();
   const [mode, setMode] = useState<"rich" | "html">("rich");
   const ref = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [audio, setAudio] = useState<{ file: File | null } | null>(null);
+  const caret = useRef<Range | null>(null);
+  const playback = useRef<{ chip: HTMLElement; player: HTMLAudioElement } | null>(null);
   const lastOut = useRef<string | null>(null);
   const { value } = props;
 
@@ -76,13 +129,14 @@ export function FieldEditor(props: {
   useEffect(() => {
     if (mode !== "rich" || value === lastOut.current) return;
     let cancelled = false;
-    void toEditable(value, media).then((h) => {
+    lastOut.current = null;
+    void toEditable(value, media, t).then((h) => {
       if (!cancelled && ref.current) ref.current.innerHTML = h;
     });
     return () => {
       cancelled = true;
     };
-  }, [value, mode, media]);
+  }, [value, mode, media, t]);
 
   useEffect(() => {
     if (props.autoFocus) ref.current?.focus();
@@ -94,6 +148,84 @@ export function FieldEditor(props: {
     lastOut.current = v;
     props.onChange(v);
   };
+  useEffect(() => () => {
+    playback.current?.player.pause();
+    playback.current = null;
+  }, [mode]);
+  const openAudio = (file: File | null = null) => {
+    const selection = window.getSelection();
+    caret.current = selection?.rangeCount && ref.current?.contains(selection.getRangeAt(0).commonAncestorContainer)
+      ? selection.getRangeAt(0).cloneRange() : null;
+    playback.current?.player.pause();
+    playback.current = null;
+    setAudio({ file });
+  };
+  const insertSound = (name: string) => {
+    const el = ref.current;
+    if (!el) return;
+    const chip = soundChip(name, t);
+    const range = caret.current;
+    if (range && el.contains(range.commonAncestorContainer)) {
+      range.deleteContents();
+      range.insertNode(chip);
+    } else el.append(chip);
+    emit();
+    requestAnimationFrame(() => {
+      if (!el.contains(chip) || !el.isConnected) return;
+      el.focus();
+      const after = document.createRange();
+      after.setStartAfter(chip);
+      after.collapse(true);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(after);
+    });
+  };
+
+  const soundAction = async (target: HTMLElement) => {
+    const button = target.closest<HTMLButtonElement>("button[data-sound-action]");
+    const chip = button?.closest<HTMLElement>("[data-wg-sound]");
+    const name = chip?.dataset.wgSound;
+    if (!button || !chip || !name) return;
+    const previous = playback.current;
+    if (button.dataset.soundAction === "remove") {
+      if (previous?.chip === chip) {
+        previous.player.pause();
+        playback.current = null;
+      }
+      chip.remove();
+      emit();
+      return;
+    }
+    if (previous?.chip === chip && !previous.player.paused) {
+      previous.player.pause();
+      return;
+    }
+    previous?.player.pause();
+    const player = previous?.chip === chip ? previous.player : new Audio();
+    playback.current = { chip, player };
+    const label = button.textContent ?? name;
+    const mark = (on: boolean) => {
+      chip.classList.toggle("is-playing", on);
+      button.title = t(on ? "audio.pause" : "audio.play", { name: label });
+      button.setAttribute("aria-label", button.title);
+    };
+    player.onpause = player.onended = () => mark(false);
+    try {
+      if (!player.src) {
+        const url = await media.url(name);
+        if (!chip.isConnected || player !== playback.current?.player) return;
+        if (!url) return toast(t("audio.invalid"));
+        player.src = url;
+      }
+      mark(true);
+      await player.play();
+    } catch {
+      mark(false);
+      if (player === playback.current?.player) toast(t("audio.invalid"));
+    }
+  };
+
   const exec = (cmd: string) => {
     ref.current?.focus();
     document.execCommand(cmd);
@@ -167,6 +299,10 @@ export function FieldEditor(props: {
               <button type="button" tabIndex={-1} className="tool" onMouseDown={(e) => e.preventDefault()} onClick={() => fileRef.current?.click()} aria-label={t("editor.image")} title={t("editor.image")}>
                 <Icon name="image" size={15} />
               </button>
+              <button type="button" className="tool fe-audio-tool" onMouseDown={e => e.preventDefault()}
+                onClick={() => openAudio()} aria-label={t("audio.add")} title={t("audio.add")}>
+                <Icon name="mic" size={15} /><span>{t("audio.label")}</span>
+              </button>
             </>
           )}
           <button
@@ -184,6 +320,9 @@ export function FieldEditor(props: {
           </button>
         </span>
       </div>
+      {audio && <div onKeyDown={e => e.stopPropagation()}>
+        <AudioDialog initial={audio.file} onClose={() => setAudio(null)} insert={insertSound} />
+      </div>}
       <input
         ref={fileRef}
         type="file"
@@ -208,6 +347,10 @@ export function FieldEditor(props: {
           dir={props.rtl ? "rtl" : undefined}
           data-placeholder={props.placeholder}
           onInput={emit}
+          onClick={e => void soundAction(e.target as HTMLElement)}
+          onMouseDown={e => {
+            if ((e.target as HTMLElement).closest("[data-wg-sound]")) e.preventDefault();
+          }}
           onKeyDown={(e) => {
             if (props.nextCloze && (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "c") {
               e.preventDefault();
@@ -215,7 +358,14 @@ export function FieldEditor(props: {
             }
           }}
           onPaste={(e) => {
-            const imgs = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith("image/"));
+            const files = Array.from(e.clipboardData.files);
+            const clip = files.find(audioFile);
+            if (clip) {
+              e.preventDefault();
+              openAudio(clip);
+              return;
+            }
+            const imgs = files.filter((f) => f.type.startsWith("image/"));
             if (imgs.length) {
               e.preventDefault();
               void insertImages(imgs);
@@ -225,7 +375,14 @@ export function FieldEditor(props: {
             document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));
           }}
           onDrop={(e) => {
-            const imgs = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith("image/"));
+            const files = Array.from(e.dataTransfer.files);
+            const clip = files.find(audioFile);
+            if (clip) {
+              e.preventDefault();
+              openAudio(clip);
+              return;
+            }
+            const imgs = files.filter((f) => f.type.startsWith("image/"));
             if (!imgs.length) return;
             e.preventDefault();
             void insertImages(imgs);

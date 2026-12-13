@@ -62,12 +62,12 @@ app data) loading `card-frame.html` with a no-network CSP. The shell adds:
   that the sender is the main frame of the app window at the app origin.
 - **CSP as response headers**: `index.html` gets the app policy, `card-frame.html` the frame policy (both imported
   from `apps/web/src/frame/csp.ts`, the same strings as the build's `<meta>` tags), scripts get a worker policy.
-  Plus `Permissions-Policy` denying device APIs, `nosniff`, `no-referrer`.
+  Plus `Permissions-Policy` restricting device APIs, `nosniff`, `no-referrer`.
 - **Navigation and windows**: every navigation (any frame) and redirect away from `wengu://app` is cancelled. Links
   the app page itself follows, and its `window.open`, go to the system browser (http/https/mailto only); a navigation
   started by the card frame is never handed to the OS. No second Electron window can open.
-- **Permissions**: all permission requests and checks are denied (camera, microphone, geolocation, notifications,
-  clipboard read, MIDI, HID/USB/serial/Bluetooth, display capture, …).
+- **Permissions** are denied by default. Starting a recording in the main editor enables a single audio-only
+  microphone request for five seconds. Card frames, camera, display capture and other device access stay blocked.
 - **Renderer network restrictions**: every http(s)/ws(s)/ftp request is cancelled (`webRequest`); host resolution is disabled
   (`--host-resolver-rules=MAP * ~NOTFOUND`, which also stops DNS prefetch/preconnect); WebRTC is restricted to
   proxied connections (`disable_non_proxied_udp`) and the session proxy is a dead end (`127.0.0.1:9`), so WebRTC

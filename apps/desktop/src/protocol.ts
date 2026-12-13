@@ -33,7 +33,7 @@ export const WORKER_CSP = [
 
 const PERMISSIONS_POLICY = [
   "camera=()",
-  "microphone=()",
+  "microphone=(self)",
   "geolocation=()",
   "payment=()",
   "usb=()",

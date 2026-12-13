@@ -48,11 +48,23 @@ export function applyCommandLineHardening(origins: AppOrigins): void {
   app.commandLine.appendSwitch("enable-features", "IsolateSandboxedIframes");
 }
 
+// A gesture in the trusted editor arms one audio-only request. Never grant
+// media in advance via the check handler, or to card/visual frames.
+const voiceRequests = new WeakMap<WebContents, number>();
+export function requestVoiceCapture(wc: WebContents) {
+  voiceRequests.set(wc, Date.now() + 5000);
+}
+
 /** Session-wide policy. Must run after `app` is ready, before any page loads. */
 export async function hardenSession(ses: Session, origins: AppOrigins): Promise<void> {
-  // Permissions: none. Camera, microphone, geolocation, notifications, MIDI, clipboard read, HID/USB/serial,
-  // fullscreen, pointer lock, idle detection, storage access… are all refused, for the app and the card frame alike.
-  ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
+  ses.setPermissionRequestHandler((wc, permission, callback, details) => {
+    if (permission === "media" && details.isMainFrame && isAppUrl(details.requestingUrl, origins)
+      && "mediaTypes" in details && details.mediaTypes?.length === 1 && details.mediaTypes[0] === "audio"
+      && (voiceRequests.get(wc) ?? 0) > Date.now()) {
+      voiceRequests.delete(wc);
+      callback(true);
+      return;
+    }
     if (process.env.WENGU_DEBUG === "1") console.log(`[wengu] permission request denied: ${permission} from ${details.requestingUrl}`);
     callback(false);
   });
