@@ -1,201 +1,454 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>温故 Wengu · 因材施教，人人可得</title>
-  <meta name="description" content="温故是一个开源的学习平台：把任何学习材料变成看得见、能互动、记得住的内容。AI 可视化负责理解，间隔重复负责记住。">
-  <!-- 等候名单提交地址，接收 POST JSON {"email": "..."} -->
-  <meta name="waitlist-endpoint" content="/api/waitlist">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="canonical" href="https://wengu.dev/">
+<link rel="alternate" hreflang="zh" href="https://wengu.dev/">
+<link rel="alternate" hreflang="en" href="https://wengu.dev/en/">
+<link rel="alternate" hreflang="x-default" href="https://wengu.dev/">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fafbf9">
+<script>
+  // Resolve language and theme before the first paint.
+  (() => {
+    const url = new URL(location.href);
+    const languageKey = 'wengu-landing-language';
+    const requested = url.searchParams.get('lang');
+    const isEnglish = document.documentElement.lang === 'en';
+    if (!isEnglish && url.pathname === '/' && requested !== 'zh') {
+      // Match the language order and fallback in apps/web/src/lib/i18n.ts.
+      const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+      const first = languages.find(lang => /^(zh|en)\b/i.test(lang));
+      let preferred = /^zh\b/i.test(first) ? 'zh' : 'en';
+      try { preferred = localStorage.getItem(languageKey) || preferred; } catch {}
+      if (requested === 'en' || preferred === 'en') {
+        url.pathname = '/en/';
+        location.replace(url);
+        return;
+      }
+    }
+    const key = 'wengu-landing-theme';
+    const system = matchMedia('(prefers-color-scheme: dark)');
+    let mode = 'system';
+    try {
+      const saved = localStorage.getItem(key);
+      if (saved === 'dark' || saved === 'light') mode = saved;
+    } catch {}
+    function applyTheme() {
+      const dark = mode === 'system' ? system.matches : mode === 'dark';
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      document.querySelector('meta[name="theme-color"]').content = dark ? '#161918' : '#fafbf9';
+    }
+    applyTheme();
+    system.addEventListener('change', applyTheme);
+    document.addEventListener('DOMContentLoaded', () => {
+      const link = document.getElementById('language');
+      const target = link.hreflang;
+      const destination = new URL(link.href);
+      destination.search = url.search;
+      destination.searchParams.delete('lang');
+      if (target === 'zh') destination.searchParams.set('lang', 'zh');
+      destination.hash = url.hash;
+      link.href = destination.href;
+      link.addEventListener('click', () => {
+        try { localStorage.setItem(languageKey, target); } catch {}
+      });
+      const picker = document.getElementById('theme');
+      picker.value = mode;
+      picker.addEventListener('change', () => {
+        mode = picker.value;
+        applyTheme();
+        try {
+          if (mode === 'system') localStorage.removeItem(key);
+          else localStorage.setItem(key, mode);
+        } catch {}
+      });
+    });
+  })();
+</script>
+<title>温故 · 用更少的时间，记住更多知识</title>
+<meta name="description" content="温故，一款免费开源的科学记忆软件。在你即将遗忘时安排复习，记得牢的少复习，容易忘的多练习。">
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="nav wrap">
-    <a class="brand" href="#top" aria-label="温故 首页">
-      <span class="seal" aria-hidden="true">温</span>
-      <span>温故 <span class="latin">Wengu</span></span>
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <a class="brand" href="#top" aria-label="温故，回到顶部">
+      <svg class="brand-mark" viewBox="0 0 256 256" aria-hidden="true"><path id="brand-w" d="M 6.22 50 L 38.84 50 L 71.32 171.23 A 4.75 4.75 0 0 0 80.5 171.23 L 102.1 90.62 A 36.25 36.25 0 0 1 172.13 90.62 L 184.61 137.23 A 4.75 4.75 0 0 0 193.79 137.23 L 217.16 50 L 249.78 50 L 224.22 145.38 A 36.25 36.25 0 0 1 154.19 145.38 L 141.7 98.77 A 4.75 4.75 0 0 0 132.52 98.77 L 110.92 179.38 A 36.25 36.25 0 0 1 40.89 179.38 Z"/></svg>
+      <span class="brand-name">温故</span>
     </a>
-    <a class="nav-cta" href="#waitlist">加入等候名单</a>
-  </header>
+    <nav class="product-links"><a href="#anki-start">从 Anki 导入</a></nav>
+    <nav class="topnav" aria-label="主要">
+      <a class="topnav-link" href="https://github.com/wengu-app/wengu">GitHub</a>
+      <a id="language" lang="en" hreflang="en" href="en/" aria-label="Switch to English">EN</a>
+      <label class="theme-picker" title="切换外观">
+        <svg class="stroke sun" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.5"/>
+          <path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41m0-14.14-1.41 1.41M6.34 17.66l-1.41 1.41"/>
+        </svg>
+        <svg class="stroke moon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20.8 14.1A9 9 0 0 1 9.9 3.2a9 9 0 1 0 10.9 10.9Z"/>
+        </svg>
+        <select id="theme" aria-label="切换外观">
+          <option value="system">跟随系统</option>
+          <option value="light">浅色</option>
+          <option value="dark">深色</option>
+        </select>
+      </label>
+      <a class="topnav-link" href="https://app.wengu.dev/#/login">登录</a>
 
-  <main id="top">
-    <!-- Hero -->
-    <section class="hero wrap">
-      <div class="hero-copy">
-        <p class="eyebrow">温故而知新 ——《论语》</p>
-        <h1>因材施教，<br>人人可得。</h1>
-        <p class="lede">温故把任何学习材料变成看得见、能互动、记得住的内容。AI 可视化帮你理解，间隔重复帮你记住。</p>
-        <div class="hero-actions">
-          <a class="btn btn-primary" href="#waitlist">加入等候名单</a>
-          <a class="btn btn-ghost" href="#principles">我们的原则</a>
-        </div>
-        <ul class="facts" aria-label="要点">
-          <li>开源</li>
-          <li>本地优先，离线可用</li>
-          <li>兼容 Anki 卡组</li>
-        </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+
+<section class="screen s1" id="top" aria-labelledby="s1-title">
+  <div class="wrap">
+    <div class="intro">
+      <h1 id="s1-title">用更少的时间，<span>记住更多知识。</span></h1>
+      <p>免费开源的记忆卡片软件，<span>帮你在快忘时复习。</span></p>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://app.wengu.dev/#/register">免费开始使用</a>
+        <a class="download" href="https://github.com/wengu-app/downloads/releases/latest"><svg class="stroke" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>下载客户端</a>
       </div>
-
-      <figure class="card" aria-label="示意：一张带可视化讲解的复习卡">
-        <div class="card-head">
-          <span class="tag">三角函数</span>
-          <span class="due">今天到期 · 第 4 次复习</span>
-        </div>
-        <p class="card-q">为什么 sin 的导数是 cos？</p>
-        <svg class="viz" id="viz-circle" viewBox="0 0 340 176" role="img" aria-label="可拖动的单位圆：点的纵坐标是 sin θ，速度的竖直分量是 cos θ，右边是 sin 曲线和当前切线"></svg>
-        <p class="viz-readout" id="circle-readout" aria-live="off"></p>
-        <figcaption class="card-a">拖动圆上的点。它匀速转动时，速度（绿）的竖直分量（蓝）始终等于 cos θ，正好是右边 sin 曲线在这一点的斜率。</figcaption>
-        <div class="grades" aria-hidden="true">
-          <span>重来</span><span>困难</span><span class="on">良好</span><span>简单</span>
-        </div>
-      </figure>
-    </section>
-
-    <!-- 两件事 -->
-    <section class="section wrap">
-      <h2 class="section-title">理解，然后记住</h2>
-      <div class="pair">
-        <article>
-          <p class="num">一</p>
-          <h3>AI 可视化负责理解</h3>
-          <p>答错时，温故为这个知识点生成一个能动手操作的讲解：图形、动画、可调的参数。讲解是真正的代码，不受模板限制，生成后先自检，通过的才保存。</p>
-        </article>
-        <article>
-          <p class="num">二</p>
-          <h3>间隔重复负责记住</h3>
-          <p>用开源的 FSRS 算法，在你快要忘记的时候安排复习。每次复习后，遗忘变得更慢。复习路径上没有网络请求，翻卡即时响应。</p>
-        </article>
+    </div>
+    <div class="showcase">
+      <div class="device-picker" role="group" aria-label="预览设备">
+        <label>
+          <input type="radio" name="device" value="phone" checked>
+          <svg class="stroke" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M10 19h4"/></svg>
+          手机
+        </label>
+        <label>
+          <input type="radio" name="device" value="desktop">
+          <svg class="stroke" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M1 20h22"/></svg>
+          电脑
+        </label>
       </div>
-
-      <figure class="curve">
-        <div class="curve-head">
-          <p class="curve-title">拖动看看：复习几次，记得多牢</p>
-          <label class="slider">
-            <span>复习次数 <b id="review-count">3</b></span>
-            <input id="review-slider" type="range" min="0" max="4" step="1" value="3">
-          </label>
+      <div class="window">
+        <div class="desktop-image">
+          <img class="day-shot" src="preview/zh-light-decks.webp" width="2160" height="1388" alt="温故卡组首页示例，今天要复习 42 张卡，约 10 分钟。右侧是 28 周的复习热力图。">
+          <img class="night-shot" src="preview/zh-dark-decks.webp" width="2160" height="1388" alt="温故卡组与复习热力图，示例数据">
+          <button class="zoom-desktop" type="button" aria-label="放大电脑界面" aria-pressed="false"></button>
         </div>
-        <svg id="viz-curve" viewBox="0 0 600 250" role="img" aria-label="遗忘曲线：不复习时记忆持续下降；每次在快要忘记时复习，下一次遗忘更慢"></svg>
-        <div class="curve-stats">
-          <p><span class="muted">复习间隔</span> <b id="curve-intervals"></b></p>
-          <p><span class="muted">第 120 天还记得的概率</span> <b id="curve-recall"></b></p>
-        </div>
-        <figcaption>曲线按 FSRS 的遗忘公式计算，在记得的概率降到 90% 时安排复习。每次复习后记忆稳定性的增长倍数为示意值。</figcaption>
-      </figure>
-    </section>
-
-    <!-- 可视化示例 -->
-    <section class="section wrap">
-      <h2 class="section-title">任何学科，都可以这样讲</h2>
-      <p class="section-lede">每个讲解都是一段生成的代码，形式不受模板限制。下面是几个手工做的示意，你可以直接上手。</p>
-      <div class="gallery">
-        <figure class="tile">
-          <div class="tile-head"><span class="tag">物理</span><span class="tile-q">什么角度扔得最远？</span></div>
-          <svg id="viz-projectile" viewBox="0 0 300 170" role="img" aria-label="抛体运动轨迹，可调发射角"></svg>
-          <label class="slider"><span>发射角 <b id="angle-val">30°</b></span><input id="angle-slider" type="range" min="10" max="80" step="1" value="30"></label>
-          <figcaption id="projectile-note"></figcaption>
-        </figure>
-        <figure class="tile">
-          <div class="tile-head"><span class="tag">统计</span><span class="tile-q">σ 变了，什么没变？</span></div>
-          <svg id="viz-normal" viewBox="0 0 300 170" role="img" aria-label="正态分布曲线，可调标准差，阴影为正负一个标准差内的面积"></svg>
-          <label class="slider"><span>标准差 σ <b id="sigma-val">1.0</b></span><input id="sigma-slider" type="range" min="0.5" max="2" step="0.05" value="1"></label>
-          <figcaption>曲线变宽变矮，但 ±1σ 内的面积始终约 68.3%。</figcaption>
-        </figure>
-        <figure class="tile">
-          <div class="tile-head"><span class="tag">算法</span><span class="tile-q">为什么二分查找这么快？</span></div>
-          <div class="bsearch" id="viz-bsearch" aria-live="polite"></div>
-          <div class="tile-actions">
-            <button class="btn btn-small btn-ghost" id="bs-step" type="button">下一步</button>
-            <button class="btn btn-small btn-quiet" id="bs-reset" type="button">换一个数</button>
+        <button class="launch" style="left:6.019%;top:39.191%;width:15.382%;height:5.476%" type="button" aria-label="学习全部卡组，试背三张卡"></button>
+      </div>
+      <p class="desktop-platforms">macOS · Windows · Linux</p>
+      <div class="handset">
+        <div class="glass">
+          <div class="status" aria-hidden="true"><b>9:41</b><i></i>
+            <svg viewBox="0 0 54 12" width="50" height="12" fill="currentColor"><path d="M1 10V8h2v2zm4 0V6h2v4zm4 0V4h2v6zm4 0V2h2v8zm5-5q7-7 14 0l-1.5 1.4q-5.5-5-11 0zm2.8 2.6q4.2-4.1 8.4 0L28 8.8q-3-2.5-6 0zm2.4 2.2q1.8-1.9 3.6 0L25 11.5z"/><rect x="35" y="2" width="16" height="8" rx="2" stroke="currentColor" fill="none"/><rect x="36.5" y="3.5" width="13" height="5" rx="1"/><path d="M53 5v2" stroke="currentColor" stroke-linecap="round"/></svg>
           </div>
-          <figcaption id="bs-note"></figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <!-- 因材施教 -->
-    <section class="section wrap">
-      <h2 class="section-title">温故要了解的“材”</h2>
-      <p class="section-lede">过去的个性化学习只能调整固定内容的顺序和进度。现在，内容本身可以为一个人生成。</p>
-      <div class="trio">
-        <article>
-          <h3>你已经会什么</h3>
-          <p>哪些掌握了，哪些快忘了，哪些总是错。</p>
-        </article>
-        <article>
-          <h3>什么讲法对你有效</h3>
-          <p>由你自己的记忆数据判断，不靠学习风格测试。</p>
-        </article>
-        <article>
-          <h3>你的目标和时间</h3>
-          <p>备考和长期学习，内容与节奏不同。</p>
-        </article>
-      </div>
-      <figure class="kmap">
-        <div class="kmap-head">
-          <p class="curve-title">一副卡组在温故眼里的样子（示意）</p>
-          <ul class="legend" id="kmap-legend"></ul>
+          <article id="practice" aria-label="试背三张卡片，网页版实拍">
+            <div class="sample-card">
+              <img class="day-shot" src="preview/zh-light-0-question.webp" width="860" height="1648" alt="">
+              <img class="night-shot" src="preview/zh-dark-0-question.webp" width="860" height="1648" alt="">
+              <span class="sr" id="sample-content" aria-live="polite"></span>
+              <button class="expand" type="button" aria-label="放大卡片"></button>
+              <button class="show" type="button" aria-label="显示答案" aria-describedby="sample-content"></button>
+              <div class="marks" hidden>
+                <button type="button" data-grade="1" aria-label="重来"></button>
+                <button type="button" data-grade="2" aria-label="困难"></button>
+                <button type="button" data-grade="3" aria-label="良好"></button>
+                <button type="button" data-grade="4" aria-label="简单"></button>
+              </div>
+            </div>
+          </article>
+          <div class="home-indicator"></div>
         </div>
-        <div class="kmap-grid" id="viz-kmap" role="img" aria-label="知识点掌握情况：大部分已掌握，一部分快忘了，少数总是错，还有一些未学"></div>
-        <figcaption>每个点是一个知识点，不是一张卡。快忘了的先复习，总是错的换一种讲法。</figcaption>
-      </figure>
-    </section>
-
-    <!-- 原则 -->
-    <section class="section wrap" id="principles">
-      <h2 class="section-title">原则，以及因此不做的事</h2>
-      <dl class="principles">
-        <div><dt>效果优先于时长</dt><dd>衡量记住和理解了多少。</dd><dd class="no">不做打卡焦虑、推送轰炸、为留存设计的游戏化</dd></div>
-        <div><dt>正确优先于丰富</dt><dd>生成内容可追溯来源、可纠错。</dd><dd class="no">不做没有来源的生成内容</dd></div>
-        <div><dt>以证据为准</dt><dd>只用认知科学支持的方法。</dd><dd class="no">不做流行但没有依据的做法</dd></div>
-        <div><dt>本地优先</dt><dd>数据在你的设备上，离线可用，同步可选。</dd><dd class="no">不强制登录，不把数据只存在云端</dd></div>
-        <div><dt>来去自由</dt><dd>导入 Anki 卡组，随时带着进度导出。</dd><dd class="no">不用私有格式锁住数据</dd></div>
-        <div><dt>你来掌控</dt><dd>安排可解释，内容可修改，模型可选择。</dd><dd class="no">不做黑箱推荐和无法关闭的 AI 功能</dd></div>
-        <div><dt>开源</dt><dd>全部功能代码公开，收费的只是托管服务。</dd><dd class="no">不把核心功能留在闭源付费版</dd></div>
-        <div><dt>美观和速度是功能</dt><dd>操作即时响应，界面克制。</dd><dd class="no">不做拖慢复习的华丽效果</dd></div>
-      </dl>
-    </section>
-
-    <!-- 路线 -->
-    <section class="section wrap">
-      <h2 class="section-title">一步一步来</h2>
-      <p class="section-lede">温故还在早期开发中。核心假设是“可视化能让人记得更牢”，我们会先用对照实验验证它，再决定后续投入。</p>
-      <ol class="roadmap">
-        <li><span>M1</span>桌面端复习器：导入、复习、浏览编辑、导出</li>
-        <li><span>M2</span>手机端与可选同步</li>
-        <li><span>M3</span>答错时的可视化讲解</li>
-        <li><span>M4</span>上传教材，生成知识点和呈现方式</li>
-        <li><span>M5</span>按个人数据选择讲法和节奏</li>
-        <li><span>M6</span>分享和改进可视化内容的内容库</li>
-      </ol>
-    </section>
-
-    <!-- Waitlist -->
-    <section class="waitlist" id="waitlist">
-      <div class="wrap waitlist-inner">
-        <h2>第一个版本可用时，告诉你。</h2>
-        <p>留下邮箱。只在有可用版本时通知你，不做营销推送。</p>
-        <form id="waitlist-form" novalidate>
-          <label class="sr-only" for="email">邮箱</label>
-          <input id="email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required>
-          <!-- 防机器人：真人看不到这个字段 -->
-          <input class="hp" name="company" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
-          <button class="btn btn-primary" type="submit">加入等候名单</button>
-        </form>
-        <p class="form-status" id="form-status" role="status" aria-live="polite"></p>
       </div>
-    </section>
-  </main>
+    </div>
+    <dialog id="study-dialog" aria-label="卡片复习">
+      <button class="close" autofocus aria-label="关闭"><svg class="stroke" width="18" height="18" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
+    </dialog>
+  </div>
+</section>
+<section class="highlights"><div class="wrap">
+  <div><h3>本地优先</h3><p>卡片存在自己的设备上。离线也能学，随时可以导出。</p></div>
+  <div><h3>免费同步</h3><p>电脑上制卡，手机上复习。登录同一账号，进度自动同步。</p></div>
+  <div><h3>兼容 Anki</h3><p>导入卡组和复习记录，从上次停下的地方接着学。</p></div>
+</div></section>
+<!-- 2 -->
+<section class="screen s2" data-screen="2" aria-labelledby="s2-title">
+  <div class="wrap">
+    <div class="head-row">
+      <h2 id="s2-title">快忘时，复习一次。</h2>
+      <div class="head-text"><p>温故根据你每次的回答安排复习。生疏的多练，熟悉的少看。</p></div>
+    </div>
+    <figure id="curve-stage">
+      <svg id="curve" role="img" aria-label="记忆率随时间变化的示例。灰色虚线表示不复习，绿色曲线表示每次在记忆率降到约九成时复习，间隔逐渐延长。"></svg>
+    </figure>
+  </div>
+</section>
 
-  <footer class="footer wrap">
-    <p>温故 Wengu · 开源，计划采用 AGPL-3.0</p>
-    <p class="muted">名字取自《论语》“温故而知新，可以为师矣。”</p>
-  </footer>
+<!-- 5 -->
+<section class="screen s5" id="anki-start" data-screen="5" aria-labelledby="s5-title">
+  <div class="wrap">
+    <div class="split">
+      <div class="split-copy">
+        <h2 id="s5-title">换个工具，进度还在。</h2>
+        <p>从 Anki 导出时勾选调度信息。导入后，卡片、媒体和复习进度都在。</p>
+        <a class="btn btn-primary btn-lg" href="https://app.wengu.dev/#/register">导入 Anki 卡组</a>
+      </div>
+      <figure id="anki" aria-label="导入日语卡组的示例">
+        <figcaption>
+          <svg class="stroke" viewBox="0 0 40 48"><path d="M6 3h18l10 10v31H6zM24 3v11h10M13 23h14m-14 7h10"/></svg>
+          日语核心词.apkg
+          <span>✓ 已导入</span>
+        </figcaption>
+        <dl>
+          <div><dt>卡组内容</dt><dd>1,200 条笔记 · 2,400 张卡片</dd></div>
+          <div><dt>卡片样式</dt><dd>字段、模板和标签</dd></div>
+          <div><dt>媒体文件</dt><dd>316 张图片 · 1,200 段音频</dd></div>
+          <div><dt>学习进度</dt><dd>8,416 条复习记录 · 今天到期 32 张</dd></div>
+        </dl>
+      </figure>
+    </div>
+    <div class="benefits">
+      <div><h3>沿用 Anki 快捷键</h3><p>按空格看答案，按 1–4 评分。显示答案时，题目留在原位。</p></div>
+      <div><h3>卡片排版可以统一</h3><p>适配的卡组可以统一排版，也可以保留原样。</p></div>
+      <div><h3>不用装插件看统计</h3><p>首页自带热力图，每天复习了多少张都能查到。</p></div>
+    </div>
+    <p class="fine">温故可以导入 .apkg 和 .colpkg 文件，导出为 .apkg。暂不支持 Anki 插件、AnkiWeb 同步和图片遮挡等特殊卡片。</p>
+  </div>
+</section>
 
-  <script src="viz.js" defer></script>
-  <script src="waitlist.js" defer></script>
+<!-- 6 -->
+<section class="screen s6" data-screen="6" aria-labelledby="s6-title">
+  <div class="wrap">
+    <div class="head-row">
+      <h2 id="s6-title">先回想，再看图解。</h2>
+      <div class="head-text"><p>一张卡，一个问题。用动画和 3D 模型核对答案。</p></div>
+    </div>
+    <div class="viz-grid" id="visual-cards">
+      <article class="viz" aria-labelledby="question-0">
+        <div class="plate dark-plate molecule">
+          <canvas id="mol" tabindex="0" aria-label="甲烷分子，拖动或按方向键旋转" data-answer-label="两个可重合的二氯甲烷分子，拖动或按方向键旋转"></canvas>
+          <svg class="mol-labels" aria-hidden="true">
+            <g id="elements"><text>C</text><text>H</text><text>H</text><text>H</text><text>H</text></g>
+          </svg>
+          <span class="formula">CH₄</span>
+          <span class="equivalent" aria-hidden="true">=</span>
+          <svg class="orbit stroke" viewBox="0 0 32 32" aria-hidden="true"><path d="M12 22C-4 20 1 9 16 9s20 11 3 13m5-5-5 5 6 3"/><circle cx="16" cy="15" r="3"/></svg>
+        </div>
+        <div class="card-copy">
+          <h3 id="question-0" class="question">用氯原子替换甲烷中的两个氢原子，能得到几种不同的产物？</h3>
+          <div aria-live="polite" id="solution-0" class="solution" aria-hidden="true">
+            <strong>只有一种，二氯甲烷。</strong> 四个氢原子处在正四面体的顶点，替换后的分子旋转后能重合。
+          </div>
+          <button type="button" class="answer-toggle" aria-controls="solution-0" aria-expanded="false">
+            <svg viewBox="0 0 24 24" class="stroke" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>
+            <span>显示答案</span>
+          </button>
+        </div>
+      </article>
+
+      <article class="viz" aria-labelledby="question-1">
+        <div class="plate light-plate">
+          <svg viewBox="0 0 520 280" id="search" role="group" aria-label="二分查找，选择数字更换目标">
+            <defs>
+              <linearGradient id="jade-chip" x2=".3" y2="1"><stop stop-color="#347769"/><stop offset="1" stop-color="#174840"/></linearGradient>
+              <linearGradient id="red-chip" x2=".3" y2="1"><stop stop-color="#da6344"/><stop offset="1" stop-color="#ac351e"/></linearGradient>
+            </defs>
+            <g id="lookup" aria-hidden="true">
+              <g class="magnifier" transform="translate(260 65)">
+                <circle r="32" stroke="var(--red)" stroke-width="3" fill="var(--face)"/>
+                <path d="M23 23l17 17" stroke="var(--red)" stroke-width="6" stroke-linecap="round"/>
+                <text y="7" fill="var(--red-2)" font-size="24">15</text>
+              </g>
+              <path d="M38 209v9h444v-9" stroke="var(--green)" fill="none" stroke-width="1.6"/>
+            </g>
+            <g id="search-tree"><g id="route"></g><g id="choices"></g><g id="steps"></g></g>
+          </svg>
+        </div>
+        <div class="card-copy">
+          <h3 id="question-1" class="question">用二分查找法找 <span id="target">15</span>，依次会比较哪些数？</h3>
+          <div aria-live="polite" id="solution-1" class="solution" aria-hidden="true">
+            <strong><span id="search-answer"></span></strong> <span id="search-log"></span>
+          </div>
+          <button type="button" class="answer-toggle" aria-controls="solution-1" aria-expanded="false">
+            <svg viewBox="0 0 24 24" class="stroke" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>
+            <span>显示答案</span>
+          </button>
+        </div>
+      </article>
+
+      <article class="viz" aria-labelledby="question-2">
+        <div class="plate light-plate">
+          <svg class="question-art" viewBox="0 0 520 280" aria-hidden="true">
+            <g transform="translate(260 140)" stroke-width="1.6" fill="none">
+              <circle r="111" stroke="var(--plot)" stroke-width="2.4"/>
+              <path d="M-161 0h322m-7-5 7 5-7 5M0 128v-256m-5 7 5-7 5 7" stroke="var(--axis)"/>
+              <path d="M0 0H54A54 54 0 0 0-46.77-27Z" fill="#eac482" fill-opacity=".42" stroke="#c08b36"/>
+              <path d="M0 0L-96.13-55.5" stroke="var(--plot)" stroke-width="3"/>
+              <circle cx="-96.13" cy="-55.5" r="6.8" fill="var(--red)" stroke="var(--face)"/>
+              <circle r="4" fill="var(--plot)"/>
+              <g font-family="Georgia,serif" font-size="22" text-anchor="middle" fill="var(--plot)">
+                <text x="4" y="-68" fill="var(--red-2)">150°</text>
+                <text x="-45" y="-9">1</text>
+                <text x="160" y="22">x</text><text x="14" y="-119">y</text>
+              </g>
+            </g>
+          </svg>
+          <svg viewBox="0 0 520 280" id="sine" role="slider" tabindex="0" aria-label="角度，拖动圆上的点或曲线" aria-valuemin="0" aria-valuemax="360" aria-valuenow="60">
+            <defs>
+              <linearGradient id="wave-fill" x2="0" y2="1">
+                <stop stop-color="#329585" stop-opacity=".32"/><stop offset=".5" stop-color="#329585" stop-opacity=".02"/>
+                <stop offset="1" stop-color="#329585" stop-opacity=".32"/>
+              </linearGradient>
+              <clipPath id="sine-clip"><rect x="222" width="260" height="280"/></clipPath>
+            </defs>
+            <g fill="none" stroke="var(--axis)" stroke-width=".9">
+              <path d="M16 138H500M110 43v190M222 43v190"/>
+              <path d="M222 60H482M222 216H482M287 60v156M352 60v156M417 60v156M482 60v156" stroke-dasharray="2 4"/>
+              <circle cx="110" cy="138" r="78" stroke="var(--plot)" stroke-width="1.8"/>
+              <path id="ticks"/>
+            </g>
+            <g text-anchor="middle" font-size="16" fill="var(--ink-3)"><text x="222" y="159">0</text><text x="287" y="159">π/2</text><text x="352" y="159">π</text><text x="417" y="159">3π/2</text><text x="482" y="159">2π</text></g>
+            <path id="guide" fill="none" stroke="var(--green)" stroke-width="1.6" stroke-dasharray="4 4"/>
+            <g clip-path="url(#sine-clip)">
+              <path id="wave" fill="url(#wave-fill)"/>
+              <path id="trace" stroke="var(--plot)" stroke-width="3.5" fill="none"/>
+            </g>
+            <path id="sector" fill="#d79a4b" fill-opacity=".25" stroke="#c88e3d"/>
+            <g id="reference" stroke="var(--red)" fill="none">
+              <path d="M110 138L177.55 99" stroke-dasharray="4 3" stroke-width="2"/>
+              <circle cx="177.55" cy="99" r="4" fill="var(--red)"/>
+              <text x="180" y="88" font-size="16" text-anchor="middle" stroke="none" fill="var(--red-2)">30°</text>
+            </g>
+            <path id="radius" stroke="var(--plot)" stroke-width="2.5" fill="none"/>
+            <path id="project" stroke="var(--red)" stroke-dasharray="4 4" stroke-width="1.6" fill="none"/>
+            <path id="heights" stroke="var(--red)" stroke-width="2.5" fill="none"/>
+            <circle cx="110" cy="138" r="3" fill="var(--plot)"/>
+            <g fill="var(--red)" stroke="var(--face)" stroke-width="2">
+              <circle id="orbit-dot" r="7"/><circle id="sine-dot" r="7"/>
+            </g>
+            <g class="math"><text x="110" y="259" id="angle-readout"></text><text x="352" y="259" id="sin-readout"></text></g>
+          </svg>
+        </div>
+        <div class="card-copy">
+          <h3 id="question-2" class="question">sin 150° 等于多少？</h3>
+          <div aria-live="polite" id="solution-2" class="solution" aria-hidden="true">
+            <strong>sin 150° = ½</strong> 150° 和 30° 对应的点一样高，所以正弦值相等。
+          </div>
+          <button type="button" class="answer-toggle" aria-controls="solution-2" aria-expanded="false">
+            <svg viewBox="0 0 24 24" class="stroke" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>
+            <span>显示答案</span>
+          </button>
+        </div>
+      </article>
+
+      <article class="viz" aria-labelledby="question-3">
+        <div class="proof-stage">
+        <div class="plate dark-plate question-art">
+          <svg viewBox="0 0 520 280" aria-hidden="true">
+            <linearGradient id="front-fill" x2=".7" y2="1"><stop stop-color="#549888"/><stop offset="1" stop-color="#246256"/></linearGradient>
+            <g transform="translate(146 47)" stroke-linejoin="round">
+              <path d="M0 0V174H232Z" fill="url(#front-fill)" stroke="#bce8d6" stroke-width="2"/>
+              <path d="M0 0L232 174" stroke="#ffdc99" stroke-width="3.5"/>
+              <path d="M0 155H19V174" fill="none" stroke="#bce8d6" stroke-width="2"/>
+              <g fill="#fff4cd" text-anchor="middle" font-family="Georgia,serif" font-size="30">
+                <text x="-25" y="96">3</text><text x="116" y="208">4</text>
+                <text x="135" y="71" fill="#ffdc99" font-size="36">?</text>
+              </g>
+            </g>
+          </svg>
+        </div>
+        <button type="button" class="plate dark-plate geometry" aria-label="重新演示勾股定理的拼图证明">
+          <svg id="proof" viewBox="0 0 520 280" aria-hidden="true">
+            <defs>
+              <linearGradient id="tile" x2=".65" y2="1"><stop stop-color="#438579"/><stop offset="1" stop-color="#255a54"/></linearGradient>
+              <linearGradient id="gold" x2=".5" y2="1"><stop stop-color="#ffe4ad"/><stop offset="1" stop-color="#e7ad5d"/></linearGradient>
+              <pattern id="engrave" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(38)">
+                <path d="M0 0V6" stroke="#4e3518" stroke-width="1.4" opacity=".2"/>
+              </pattern>
+              <g id="tri">
+                <path d="M0 0H112L0 84Z" fill="url(#tile)" stroke="#b6dacf" stroke-linejoin="round" stroke-width="1.3"/>
+                <path d="M0 11h11V0" fill="none" stroke="#d3f3e2" stroke-width="1.2"/>
+              </g>
+              <g id="base-square">
+                <rect width="196" height="196" fill="url(#gold)"/>
+                <rect width="196" height="196" fill="url(#engrave)"/>
+                <use href="#tri"/>
+              </g>
+            </defs>
+            <g transform="translate(36 40)">
+              <use href="#base-square"/>
+              <use href="#tri" transform="translate(196 0) rotate(90)"/>
+              <use href="#tri" transform="translate(196 196) rotate(180)"/>
+              <use href="#tri" transform="translate(0 196) rotate(270)"/>
+              <text x="98" y="107">25</text>
+              <g class="measure"><text x="56" y="-10">4</text><text x="-14" y="48">3</text><text x="46" y="39" transform="rotate(-36.87 46 39)">5</text></g>
+            </g>
+            <path d="M248 134h24m-24 8h24" fill="none" stroke="#f7d491" stroke-width="2.6"/>
+            <g transform="translate(288 40)">
+              <use href="#base-square"/>
+              <g id="pieces">
+                <g><use href="#tri" transform="translate(196 0) rotate(90)"/></g>
+                <g><use href="#tri" transform="translate(196 196) rotate(180)"/></g>
+                <g><use href="#tri" transform="translate(0 196) rotate(270)"/></g>
+              </g>
+              <g id="squares"><text x="154" y="51">9</text><text x="56" y="149">16</text></g>
+            </g>
+          </svg>
+          <svg class="stroke orbit" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg>
+        </button>
+        </div>
+        <div class="card-copy">
+          <h3 id="question-3" class="question">两条直角边长分别是 3 和 4，斜边长是多少？</h3>
+          <div aria-live="polite" id="solution-3" class="solution" aria-hidden="true">
+            <strong>斜边长是 5。</strong> 根据勾股定理，斜边长的平方是 3² + 4² = 25。
+          </div>
+          <button type="button" class="answer-toggle" aria-controls="solution-3" aria-expanded="false">
+            <svg viewBox="0 0 24 24" class="stroke" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>
+            <span>显示答案</span>
+          </button>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- 7 -->
+<section class="screen s7" data-screen="7" aria-labelledby="s7-title">
+  <div class="wrap split">
+    <div class="split-copy">
+      <h2 id="s7-title"><span class="ph">温故，</span><span class="ph">免费可用。</span></h2>
+      <p>在线使用、下载客户端，或在自己的服务器上部署。</p>
+      <div class="cta-row">
+        <a class="btn btn-primary btn-lg" href="https://app.wengu.dev/#/register">免费开始使用</a>
+        <a class="btn btn-ghost btn-lg" href="https://github.com/wengu-app/wengu">查看 GitHub</a>
+      </div>
+    </div>
+    <ul id="paths">
+      <li><a href="https://app.wengu.dev/#/register"><span>直接注册<small>网页和手机</small></span>免费开始使用</a></li>
+      <li><a href="https://github.com/wengu-app/downloads/releases/latest"><span>下载客户端<small>macOS · Windows · Linux</small></span>前往下载</a></li>
+      <li><a href="https://github.com/wengu-app/wengu"><span>自己搭建<small>Docker Compose · 服务器费用自理</small></span>查看 GitHub</a></li>
+    </ul>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p class="foot-brand"><svg class="brand-mark" viewBox="0 0 256 256" aria-hidden="true"><use href="#brand-w"/></svg>温故而知新。</p>
+    <nav class="foot-nav" aria-label="页脚">
+      <a href="https://app.wengu.dev/#/register">注册</a>
+      <a href="https://app.wengu.dev/#/login">登录</a>
+      <a href="https://github.com/wengu-app/downloads/releases/latest">下载客户端</a>
+      <a href="https://github.com/wengu-app/wengu">GitHub</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="app.js"></script>
+<script src="molecule.min.js"></script>
 </body>
 </html>

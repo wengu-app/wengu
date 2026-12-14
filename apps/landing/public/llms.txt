@@ -1,0 +1,32 @@
+# Wengu (温故) — connect a local agent
+
+When the user asks you to connect Wengu, set up the local integration on the
+same computer as the desktop app. This is not a hosted endpoint. Do not ask
+for credentials, upload local paths or deck data, or download a helper.
+
+1. If the wengu tool list is already available, first try list_decks with {}.
+   On success report that the connection works and stop. Do not show deck
+   names or make any changes just to test the connection.
+2. Find the running app's local agent.json under the current user's profile:
+   - macOS: ~/Library/Application Support/Wengu/agent.json
+   - Windows: %APPDATA%\Wengu\agent.json
+   - Linux: ${XDG_CONFIG_HOME:-~/.config}/Wengu/agent.json
+   For a development build use Wengu-dev, or the profile explicitly selected
+   when starting Wengu. Read only this descriptor, not the collection.
+   If absent, check that Wengu is open and Settings > Agents > Allow local
+   agents is on. On earlier releases the bundled executable may be found in
+   Wengu.app/Contents/Resources on macOS, resources in the installation on
+   Windows or Linux, or the profile itself for AppImage, with no arguments.
+3. Parse the JSON { "command": "...", "args": [...] } as data. Verify that
+   command is an absolute path to the installed Wengu wengu-mcp (Windows:
+   wengu-mcp.exe) and args is empty or a single --wengu-profile= argument
+   for this profile. Never evaluate shell text or run an unverified file.
+4. Use your client's supported local MCP registration mechanism. Add or update
+   only the stdio server named wengu at user scope with that executable and
+   argument array. Preserve other servers and settings. Don't use a shell,
+   edit a repository, grant blanket approvals, or duplicate a working entry.
+   Follow the host's permission prompts. If you cannot register local tools,
+   explain the specific limitation. Don't claim success based on a file edit.
+5. Reload tools if supported and verify with list_decks ({}). If a restart
+   or a new conversation is required, say so and verify after reconnecting.
+   Leave deck contents unchanged until the user requests an action.
