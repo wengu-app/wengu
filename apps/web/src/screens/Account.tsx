@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { auth, switchProfile } from "../lib/account.ts";
 import { useT } from "../lib/i18n.ts";
-import { BrandMark } from "../ui/BrandMark.tsx";
+import { useApp } from "../lib/app.tsx";
 
 type Field = "email" | "password";
 type FormError = "taken" | "wrong" | "slow" | "error" |
@@ -23,6 +23,7 @@ function validate(email: HTMLInputElement, password: string): FormError | null {
 
 export function Account() {
   const t = useT();
+  const { info } = useApp();
   const [signup, setSignup] = useState(location.hash === "#/register");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<FormError | null>(null);
@@ -34,12 +35,12 @@ export function Account() {
     return () => window.removeEventListener("hashchange", change);
   }, []);
   return (
-    <main className="account-page">
+    <div className="account-page">
       <div className="account-wrap">
-        <a className="account-brand" href="https://wengu.dev/"><BrandMark />{t("app.name")}</a>
+        <a className="start-back" href="#/">{t("common.back")}</a>
         <section className="account-card">
           <h1>{t(signup ? "account.create" : "account.welcome")}</h1>
-          <p>{t(signup ? "account.intro" : "account.resume")}</p>
+          <p>{t(info.counts.reviewItems ? "start.separate" : signup ? "account.intro" : "account.resume")}</p>
           <form key={String(signup)} noValidate onInput={() => setError(null)} onSubmit={async e => {
             e.preventDefault();
             if (busy) return;
@@ -63,7 +64,9 @@ export function Account() {
                   res.status === 400 ? "emailInvalid" : res.status === 429 ? "slow" : "error");
                 return;
               }
-              switchProfile(await res.json());
+              const next = await res.json();
+              localStorage.setItem("wengu.localCount", String(info.counts.reviewItems));
+              switchProfile(next);
             } catch { setError("error"); }
             finally { setBusy(false); }
           }}>
@@ -89,9 +92,10 @@ export function Account() {
               setSignup(!signup); setError(null);
             }}>{t(signup ? "account.login" : "account.signup")}</button>
           </div>
+          <a className="start-link account-server" href="#/server">{t("start.server")}</a>
         </section>
         <p className="account-note">{t("account.notice")}</p>
       </div>
-    </main>
+    </div>
   );
 }

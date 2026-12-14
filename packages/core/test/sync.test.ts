@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { openNodeEngine, ManualClock, type Engine } from "../src/node.js";
-import { mediaHashes, type SyncBatch } from "../src/sync.js";
+import { checkMedia, commitBodies, mediaHashes, type SyncBatch } from "../src/sync.js";
 import { fixtureBytes } from "./helpers.js";
 
 const initial = { space: crypto.randomUUID(), rev: 0, tip: "" };
@@ -180,4 +180,60 @@ it("joins a library after picking a stock type without saving any cards", async 
   custom.createStockNoteType("basic");
   custom.db.run("UPDATE note_types SET name='Custom'");
   expect(() => custom.syncStart(head(seed))).toThrow(/Both/);
+});
+
+it("resumes at a complete Unicode boundary and leaves self-hosted commits unchanged", async () => {
+  const {seed} = await pair();
+  const batch = {...seed, changes: [["tags", "x", {name: ""}]]} as SyncBatch;
+  const row = batch.changes[0]![2]!;
+  const offset = JSON.stringify(batch).indexOf('"name":"') + 8;
+  row.name = "x".repeat((2 << 20) - offset - 1) + "🌎" + '文"\\'.repeat(800_000);
+  const cloud = {...initial, mediaBytes: 0};
+  const parts = [...commitBodies(batch, cloud)];
+  expect(parts).toHaveLength(3);
+  expect(parts.every(p => Buffer.byteLength(p) <= 8 << 20)).toBe(true);
+  expect(parts.map(p => JSON.parse(p).data).join("")).toBe(JSON.stringify(batch));
+  expect(JSON.parse(parts[1]!).data.startsWith("🌎")).toBe(true);
+  expect([...commitBodies(batch, {...cloud, upload:{id:batch.id, next:1}})]).toEqual(parts.slice(1));
+  expect([...commitBodies(batch, initial)]).toEqual([JSON.stringify(batch)]);
+});
+
+it("allows exactly 100 MB, deduplicates aliases and probes cloud copies before any upload", async () => {
+  const {seed} = await pair();
+  const files = [25,25,25,25,25].map((size,i) => ["media", String(i), {hash:String(i%4).repeat(64), size:size*1e6}]);
+  const batch = {...seed, changes: files} as SyncBatch;
+  expect(checkMedia(batch,{...initial,mediaBytes:0}).next()).toEqual({done:true,value:undefined});
+  const probe = checkMedia(batch,{...initial,mediaBytes:25e6});
+  expect(probe.next().done).toBe(false);
+  probe.next(true);
+  probe.next(false);
+  probe.next(false);
+  expect(probe.next(false)).toEqual({done:true,value:undefined});
+  batch.changes.push(["media","large",{hash:"f".repeat(64),size:1}]);
+  expect(checkMedia(batch,{...initial,mediaBytes:0}).next().value).toBe("mediaLimit");
+  expect(checkMedia(batch,initial).next()).toEqual({done:true,value:undefined});
+  const single: SyncBatch = {...seed, changes:[["media","x",{hash:"a".repeat(64),size:(32<<20)+1}]]};
+  expect(checkMedia(single,{...initial,mediaBytes:0}).next().value).toBe("attachmentLarge");
+});
+
+it("keeps a rejected import local, sends existing reviews and later converges without duplicates", async () => {
+  const {a,b,itemId,deckId,noteTypeId} = await pair();
+  await a.putMedia("picture.png", new Uint8Array([1,2,3]));
+  const added = a.addKnowledgePoint({ deckId, noteTypeId, fields: ['<img src="picture.png">', 'test'] });
+  a.answer({itemId, rating:3, takenMs:1700});
+  const batch = a.syncPrepare()!;
+  expect(() => a.syncPrepare("not-the-batch")).toThrow();
+  const reviews = a.syncPrepare(batch.id)!;
+  expect(reviews.changes.map(([t])=>t)).toEqual(["decks","review_items","revlog"]);
+  await b.syncApply(reviews);
+  await a.syncApply(reviews);
+  expect(b.info().counts.reviewLog).toBe(1);
+  expect(b.getKnowledgePoint(added.id)).toBeFalsy();
+  const deferred = a.syncPrepare()!;
+  expect(a.syncPrepare(deferred.id)).toBeNull();
+  for (const h of mediaHashes(deferred)) await b.syncBlob(h,(await a.syncBlob(h))!);
+  await send(a,b);
+  expect(b.getKnowledgePoint(added.id)).toBeTruthy();
+  expect(b.info().counts.reviewLog).toBe(1);
+  expect(a.syncPrepare()).toBeNull();
 });

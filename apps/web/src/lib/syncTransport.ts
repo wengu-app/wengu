@@ -1,4 +1,10 @@
-/** Shared by the browser and the desktop main process. Only hosted, same-origin profiles use cookies. */
+export const officialOrigin = "https://app.wengu.dev";
+export interface AccountRequest {
+  action: "login" | "register" | "logout";
+  email?: string;
+  password?: string;
+  space?: string;
+}
 export type Connection = { server: string } & ({ token: string; space?: never } | { space: string; token?: never });
 export type SyncRequest = Connection & {
   path: string;
@@ -13,13 +19,13 @@ export function serverOrigin(value: string) {
   return u.origin;
 }
 
-export async function syncRequest(request: SyncRequest) {
+export async function syncRequest(request: SyncRequest, cookie?: string) {
   const { server, space, method, path, body } = request;
   const blob = /^blobs\/[a-f0-9]{64}$/.test(path);
   const valid = blob ? ["GET", "HEAD", "PUT"].includes(method) :
     method === "GET" ? path === "head" || /^commits\/[1-9]\d*$/.test(path) : method === "POST" && path === "commits";
   if (!valid) throw new Error("Invalid sync request");
-  const headers = syncHeaders(request);
+  const headers = syncHeaders(request, cookie);
   headers.set("Content-Type", blob ? "application/octet-stream" : "application/json");
   const response = await fetch(serverOrigin(server) + "/api/v1/" + path, {
     method, credentials: space ? "same-origin" : "omit", cache: "no-store", redirect: "error",
@@ -29,9 +35,13 @@ export async function syncRequest(request: SyncRequest) {
   return { status: response.status, bytes: new Uint8Array(await response.arrayBuffer()) };
 }
 
-function syncHeaders({ server, space, token }: Connection) {
+function syncHeaders({ server, space, token }: Connection, cookie?: string) {
   const headers = new Headers();
-  if (space && typeof location !== "undefined" && server === location.origin) headers.set("X-Wengu-Space", space);
+  if (space && server === officialOrigin && cookie) {
+    headers.set("Origin", officialOrigin);
+    headers.set("X-Wengu-Space", space);
+    headers.set("Cookie", cookie);
+  } else if (space && typeof location !== "undefined" && server === location.origin) headers.set("X-Wengu-Space", space);
   else if (!space && token && typeof token === "string") headers.set("Authorization", "Bearer " + token);
   else throw new Error("Invalid sync credentials");
   return headers;
@@ -39,13 +49,13 @@ function syncHeaders({ server, space, token }: Connection) {
 
 // Fetch supports our existing auth headers. Never put a key in an EventSource URL.
 // Only accept the server's single-line revision events. null signals a broken stream.
-export function watchRevisions(config: Connection, notify: (rev: number | null) => void) {
+export function watchRevisions(config: Connection, notify: (rev: number | null) => void, cookie?: string) {
   const controller = new AbortController();
   const abort = () => controller.abort();
   let timeout = setTimeout(abort, 15_000);
   let stopped = false;
   async function read() {
-    const headers = syncHeaders(config);
+    const headers = syncHeaders(config, cookie);
     headers.set("Accept", "text/event-stream");
     const res = await fetch(serverOrigin(config.server) + "/api/v1/events", {
       headers, signal: controller.signal, cache: "no-store", redirect: "error",

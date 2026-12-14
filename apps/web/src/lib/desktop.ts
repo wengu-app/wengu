@@ -7,7 +7,7 @@
  */
 import { useEffect } from "react";
 
-import { syncRequest, watchRevisions, type Connection, type SyncRequest } from "./syncTransport.ts";
+import { syncRequest, watchRevisions, type AccountRequest, type Connection, type SyncRequest } from "./syncTransport.ts";
 import type { AgentCall, AgentReply } from "../agent/tools.ts";
 
 export type UpdateState =
@@ -21,7 +21,8 @@ export type DesktopCommand = { type: "update"; state: UpdateState } | { type: "i
 export interface WenguDesktop {
   readonly platform: string;
   requestVoiceCapture(): Promise<void>;
-  readonly sync: typeof syncRequest;
+  readonly account: (input: AccountRequest) => Promise<{ status: number; profile?: { email: string; space: string } }>;
+  readonly sync: (request: SyncRequest) => ReturnType<typeof syncRequest>;
   readonly watchRevisions: typeof watchRevisions;
   readonly update?: (action: "download" | "install") => void;
   /** Subscribes to shell commands (and tells the shell the app is ready for them); returns an unsubscribe function. */

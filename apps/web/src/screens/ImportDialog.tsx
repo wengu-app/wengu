@@ -4,6 +4,7 @@ import type { ImportPhase, ImportProgress, ImportResult } from "@wengu/core";
 import { navigate, useApp } from "../lib/app.tsx";
 import { useLang, useT, type MessageKey } from "../lib/i18n.ts";
 import { formatNumber } from "../lib/format.ts";
+import { useSyncState } from "../lib/sync.ts";
 import { Dialog } from "../ui/Dialog.tsx";
 import { TransferError } from "./TransferError.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -119,6 +120,7 @@ export function ImportDialog(props: { open: boolean; file: File | null; onClose(
 }
 
 function Summary({ result: r }: { result: ImportResult }) {
+  const { status, config } = useSyncState();
   const t = useT();
   const lang = useLang();
   const n = (v: number) => formatNumber(v, lang);
@@ -146,6 +148,8 @@ function Summary({ result: r }: { result: ImportResult }) {
         ))}
       </dl>
       <p className="muted small">{t("import.took", { s: (r.durationMs / 1000).toFixed(1) })}</p>
+      {status === "mediaLimit" && <p className="error-text" role="alert">{t("sync.mediaLimit")}</p>}
+      {status === "attachmentLarge" && <p className="error-text" role="alert">{t(config?.space ? "account.attachmentLarge" : "sync.attachmentLarge")}</p>}
       {r.warnings.length ? (
         <details className="warnings">
           <summary>{t("import.warnings", { n: r.warnings.length })}</summary>

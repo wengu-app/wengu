@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { hosted } from "../lib/account.ts";
+import { profile } from "../lib/account.ts";
 import { useApp } from "../lib/app.tsx";
 import { useT, type MessageKey } from "../lib/i18n.ts";
 import { captureVoice, type Capture } from "../lib/voice.ts";
 import { Dialog } from "../ui/Dialog.tsx";
 import { Icon } from "../ui/Icon.tsx";
 
-const maxMiB = hosted ? 32 : 128;
+const maxMiB = profile ? 32 : 128;
 const limit = maxMiB * 1024 * 1024;
 export const audioFile = (file: File) => file.type.startsWith("audio/") || /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac|webm)$/i.test(file.name);
 const clock = (seconds: number) => [Math.floor(seconds / 60), Math.floor(seconds % 60)].map(x => String(x).padStart(2, "0")).join(":");

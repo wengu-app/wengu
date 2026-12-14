@@ -8,7 +8,6 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
-	"io"
 	"io/fs"
 	"log"
 	"net/http"
@@ -45,6 +44,8 @@ type store struct {
 	head Head
 	*storage
 	upload     sync.Mutex
+	partial    *progress
+	staged     int64
 	quota      *quota
 	changed    chan struct{}
 	listeners  int
@@ -89,20 +90,18 @@ func (s *store) accept(b Batch) bool {
 }
 
 func (s *store) append(w http.ResponseWriter, r *http.Request) {
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
-	if err != nil {
-		w.WriteHeader(413)
-		return
-	}
-	var b Batch
-	if json.Unmarshal(raw, &b) != nil || b.V != 1 || !uuidPattern.MatchString(b.ID) || len(b.Changes) == 0 {
-		w.WriteHeader(400)
+	raw, ok := s.readUpload(w, r)
+	if !ok {
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	raw, b, ok := s.receive(w, raw)
+	if !ok {
+		return
+	}
 	var n int
-	err = s.db.QueryRow("SELECT rev FROM revisions WHERE space=? AND id=?", s.head.Space, b.ID).Scan(&n)
+	err := s.db.QueryRow("SELECT rev FROM revisions WHERE space=? AND id=?", s.head.Space, b.ID).Scan(&n)
 	if err == nil {
 		prev, err := s.revision(n)
 		if err != nil {
@@ -149,9 +148,20 @@ func (s *store) routes() http.Handler {
 	api.HandleFunc("GET "+eventsPath, s.events)
 	api.HandleFunc("GET /api/v1/head", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
-		head := s.head
+		head, partial := s.head, s.partial
 		s.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
+		if q := s.quota; q != nil {
+			q.disk.Lock()
+			used := q.used
+			q.disk.Unlock()
+			json.NewEncoder(w).Encode(struct {
+				Head
+				Upload     *progress `json:"upload,omitempty"`
+				MediaBytes int64     `json:"mediaBytes"`
+			}{head, partial, used})
+			return
+		}
 		json.NewEncoder(w).Encode(head)
 	})
 	api.HandleFunc("GET /api/v1/commits/{n}", func(w http.ResponseWriter, r *http.Request) {
@@ -165,6 +175,22 @@ func (s *store) routes() http.Handler {
 			return
 		}
 		defer s.releaseDownload()
+		if s.quota != nil {
+			// Recover the original byte count from revisionCost before inflating a large body.
+			var size int64
+			err = s.db.QueryRow("SELECT cost-length(body)-256 FROM revisions WHERE space=? AND rev=?", s.head.Space, n).Scan(&size)
+			if errors.Is(err, sql.ErrNoRows) {
+				w.WriteHeader(404)
+				return
+			}
+			if err != nil || size < 0 {
+				w.WriteHeader(500)
+				return
+			}
+			if !s.charge(w, 0, size) {
+				return
+			}
+		}
 		raw, err := s.revision(n)
 		if errors.Is(err, sql.ErrNoRows) {
 			w.WriteHeader(404)
@@ -253,6 +279,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
+		go accounts.maintain()
 		handler = serveApp(accounts)
 	} else {
 		token := strings.TrimSpace(os.Getenv("WENGU_TOKEN"))

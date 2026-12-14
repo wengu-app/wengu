@@ -18,6 +18,7 @@ import type {
   BrowseQuery,
   CollectionInfo,
   DeckNode,
+  DeckPlan,
   DeckPreset,
   ExportOptions,
   Id,
@@ -454,7 +455,7 @@ export class Engine implements WenguApi {
     return syncStart(this.db, head);
   }
 
-  syncPrepare() { return syncPrepare(this.db); }
+  syncPrepare(rejectedImport?: string) { return syncPrepare(this.db, rejectedImport); }
 
   async syncBlob(hash: string, data?: Uint8Array) {
     if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error("Invalid media hash");
@@ -517,23 +518,73 @@ export class Engine implements WenguApi {
     const build = (id: number): DeckNode => {
       const d = this.decks.get(id)!;
       const children = this.childDecks(id).map(build);
-      const own = this.ownCounts(id, t, this.remaining(id, t.today));
       const lim = this.remaining(id, t.today);
+      const own = this.ownCounts(id, t, { new: lim.new, review: Infinity });
       const sum = (k: keyof QueueCounts) => own[k] + children.reduce((a, c) => a + c.counts[k], 0);
+      const available = sum("review");
+      const review = Math.min(lim.review, available);
       return {
         id,
+        plan: this.deckPlan(d, t.today),
+        limitedReviews: available - review + children.reduce((n, c) => n + c.limitedReviews, 0),
         name: d.name,
         shortName: d.path[d.path.length - 1] ?? d.name,
         parentId: d.parentId,
         kind: d.kind,
         presetId: d.configId,
         collapsed: d.collapsed,
-        counts: { new: Math.min(lim.new, sum("new")), learning: sum("learning"), review: Math.min(lim.review, sum("review")) },
+        counts: { new: Math.min(lim.new, sum("new")), learning: sum("learning"), review },
         totalItems: (totals.get(id) ?? 0) + children.reduce((a, c) => a + c.totalItems, 0),
         children,
       };
     };
     return this.childDecks(null).map(build);
+  }
+
+  private deckPlan(d: Deck, day: number): DeckPlan | null {
+    if (d.kind !== "normal") return null;
+    const p = this.presetForDeck(d.id);
+    const newPerDay = d.newLimit ?? p.newPerDay;
+    const reviewsPerDay = d.reviewLimit ?? p.reviewsPerDay;
+    return {
+      day, newPerDay, reviewsPerDay,
+      retentionPercent: Math.round((d.desiredRetention ?? p.desiredRetention) * 100),
+      newToday: d.newLimitToday?.today === day ? d.newLimitToday.limit : newPerDay,
+      reviewsToday: d.reviewLimitToday?.today === day ? d.reviewLimitToday.limit : reviewsPerDay,
+      newStudied: d.stats.lastDayStudied === day ? d.stats.newStudied : 0,
+      reviewStudied: d.stats.lastDayStudied === day ? d.stats.reviewStudied : 0,
+    };
+  }
+
+  // Deck overrides survive sync and Anki export without changing a shared preset.
+  saveDeckPlan(deckId: Id, plan: DeckPlan): void {
+    const d = this.decks.get(deckId);
+    const { today, nowMs } = this.timing();
+    const old = d && this.deckPlan(d, today);
+    if (!d || !old) throw new Error("Expected a normal deck");
+    if (plan.day !== today) throw new Error("Study day changed");
+    for (const key of ["newPerDay", "reviewsPerDay", "newToday", "reviewsToday", "retentionPercent"] as const) {
+      const value = plan[key];
+      const retention = key === "retentionPercent";
+      if (value !== old[key] && (!Number.isInteger(value) || value < (retention ? 70 : 0) || value > (retention ? 99 : 9999))) {
+        throw new Error("Invalid study plan: " + key);
+      }
+    }
+    const preset = this.presetForDeck(deckId);
+    const next = { ...d, mtime: Math.floor(nowMs / 1000), usn: -1 };
+    if (plan.newPerDay !== old.newPerDay) next.newLimit = plan.newPerDay === preset.newPerDay ? null : plan.newPerDay;
+    if (plan.reviewsPerDay !== old.reviewsPerDay) next.reviewLimit = plan.reviewsPerDay === preset.reviewsPerDay ? null : plan.reviewsPerDay;
+    if (plan.retentionPercent !== old.retentionPercent) {
+      const retention = plan.retentionPercent / 100;
+      next.desiredRetention = retention === preset.desiredRetention ? null : retention;
+    }
+    next.newLimitToday = plan.newToday === plan.newPerDay ? null : { today, limit: plan.newToday };
+    next.reviewLimitToday = plan.reviewsToday === plan.reviewsPerDay ? null : { today, limit: plan.reviewsToday };
+    this.db.transaction(() => {
+      this.saveDeck(next);
+      this.touch();
+    });
+    this.pinnedItem = null;
   }
 
   createDeck(name: string): Id {
@@ -759,14 +810,11 @@ export class Engine implements WenguApi {
   remaining(deckId: number, today: number): { new: number; review: number } {
     const d = this.decks.get(deckId);
     if (!d || d.kind === "filtered") return { new: Infinity, review: Infinity };
-    const p = this.presetForDeck(deckId);
-    const newLimit = d.newLimitToday && d.newLimitToday.today === today ? d.newLimitToday.limit : (d.newLimit ?? p.newPerDay);
-    const revLimit = d.reviewLimitToday && d.reviewLimitToday.today === today ? d.reviewLimitToday.limit : (d.reviewLimit ?? p.reviewsPerDay);
-    const s = d.stats.lastDayStudied === today ? d.stats : { newStudied: 0, reviewStudied: 0 };
+    const plan = this.deckPlan(d, today)!;
     const p2 = this.pretend && this.pretend.decks.has(deckId) ? this.pretend.kind : null;
     return {
-      new: Math.max(0, newLimit - s.newStudied - (p2 === "new" ? 1 : 0)),
-      review: Math.max(0, revLimit - s.reviewStudied - (p2 === "review" ? 1 : 0)),
+      new: Math.max(0, plan.newToday - plan.newStudied - (p2 === "new" ? 1 : 0)),
+      review: Math.max(0, plan.reviewsToday - plan.reviewStudied - (p2 === "review" ? 1 : 0)),
     };
   }
 
@@ -828,7 +876,7 @@ export class Engine implements WenguApi {
   /**
    * Picks the next item. Order (stated simplification of Anki's v3 queues):
    *  1. intraday (re)learning items due now, earliest first;
-   *  2. reviews and interday learning due today, earliest due first (most overdue first), within review limits;
+   *  2. reviews and interday learning due today, earliest due first (only reviews consume review limits);
    *  3. new items within new limits, deck by deck in deck-tree order, by position;
    *     the preset's "new/review mix" decides between 2 and 3 (reviews first, new first, or spread evenly);
    *  4. learning items due within the learn-ahead window (Anki's collapseTime, default 20 min).
@@ -851,12 +899,12 @@ export class Engine implements WenguApi {
     if (learningNow) return { row: learningNow, nextLearningDueAt: null };
 
     const review = () =>
-      pickMin(
-        this.allowedDecks(deckId, t.today, "review").flatMap((d) => [
-          first("deck_id = ? AND queue = 2 AND due <= ?", [d, t.today], "due, id"),
-          first("deck_id = ? AND queue = 3 AND due <= ?", [d, t.today], "due, id"),
-        ]),
-      );
+      pickMin([
+        ...this.allowedDecks(deckId, t.today, "review").map(d =>
+          first("deck_id = ? AND queue = 2 AND due <= ?", [d, t.today], "due, id")),
+        // Interday learning, like intraday learning, has no review quota.
+        ...decks.map(d => first("deck_id = ? AND queue = 3 AND due <= ?", [d, t.today], "due, id")),
+      ]);
     const fresh = () => {
       for (const d of this.allowedDecks(deckId, t.today, "new")) {
         const r = first("deck_id = ? AND queue = 0", [d], "due, ord, id");
@@ -936,6 +984,8 @@ export class Engine implements WenguApi {
     return {
       deckId,
       counts,
+      limitedReviews: row ? 0 : this.allDecksOf(deckId).reduce((n, id) =>
+        n + Number(this.db.value("SELECT count(*) FROM review_items WHERE deck_id = ? AND queue = 2 AND due <= ?", [id, t.today])), 0),
       card: row ? this.reviewCard(row, t) : null,
       upNext: next ? this.reviewCard(next, t) : null,
       nextLearningDueAt,

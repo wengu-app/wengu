@@ -66,9 +66,48 @@ export function syncStart(db: SqlDatabase, head: SyncHead): SyncHead {
   return start;
 }
 
-export function syncPrepare(db: SqlDatabase): SyncBatch | null {
+// A rejected import stays dirty. Only publish scheduling changes for cards
+// already present on the peer. Never send a new note without its attachments.
+function existingReviews(db: SqlDatabase, pending: SyncBatch): SyncBatch["changes"] {
+  const changes: SyncBatch["changes"] = [];
+  const known = new Set<number>();
+  const originals = new Map(db.all<{ t: string; k: Key; original: string }>(
+    "SELECT t,k,original FROM sync_dirty WHERE t IN ('decks','review_items','revlog') AND original!='null'",
+  ).map(r => [r.t + ":" + r.k, r.original]));
+  for (const [table, key, row] of pending.changes) {
+    if (table !== "review_items" && table !== "decks" || !row) continue;
+    const original = originals.get(table + ":" + key);
+    if (!original) continue;
+    const base = JSON.parse(original) as SyncRow;
+    if (table === "review_items") known.add(Number(key));
+    const fields = table === "decks" ? ["last_day_studied", ...counters] :
+      [...schedule, "reps", "lapses", "mtime", "usn"];
+    const updated = { ...base };
+    for (const field of fields) updated[field] = row[field]!;
+    if (!same(base, updated)) changes.push([table, key, updated]);
+  }
+  for (const [table, key, row] of pending.changes) {
+    if (table !== "revlog") continue;
+    const previous = row ?? JSON.parse(originals.get("revlog:" + key) ?? "null");
+    if (previous && known.has(Number(previous.card_id))) changes.push([table, key, row]);
+  }
+  return changes;
+}
+
+export function syncPrepare(db: SqlDatabase, rejectedImport?: string): SyncBatch | null {
   const s = state(db);
   if (!s) return null;
+  if (rejectedImport) {
+    requireSync(s.pending);
+    const pending = JSON.parse(s.pending) as SyncBatch;
+    requireSync(pending.id === rejectedImport && mediaHashes(pending).length);
+    return db.transaction(() => {
+      const changes = s.rev ? existingReviews(db, pending) : [];
+      const batch = changes.length ? { ...pending, id: crypto.randomUUID(), changes } : null;
+      db.run("UPDATE sync_state SET pending=?", [batch ? JSON.stringify(batch) : null]);
+      return batch;
+    });
+  }
   if (s.pending) return JSON.parse(s.pending);
   if (!db.value("SELECT 1 FROM sync_dirty LIMIT 1")) return null;
   return db.transaction(() => {

@@ -21,7 +21,7 @@ Run from `apps/desktop` (or with `corepack pnpm --filter @wengu/desktop run <scr
 | `corepack pnpm dist:linux` | Build, then `dist/Wengu-<version>-x86_64.AppImage` and `dist/wengu_<version>_amd64.deb`. |
 | `corepack pnpm dist:mac` | Build, then a `dmg` and `zip` each for Apple silicon (arm64) and Intel (x64) (on macOS only). |
 | `corepack pnpm dist:win` | Build, then an NSIS installer (on Windows, or Linux with wine; untested). |
-| `corepack pnpm test` | End-to-end tests against the dev shell. |
+| `corepack pnpm test` | End-to-end tests against the dev shell, optionally on a remote Linux host. |
 | `WENGU_APP_EXECUTABLE=… corepack pnpm test:packaged` | The same tests against a packaged binary (AppImage, or `opt/Wengu/wengu` from the deb). |
 | `corepack pnpm icons` | Regenerates `resources/` icons (`icon.icns`, `icon.ico`, `icon.png`, `icons/*.png`) from the vector Retention W mark in `scripts/icons.mjs`. |
 
@@ -36,6 +36,24 @@ never turns the sandbox off by itself. The tests take `WENGU_TEST_NO_SANDBOX=1` 
 
 Useful environment variables: `WENGU_USER_DATA_DIR` (profile location), `WENGU_DOWNLOAD_DIR` (save exports there
 without a dialog), `WENGU_DEVTOOLS=1` (DevTools in a packaged build), `WENGU_DEBUG=1`, `WENGU_TIMING=1`.
+
+### Remote desktop tests
+
+Set `git config --local wengu.desktopTestHost <ssh-alias>` in a checkout with access to a configured runner.
+Run `corepack pnpm test` here as usual, or append a Playwright filter such as `tests/menu.spec.ts`.
+SSH or test failures return a nonzero exit code. The runner never opens a window on the client.
+Direct Playwright commands and `test:packaged` still run locally.
+
+The runner fetches the commit identified by the client's `origin/main` and applies a binary Git diff of tracked
+desktop, web, runtime, core, Anki, visual card examples and workspace configuration files. Use `git add -N <file>`
+for new sources. To test the latest GitHub main without sending any local changes, run `corepack pnpm test --remote-main`.
+
+The server entry point is [scripts/test-linux.sh](scripts/test-linux.sh). Install it as a root-owned executable
+at `/usr/local/bin/wengu-desktop-test` on Ubuntu 24.04 with systemd, Xvfb, xauth, D-Bus, Electron libraries and Go 1.25.
+It expects a dedicated `wengu-test` user with Node 24 and Corepack in `/var/lib/wengu-test/node/bin`, and a
+**disposable** Wengu clone at `/var/lib/wengu-test/repo`. Every run resets and cleans this clone. The SSH account
+must be able to run the entry point with `sudo -n`. Builds run as the test user, and the test phase uses
+a private network namespace and X11 display. The last run's output is in `/var/lib/wengu-test/latest.log`.
 
 ## How it fits together
 
@@ -135,7 +153,7 @@ app and copy the whole profile directory. Uninstalling does not remove the profi
 
 Packaged builds check for a new version after launch and every six hours. Help → Check for Updates checks immediately. When a newer version is available, the top-right Download update button starts the download. It displays progress and changes to Restart to update after verification. Failed downloads can be retried from the same button. MCP and development processes do not check for updates.
 
-The source repository’s Actions variable `WENGU_UPDATE_URL` and the local packaging default point to `https://github.com/wengu-app/downloads/releases/latest/download/`. Stage the installers, macOS update ZIPs, blockmaps and all platform manifests as assets of one draft release in `wengu-app/downloads`, then publish it as the latest stable release. Increase the desktop package version for each release. GitHub workflow artifacts alone do not provide a public update feed. Users of builds predating the updater need to install an updater-enabled build once.
+The source repository’s Actions variable `WENGU_UPDATE_URL` and the local packaging default point to `https://github.com/wengu-app/wengu/releases/latest/download/`. Stage the installers, macOS update ZIPs, blockmaps and all platform manifests as assets of one draft release in `wengu-app/wengu`, then publish it as the latest stable release. Increase the desktop package version for each release. GitHub workflow artifacts alone do not provide a public update feed. Users of builds predating the updater need to install an updater-enabled build once.
 
 ## macOS distribution credentials
 

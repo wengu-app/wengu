@@ -1,12 +1,12 @@
 # Builds the desktop app (apps/desktop) for Linux, macOS and Windows and automatically publishes the release to
-# wengu-app/downloads when triggered on main (unless publish=false). macOS artifacts are Developer ID signed & notarized.
+# wengu-app/wengu when triggered on main (unless publish=false). macOS artifacts are Developer ID signed & notarized.
 name: Desktop builds
 
 on:
   workflow_dispatch:
     inputs:
       publish:
-        description: "Publish release to wengu-app/downloads (only on main)"
+        description: "Publish release to wengu-app/wengu (only on main)"
         type: boolean
         default: true
       notes:
@@ -196,30 +196,33 @@ jobs:
           retention-days: 14
 
   release:
-    name: Publish release (wengu-app/downloads)
+    name: Publish release (wengu-app/wengu)
     needs: build
-    if: ${{ (github.ref == 'refs/heads/main' && inputs.publish != false) || startsWith(github.ref, 'refs/tags/v') }}
+    permissions:
+      contents: write
+    if: ${{ github.repository == 'wengu-app/wengu' && ((github.ref == 'refs/heads/main' && inputs.publish != false) || startsWith(github.ref, 'refs/tags/v')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/download-artifact@v4
         with:
           path: release-assets
           merge-multiple: true
 
-      - name: Publish to wengu-app/downloads
+      - name: Publish to wengu-app/wengu
         env:
-          GH_TOKEN: ${{ secrets.DOWNLOADS_RELEASE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           RELEASE_NOTES: ${{ inputs.notes || '' }}
           GITHUB_REF_TYPE: ${{ github.ref_type }}
           GITHUB_REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          : "${GH_TOKEN:?Missing DOWNLOADS_RELEASE_TOKEN}"
+          : "${GH_TOKEN:?Missing GITHUB_TOKEN}"
           version=$(node -p 'require("./apps/desktop/package.json").version')
           tag="v$version"
 
@@ -228,8 +231,8 @@ jobs:
             exit 1
           fi
 
-          if gh release view "$tag" -R wengu-app/downloads >/dev/null 2>&1; then
-            echo "Release $tag already exists in wengu-app/downloads; bump apps/desktop/package.json version first."
+          if gh release view "$tag" -R wengu-app/wengu >/dev/null 2>&1; then
+            echo "Release $tag already exists in wengu-app/wengu; bump apps/desktop/package.json version first."
             exit 1
           fi
 
@@ -268,7 +271,8 @@ jobs:
             } > "$notes_file"
           fi
 
-          gh release create "$tag" -R wengu-app/downloads \
+          gh release create "$tag" -R wengu-app/wengu \
+            --target "$GITHUB_SHA" \
             --title "温故 $version" \
             --notes-file "$notes_file" \
             --latest \
@@ -276,7 +280,7 @@ jobs:
 
           # Verify the public update feed now serves the new version on all three platforms.
           for manifest in latest.yml latest-mac.yml latest-linux.yml; do
-            first=$(curl -fsSL "https://github.com/wengu-app/downloads/releases/latest/download/$manifest" | head -1 | tr -d '\r')
+            first=$(curl --retry 5 --retry-all-errors -fsSL "https://github.com/wengu-app/wengu/releases/latest/download/$manifest" | sed -n '1p' | tr -d '\r')
             echo "Published $manifest -> $first"
             [ "$first" = "version: $version" ] || { echo "Unexpected published $manifest header: $first"; exit 1; }
           done

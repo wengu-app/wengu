@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
+import { importFixture } from "./helpers.ts";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -7,21 +8,33 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const binary = process.env.WENGU_OFFICIAL_BINARY;
-test.skip(!binary, "Set WENGU_OFFICIAL_BINARY to a server built with VITE_WENGU_OFFICIAL=1");
+base.skip(!binary, "Set WENGU_OFFICIAL_BINARY to a server built with VITE_WENGU_OFFICIAL=1");
 
-test("official accounts sync across devices and keep separate offline collections", async ({ browser, request }) => {
-  const listener = createServer();
-  await new Promise<void>(resolve => listener.listen(0, "127.0.0.1", resolve));
-  const address = listener.address();
-  if (!address || typeof address === "string") throw new Error("No test port");
-  const port = String(address.port);
-  await new Promise<void>(resolve => listener.close(() => resolve()));
-  const dir = mkdtempSync(join(tmpdir(), "wengu-accounts-"));
-  const origin = "http://localhost:" + port;
-  const server = spawn(binary!, [], { env: {
-    ...process.env, PORT: port, WENGU_DATA: dir, WENGU_HOST: "127.0.0.1",
-    WENGU_ACCOUNTS_ORIGIN: origin, WENGU_RELAY_SECRET: "",
-  } });
+const test = base.extend<{ origin: string }>({
+  origin: async ({ request }, use) => {
+    const listener = createServer();
+    await new Promise<void>(resolve => listener.listen(0, "127.0.0.1", resolve));
+    const address = listener.address();
+    if (!address || typeof address === "string") throw new Error("No test port");
+    const port = String(address.port);
+    await new Promise<void>(resolve => listener.close(() => resolve()));
+    const dir = mkdtempSync(join(tmpdir(), "wengu-accounts-"));
+    const origin = "http://localhost:" + port;
+    const server = spawn(binary!, [], { env: {
+      ...process.env, PORT: port, WENGU_DATA: dir, WENGU_HOST: "127.0.0.1",
+      WENGU_ACCOUNTS_ORIGIN: origin, WENGU_RELAY_SECRET: "",
+    } });
+    try {
+      await expect.poll(async () => (await request.get(origin + "/healthz").catch(() => null))?.status()).toBe(204);
+      await use(origin);
+    } finally {
+      server.kill();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+});
+
+test("official accounts sync across devices and keep separate offline collections", async ({ browser, origin }) => {
   const password = randomUUID();
   const phone = await browser.newPage({ locale: "zh-CN", viewport: { width: 390, height: 844 } });
   const laptop = await browser.newPage({ locale: "en-US" });
@@ -37,7 +50,6 @@ test("official accounts sync across devices and keep separate offline collection
     expect(Object.keys((await sent).postDataJSON()).sort()).toEqual(["email", "password"]);
   }
   try {
-    await expect.poll(async () => (await request.get(origin + "/healthz").catch(() => null))?.status()).toBe(204);
     for (const [page, lang, path] of [[phone, "zh", "register"], [laptop, "en", "login"]] as const) {
       await page.goto(origin + "/#/" + path);
       const email = page.locator("input[name=email]");
@@ -64,7 +76,7 @@ test("official accounts sync across devices and keep separate offline collection
     }
     await enter(phone, "Ada@example.invalid", true);
     await expect(phone.getByTestId("sync-token")).toHaveCount(0);
-    await expect(phone.getByTestId("sync")).toContainText("ada@example.invalid");
+    await expect(phone.getByTestId("welcome-create-deck")).toBeVisible();
     const stream = laptop.waitForResponse(r => r.url().endsWith("/api/v1/events") && r.status() === 200);
     await enter(laptop, "ada@example.invalid");
     expect((await stream).headers()["content-type"]).toBe("text/event-stream");
@@ -78,6 +90,7 @@ test("official accounts sync across devices and keep separate offline collection
     await phone.getByTestId("page-back").click();
     await expect(laptop.getByTestId("deck-row")).toContainText("物理", { timeout: 5000 });
     await phone.locator('a[href="#/settings"]').click();
+    await expect(phone.getByTestId("sync")).toContainText("ada@example.invalid");
     await phone.getByTestId("sign-out").click();
     await expect(phone.locator("input[name=password]")).toBeVisible();
     await expect(laptop.getByTestId("deck-row")).toContainText("物理");
@@ -88,6 +101,7 @@ test("official accounts sync across devices and keep separate offline collection
     await enter(phone, "Grace@example.invalid", true);
     await expect(phone.getByTestId("welcome-create-deck")).toBeVisible();
     await expect(phone.getByTestId("deck-row")).toHaveCount(0);
+    await phone.locator('a[href="#/settings"]').click();
     await phone.getByTestId("sign-out").click();
     await expect(phone.locator("input[name=password]")).toBeVisible();
     await enter(phone, "Ada@example.invalid");
@@ -95,7 +109,102 @@ test("official accounts sync across devices and keep separate offline collection
   } finally {
     await phone.close();
     await laptop.close();
-    server.kill();
-    rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("local cards stay private until confirmed and survive copying to a new account", async ({ browser, origin }) => {
+  const page = await browser.newPage({ locale: "zh-CN" });
+  const remote = await browser.newPage({ locale: "zh-CN" });
+  const password = randomUUID();
+  async function submit(p: Page) {
+    await p.locator("input[name=email]").fill("local@example.invalid");
+    await p.locator("input[name=password]").fill(password);
+    await p.locator("form button").click();
+  }
+  try {
+    await page.goto(origin);
+    await page.getByTestId("start-login").click();
+    await page.locator(".start-back").click();
+    await page.getByTestId("start-local").click();
+    await page.getByTestId("welcome-create-deck").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("textbox").fill("本机英语");
+    await dialog.getByRole("button", { name: "创建", exact: true }).click();
+    await page.locator(".stock-card").first().click();
+    await page.getByTestId("add-field-0").locator(".fe-rich").fill("Monday");
+    await page.getByTestId("add-field-1").locator(".fe-rich").fill("星期一");
+    await page.getByTestId("add-note-submit").click();
+    await expect(page.getByTestId("add-field-0").locator(".fe-rich")).toHaveText("");
+    await page.getByTestId("page-back").click();
+    await page.locator('a[href="#/settings"]').click();
+    await page.getByTestId("sync").locator('a[href="#/login"]').click();
+    await page.locator(".account-switch button").click();
+    await submit(page);
+    await expect(page.getByTestId("copy-local")).toBeVisible();
+    await remote.goto(origin + "/#/login");
+    await submit(remote);
+    await expect(remote.getByTestId("welcome-create-deck")).toBeVisible();
+    page.once("dialog", d => d.dismiss());
+    await page.getByTestId("copy-local").click();
+    await expect(page.getByTestId("copy-local")).toBeVisible();
+    page.once("dialog", d => d.accept());
+    await page.getByTestId("copy-local").click();
+    await expect(page.getByTestId("deck-row")).toContainText("本机英语");
+    await expect(remote.getByTestId("deck-row")).toContainText("本机英语", { timeout: 10000 });
+    await page.locator('a[href="#/settings"]').click();
+    await page.getByTestId("sign-out").click();
+    await page.locator(".start-back").click();
+    await expect(page.getByTestId("deck-row")).toContainText("本机英语");
+  } finally {
+    await page.close();
+    await remote.close();
+  }
+});
+
+test("a failed first download stays on recovery until the account is checked", async ({ browser, origin }) => {
+  const page = await browser.newPage({ locale: "zh-CN", serviceWorkers: "block" });
+  try {
+    await page.route("**/api/v1/head", route => route.abort());
+    await page.goto(origin + "/#/register");
+    await page.locator("input[name=email]").fill("retry@example.invalid");
+    await page.locator("input[name=password]").fill(randomUUID());
+    await page.locator("form button").click();
+    const retry = page.getByRole("button", { name: "重试" });
+    await expect(retry).toBeVisible();
+    await expect(page.getByTestId("welcome-create-deck")).toHaveCount(0);
+    await page.reload();
+    await expect(retry).toBeVisible();
+    await page.unroute("**/api/v1/head");
+    await retry.click();
+    await expect(page.getByTestId("welcome-create-deck")).toBeVisible();
+    await expect(page.getByTestId("start-login")).toHaveCount(0);
+  } finally { await page.close(); }
+});
+
+test("over-quota imports stay local and show the limit before uploading a file", async ({browser, origin}) => {
+  const page = await browser.newPage({ locale: "zh-CN", serviceWorkers: "block" });
+  try {
+    const writes: string[] = [];
+    await page.route("**/api/v1/head", async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), mediaBytes: 100_000_000 } });
+    });
+    page.on("request", request => {
+      if (request.method() === "PUT" || request.url().endsWith("/commits")) writes.push(request.url());
+    });
+    await page.goto(origin + "/#/register");
+    await page.locator("input[name=email]").fill("quota@example.invalid");
+    await page.locator("input[name=password]").fill(randomUUID());
+    await page.locator("form button").click();
+    await expect(page.getByTestId("welcome-create-deck")).toBeVisible();
+    await importFixture(page, "full-latest.apkg", false);
+    await expect(page.getByTestId("import-summary").getByRole("alert")).toContainText("附件总量超过 100 MB，暂不支持同步");
+    await page.keyboard.press("Escape");
+    await page.reload();
+    await expect(page.getByTestId("deck-row").first()).toBeVisible();
+    await page.locator('a[href="#/settings"]').click();
+    await expect(page.getByTestId("sync")).toContainText("100.0 / 100 MB");
+    await expect(page.getByTestId("sync")).toContainText("卡组已保存在本机");
+    expect(writes).toEqual([]);
+  } finally { await page.close(); }
 });

@@ -8,7 +8,7 @@ import { stockNoteType } from "../engine/defaults.js";
 import { cardCount, isImageOcclusion } from "../make.js";
 import { FIELD_SEP, noteTypeToPublic, type ItemRow } from "../engine/rows.js";
 import { RATING_NAMES } from "../engine/scheduler.js";
-import type { BrowseQuery, DeckNode, QueueCounts, Rating, StudyState } from "../types.js";
+import type { BrowseQuery, DeckNode, DeckPlan, QueueCounts, Rating, StudyState } from "../types.js";
 import { fixture } from "./fixture.js";
 
 interface Edit {
@@ -26,6 +26,7 @@ interface Edit {
 
 export type Command =
   | { op: "home" | "undo" | "restore" }
+  | { op: "plan"; deckId: number; plan: DeckPlan }
   | { op: "stats"; deckId?: number }
   | { op: "rename" | "deleteDeck"; deckId: number; name?: string }
   | { op: "delete" | "unbury"; id: number }
@@ -173,11 +174,11 @@ export class MobileCollection {
     const symbols = ["character.ja", "textformat", "leaf", "building.columns"];
     const decks = flat.map(d => {
       const cover = Object.keys(fixture).indexOf(d.name) + 1;
-      return { id: d.id, name: d.name, counts: counts(d.counts), total: d.totalItems,
+      return { id: d.id, name: d.name, plan: d.plan, limitedReviews: d.limitedReviews, hasChildren: d.children.length > 0, counts: counts(d.counts), total: d.totalItems,
         cover, symbol: symbols[cover - 1] ?? "bookmark" };
     });
-    if (!decks.length) decks.push({ id: 0, name: "默认卡组", cover: 0, symbol: "bookmark", counts: counts(state.counts), total: 0 });
-    return { decks, createdId, types: this.types(), tags: this.e.listTags(), undo: this.e.undoInfo()?.label ?? null, total: roots.reduce((n, d) => n + d.totalItems, 0), counts: counts(state.counts),
+    if (!decks.length) decks.push({ id: 0, plan: null, limitedReviews: 0, hasChildren: false, name: "默认卡组", cover: 0, symbol: "bookmark", counts: counts(state.counts), total: 0 });
+    return { decks, limitedReviews: roots.reduce((n, d) => n + d.limitedReviews, 0), createdId, types: this.types(), tags: this.e.listTags(), undo: this.e.undoInfo()?.label ?? null, total: roots.reduce((n, d) => n + d.totalItems, 0), counts: counts(state.counts),
       question: state.card ? plain(this.e.renderItem(state.card.item.id).question) : null, nextDue: state.nextLearningDueAt };
   }
 
@@ -304,7 +305,7 @@ export class MobileCollection {
     const memory = info?.memory;
     const raw = c && content(c.knowledgePoint.fields);
     const rich = !!(c && (nt?.name !== "温故 · 双面" || raw?.rich || c.presentation.kind === "visual-component" || template?.media.length || /\\\(|\\\[/.test(template?.question ?? "")));
-    return { token, done, rich, flag: c?.item.flag ?? 0, typeId: c?.knowledgePoint.noteTypeId ?? 0,
+    return { token, done, limitedReviews: state.limitedReviews, rich, flag: c?.item.flag ?? 0, typeId: c?.knowledgePoint.noteTypeId ?? 0,
       why: info ? [
         info.presetName + " · 目标记住率 " + percent(info.desiredRetention),
         memory ? `稳定性 ${memory.stability.toFixed(2)} 天 · 难度 ${memory.difficulty.toFixed(2)}` : "新卡，尚无记忆数据",
@@ -325,6 +326,11 @@ export class MobileCollection {
       switch (cmd.op) {
         case "open": this.initialize(!!cmd.testing); return this.home();
         case "home": return this.home();
+        case "plan":
+          if (cmd.plan.day !== e.timing().today) throw Error("已进入新的学习日，请重新打开学习计划。");
+          e.saveDeckPlan(cmd.deckId, cmd.plan);
+          this.session = undefined;
+          return this.home();
         case "browse": return this.browse(cmd.deckId, cmd.query, cmd.offset, cmd.filter);
         case "stats": return this.report(cmd.deckId);
         case "sync": this.flow = exchange(e, cmd.space); return this.step();

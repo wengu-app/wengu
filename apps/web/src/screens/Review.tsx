@@ -43,7 +43,7 @@ type View =
       counts: QueueCounts;
       undoLabel: string | null;
     }
-  | { kind: "done"; counts: QueueCounts; nextLearningDueAt: number | null; undoLabel: string | null; stats: Stats | null }
+  | { kind: "done"; limitedReviews: number; counts: QueueCounts; nextLearningDueAt: number | null; undoLabel: string | null; stats: Stats | null }
   | { kind: "error"; message: string };
 
 const SHORTCUT_KEY_MAP: Partial<Record<ShortcutKey, string>> = {
@@ -172,7 +172,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
       }
       ctl.current?.clear();
       audio.stop();
-      setView({ kind: "done", counts: s.counts, nextLearningDueAt: s.nextLearningDueAt, undoLabel: s.undoLabel, stats: null });
+      setView({ kind: "done", limitedReviews: s.limitedReviews, counts: s.counts, nextLearningDueAt: s.nextLearningDueAt, undoLabel: s.undoLabel, stats: null });
       const stats = await db.stats({ days: 1 }).catch(() => null);
       setView((v) => (v.kind === "done" ? { ...v, stats } : v));
     },
@@ -711,8 +711,8 @@ function Done({ view, onExit }: { view: Extract<View, { kind: "done" }>; onExit(
       <span className="done-mark" aria-hidden="true">
         <Icon name="check" size={22} />
       </span>
-      <h1 className="done-title">{t("review.doneTitle")}</h1>
-      <p className="done-body">{t("review.doneBody")}</p>
+      <h1 className="done-title">{t(view.limitedReviews ? "plan.finished" : "review.doneTitle")}</h1>
+      <p className="done-body">{view.limitedReviews ? t("plan.limited", { n: view.limitedReviews }) : t("review.doneBody")}</p>
       {view.stats && view.stats.today.reviews > 0 && (
         <div className="done-tiles">
           <div className="done-tile">

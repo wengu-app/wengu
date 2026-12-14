@@ -89,7 +89,7 @@ body {
 }
 html:lang(en) body { font-family: "Allo Friendly", var(--font-sans); }
 /* Allo's optical sizing already tightens the spacing at display sizes. */
-html:lang(en) :is(.welcome-title, .page-title) { letter-spacing: normal; }
+html:lang(en) :is(.start-inner h1, .page-title) { letter-spacing: normal; }
 h1, h2, h3 { margin: 0; font-weight: 600; line-height: 1.3; }
 p { margin: 0; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -698,59 +698,44 @@ button.blk-more { border: 0; background: none; cursor: pointer; }
 }
 
 /* ---------------------------------------------------------------- welcome */
-.welcome { min-height: 100%; display: grid; place-items: center; padding: 40px 24px; }
-.welcome-inner { max-width: 780px; width: 100%; }
-.welcome-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
-.welcome-title { font-size: clamp(26px, 3.2vw, 34px); font-weight: 600; letter-spacing: -0.02em; }
-.welcome-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.welcome-option {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  padding: clamp(20px, 2.5vw, 28px);
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-lg);
-  background: var(--c-surface);
+.start-page {
+  display: grid; place-items: center; min-height: 100%;
+  padding: clamp(24px, 6vh, 60px) clamp(18px, 5vw, 40px);
 }
-.welcome-option > svg { color: var(--c-accent); margin-bottom: 4px; }
-.welcome-option h2 { font-size: 17px; }
-.welcome-option p { color: var(--c-muted); font-size: 13.5px; line-height: 1.6; margin-bottom: auto; }
-.welcome-option .btn { margin-top: 10px; }
-.welcome-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-@media (max-width: 680px) { .welcome-options { grid-template-columns: 1fr; } }
-
-/* Web onboarding uses the same heading and action sizes for all three choices. */
-.welcome-web .welcome-option {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
-  grid-template-rows: auto 1fr auto;
-  align-items: center;
-  gap: 10px;
-  padding: clamp(20px, 2.5vw, 26px);
+.start-inner { width: min(100%, 404px); min-width: 0; text-align: center; animation: fade-in var(--fast); }
+.start-inner h1 { font-size: clamp(25px, 3vw, 29px); font-weight: 640; line-height: 1.35; text-wrap: balance; }
+.start-inner > p { font-size: 14px; color: var(--c-muted); line-height: 1.7; margin: 10px 0 25px; text-wrap: balance; }
+.start-art { display: block; margin: 0 auto 20px; width: clamp(142px, 25vh, 202px); height: auto; }
+.start-choice {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center;
+  gap: 14px; text-align: left; width: 100%; padding: 17px;
+  border-radius: 14px; color: var(--c-ink); background: var(--c-surface);
+  border: 1px solid var(--c-line); cursor: pointer; margin-top: 13px;
+  transition: background var(--fast), border-color var(--fast);
 }
-.welcome-web .welcome-option > svg { width: 22px; height: 22px; margin: 0; }
-.welcome-web .welcome-option > :not(svg, h2) { grid-column: 1 / -1; }
-.welcome-web .welcome-option p { font-size: 14px; line-height: 1.65; text-wrap: balance; }
-.welcome-web .welcome-option .btn { margin: 0; font-size: 14px; }
-.welcome-web .welcome-option > :is(.btn, .welcome-actions, .sync-form) { margin-top: 6px; }
-.welcome-web .welcome-option > .btn { justify-self: start; }
-.welcome-web .welcome-actions .btn-quiet { padding-inline: 8px; }
-.welcome-web .sync-section { margin-bottom: 16px; }
-.welcome-web .sync-form { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
-.welcome-web .sync-form [role="alert"] { color: var(--c-again); }
-@media (max-width: 680px) {
-  .welcome-web { padding: 24px 16px; }
-  .welcome-web .welcome-head { margin-bottom: 18px; }
-  .welcome-web .welcome-options { gap: 12px; }
-  .welcome-web .sync-section { margin-bottom: 12px; }
-  .welcome-web .welcome-option { gap: 8px; padding: 18px; }
-  .welcome-web .welcome-option .btn { min-height: 44px; }
-  .welcome-web .sync-form .btn { padding-inline: 12px; }
+.start-choice strong { font-size: 16px; line-height: 1.5; font-weight: 600; }
+.start-choice small { display: block; margin-top: 4px; line-height: 1.55; font-size: 13px; color: var(--c-muted); }
+.start-choice svg:last-child { opacity: .72; }
+.start-choice.primary { color: white; background: #af4024; border-color: #af4024; }
+.start-choice.primary small { color: #ffede5; }
+.start-choice:hover { border-color: var(--c-accent); }
+.start-choice.primary:hover { background: #9e371e; }
+.start-link, .start-back {
+  display: block; width: fit-content; margin: 12px auto 0; padding: 10px;
+  background: transparent; border: 0; color: var(--c-accent); font-size: 14px; cursor: pointer;
 }
-@media (max-width: 359px) {
-  .welcome-web .sync-form { grid-template-columns: 1fr; }
-  .welcome-web .welcome-option { padding: 16px; }
+.start-back { margin: 0 auto 6px 0; padding-inline: 0; color: var(--c-muted); }
+.start-back::before { content: "‹ "; }
+.start-link:hover, .start-back:hover { text-decoration: underline; }
+.start-link + .start-link { margin-top: 0; }
+.start-inner .sync-form { text-align: left; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.start-inner .sync-form .input, .start-inner .sync-form .btn { height: 47px; font-size: 16px; }
+.start-inner .sync-form [role="alert"] { color: var(--c-again); font-size: 14px; }
+.account-server { border-top: 1px solid var(--c-line); width: 100%; text-align: center; padding: 16px 0 0; }
+@media (max-width: 430px) {
+  .start-choice { gap: 11px; padding: 15px 13px; }
+  .start-choice small { font-size: 12.5px; }
+  .start-inner > p { font-size: 13px; }
 }
 
 .dropzone { position: fixed; inset: 0; z-index: 50; background: var(--c-scrim); display: grid; place-items: center; padding: 24px; animation: fade-in var(--fast); }
@@ -1645,7 +1630,6 @@ dialog .set-section > .set-row:first-child { padding-top: 0; }
 .deck-danger { display: flex; padding-top: 4px; }
 
 /* Self-hosted sync */
-.welcome-sync { display: flex; width: fit-content; margin: 18px auto 0; font-size: 13px; }
 .sync-section .set-name { overflow-wrap: anywhere; }
 .sync-form { display: grid; align-items: end; grid-template-columns: repeat(auto-fit,minmax(min(100%,190px),1fr)) auto; gap: 12px; }
 .sync-form .set-intro, .sync-form [role="alert"] { grid-column: 1/-1; margin-bottom: 0; }
@@ -1724,4 +1708,26 @@ dialog .set-section > .set-row:first-child { padding-top: 0; }
 .voice-error { font-size: 13px; color: var(--c-accent); margin-top: 8px; }
 @media (pointer: coarse) {
   .fe-tools .tool { min-height: 34px; min-width: 32px; }
+}
+
+/* Deck study plan */
+.study-plan { max-width: 468px; }
+.study-plan section { padding-top: 16px; }
+.study-plan section + section { border-top: 1px solid var(--c-line); margin-top: 18px; padding-top: 10px; }
+.study-plan h3 { font-size: 15px; font-weight: 600; }
+.study-plan p, .plan-status { font-size: 13px; line-height: 1.55; color: var(--c-muted); overflow-wrap: anywhere; }
+.study-plan p[role=alert] { color: var(--c-again); }
+.plan-field, .plan-row { display: flex; align-items: center; justify-content: space-between; min-height: 44px; gap: 8px; font-size: 14px; }
+.plan-field label { flex: 1; }
+.plan-field input { width: 86px; padding: 6px 8px; border: 1px solid var(--c-line-strong); border-radius: 7px; text-align: right; color: var(--c-ink); background: var(--c-bg); font-size: 16px; }
+.plan-field input:disabled { opacity: .5; }
+.plan-field button { color: var(--c-accent); }
+.plan-status { margin-top: 8px; }
+.deck-plan-link { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--c-muted); cursor: pointer; background: none; padding: 6px 0; border: 0; }
+.deck-plan-link:hover { color: var(--c-accent); }
+@media (max-width: 640px) {
+  .deck-acts { width: 100%; gap: 6px; }
+  .deck-acts .btn { flex: auto; padding-inline: 8px; }
+  .deck-acts kbd { display: none; }
+  .deck-plan-link { min-height: 40px; text-align: start; }
 }

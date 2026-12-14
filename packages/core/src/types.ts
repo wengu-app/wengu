@@ -208,7 +208,22 @@ export interface QueueCounts {
   review: number;
 }
 
+/** Effective limits for one normal deck. Today's limits include cards already studied. */
+export interface DeckPlan {
+  day: number;
+  newPerDay: number;
+  reviewsPerDay: number;
+  retentionPercent: number;
+  newToday: number;
+  reviewsToday: number;
+  newStudied: number;
+  reviewStudied: number;
+}
+
 export interface DeckNode {
+  plan: DeckPlan | null;
+  /** Due reviews omitted by this deck's or its children's limits. */
+  limitedReviews: number;
   id: Id;
   /** Full name, components separated by "::". */
   name: string;
@@ -321,6 +336,8 @@ export interface ReviewCard {
 }
 
 export interface StudyState {
+  /** At the end of the queue, how many reviews are still due but capped. */
+  limitedReviews: number;
   /** Deck being studied (null = whole collection). */
   deckId: Id | null;
   /** Remaining today in the studied deck, including the current card. */
@@ -617,13 +634,14 @@ export interface MediaInfo {
  */
 export interface WenguApi {
   syncStart(head: import("./sync.js").SyncHead): import("./sync.js").SyncHead;
-  syncPrepare(): import("./sync.js").SyncBatch | null;
+  syncPrepare(rejectedImport?: string): import("./sync.js").SyncBatch | null;
   syncApply(batch: import("./sync.js").SyncBatch): Promise<boolean>;
   syncBlob(hash: string, data?: Uint8Array): Promise<Uint8Array | null>;
   info(): CollectionInfo;
 
   // decks & presets
   deckTree(): DeckNode[];
+  saveDeckPlan(deckId: Id, plan: DeckPlan): void;
   createDeck(name: string): Id;
   renameDeck(id: Id, newName: string): void;
   listPresets(): DeckPreset[];

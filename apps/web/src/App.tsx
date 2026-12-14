@@ -1,4 +1,6 @@
-import { useAutoSync } from "./lib/sync.ts";
+import { accounts, startedKey } from "./lib/account.ts";
+import { Account } from "./screens/Account.tsx";
+import { useSyncState, useAutoSync } from "./lib/sync.ts";
 import { DesktopUpdate } from "./ui/DesktopUpdate.tsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Id, WenguClient } from "@wengu/core";
@@ -74,10 +76,23 @@ function Shell() {
   const t = useT();
   const empty = info.counts.knowledgePoints === 0 && info.counts.decks === 0;
   const focus = route.name === "review";
+  const { config, restoring } = useSyncState();
+  const [chosen, setChosen] = useState(() => localStorage.getItem(startedKey) === "1");
+  const chooseLocal = () => {
+    localStorage.setItem(startedKey, "1");
+    setChosen(true);
+  };
+  useEffect(() => {
+    if ((!empty || config) && !chosen) chooseLocal();
+  }, [chosen, empty, config]);
+  const signIn = accounts && !config && ["#/login", "#/register"].includes(location.hash);
+  const server = !config && location.hash === "#/server";
+  const first = !chosen && !config && empty;
+  const gate = signIn || server || (route.name === "decks" && first) || (restoring && route.name !== "settings");
 
   // "/" opens Browse with the search box focused, like the search field in the top bar; "A" opens Make (as in Anki).
   useEffect(() => {
-    if (focus) return;
+    if (focus || gate) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const tgt = e.target as HTMLElement | null;
@@ -95,7 +110,7 @@ function Shell() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [focus, route.name]);
+  }, [focus, gate, route.name]);
 
   return (
     <div className={`shell ${focus ? "shell-focus" : ""}`} data-desktop={host.shell ? "" : undefined}>
@@ -116,7 +131,7 @@ function Shell() {
               )}
             </a>
             <span className="spacer" />
-            <div className="topbar-actions">
+            {!gate && <div className="topbar-actions">
               {route.name !== "make" && (
                 <a className="btn btn-quiet btn-small top-make" href={routeHash({ name: "make", deckId: null })} aria-label={t("nav.make")} title={`${t("nav.make")} (A)`}>
                   <Icon name="plus" size={16} />
@@ -126,12 +141,13 @@ function Shell() {
               )}
               <DesktopUpdate />
               <TopLink route={{ name: "settings" }} icon="settings" label="nav.settings" />
-            </div>
+            </div>}
           </nav>
         </header>
       )}
       <main className="main" id="main">
-        <Screen route={route} empty={empty} />
+        {signIn ? <Account /> : gate ? <Welcome first={first} server={server} chooseLocal={chooseLocal} /> :
+          <Screen route={route} empty={empty} />}
       </main>
     </div>
   );

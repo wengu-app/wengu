@@ -31,12 +31,12 @@ let pool: PoolUtil | null = null;
 let journalBuffered = false;
 let releaseLock: (() => void) | null = null;
 
-/** Holds a Web Lock for as long as the database is open, so a second tab fails fast with a clear message. */
-async function acquireLock(): Promise<void> {
+/** Holds a Web Lock for as long as this library is open. Copying between two libraries uses one worker per directory. */
+async function acquireLock(suffix: string): Promise<void> {
   const locks = (navigator as Navigator & { locks?: LockManager }).locks;
   if (!locks) return;
   await new Promise<void>((resolve, reject) => {
-    void locks.request(LOCK_NAME, { ifAvailable: true }, (lock) => {
+    void locks.request(LOCK_NAME + suffix, { ifAvailable: true }, (lock) => {
       if (!lock) {
         reject(new Error("Wengu is already open in another tab or window. Close it there, then reload."));
         return undefined;
@@ -61,7 +61,7 @@ export async function openEngine(options: OpenOptions): Promise<Engine> {
   }
   if (options.profileId && !/^[0-9a-f]{32}$/.test(options.profileId)) throw new Error("Invalid profile");
   const suffix = options.profileId ? "-" + options.profileId : "";
-  await acquireLock();
+  await acquireLock(suffix);
   try {
     pool ??= await sqlite3.installOpfsSAHPoolVfs({ name: VFS_NAME, directory: VFS_DIR + suffix, initialCapacity: 6 });
     if (!journalBuffered) { bufferRollbackJournal(sqlite3, VFS_NAME); journalBuffered = true; }

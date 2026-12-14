@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { DailyReviewCount, DeckNode, Id, Stats } from "@wengu/core";
 
+import { StudyPlan } from "./StudyPlan.tsx";
 import { navigate, routeHash, useApp } from "../lib/app.tsx";
 import { formatNumber } from "../lib/format.ts";
 import { useLang, useT, type Lang, type Translate } from "../lib/i18n.ts";
@@ -63,6 +64,8 @@ export function Decks() {
   }, [load, version]);
 
   const roots = tree ? visibleRoots(tree) : [];
+  const [planning, setPlanning] = useState<DeckNode | null>(null);
+  const limited = roots.reduce((n, d) => n + d.limitedReviews, 0);
   const due = roots.reduce((a, d) => a + dueOf(d), 0);
   const heatmapWeeks = useHeatmapWeeks();
 
@@ -95,13 +98,15 @@ export function Decks() {
 
   return (
     <div className="page page-home">
+      {planning && <StudyPlan deck={planning} close={() => setPlanning(null)} />}
       <div className="home-overview blk">
         <section className={`hero-quiet ${due ? "" : "is-clear"}`}>
           <p className="kicker">{t(due ? "home.dueToday" : "home.todayDone")}</p>
           <p className="hero-num">
             <b>{n(due)}</b>
-            <span>{due ? t("home.dueSub", { min: n(minutes) }) : t("home.doneSub")}</span>
+            <span>{due ? t("home.dueSub", { min: n(minutes) }) : t(limited ? "plan.left" : "home.doneSub")}</span>
           </p>
+          {limited > 0 && <p className="plan-status">{t("plan.limited", { n: n(limited) })}</p>}
           <p className="hero-breakdown">
             <span className={sum.new ? "" : "is-zero"}>
               {t("decks.new")} <b className="mono">{n(sum.new)}</b>
@@ -190,6 +195,7 @@ export function Decks() {
               deck={d}
               depth={0}
               color={deckColor(d.name)[0]}
+              onPlan={setPlanning}
               onRename={(deck) => setDialog({ kind: "rename", deck })}
               onExport={(id) => openExport(id)}
             />
@@ -269,7 +275,7 @@ function ReviewHeatmap({ history, weeks, t, lang }: { history: DailyReviewCount[
   );
 }
 
-function DeckRows(props: { deck: DeckNode; depth: number; color: string; onRename(d: DeckNode): void; onExport(id: Id): void }) {
+function DeckRows(props: { deck: DeckNode; depth: number; color: string; onPlan(d: DeckNode): void; onRename(d: DeckNode): void; onExport(id: Id): void }) {
   const { deck, depth } = props;
   const t = useT();
   const lang = useLang();
@@ -323,6 +329,7 @@ function DeckRows(props: { deck: DeckNode; depth: number; color: string; onRenam
             items={[
               { label: t("decks.study"), onSelect: () => navigate({ name: "review", deckId: deck.id }) },
               { label: t("decks.browse"), onSelect: () => navigate({ name: "browse", deckId: deck.id, noteId: null }) },
+              ...(deck.plan ? [{ label: t("plan.title"), onSelect: () => props.onPlan(deck) }] : []),
               { label: t("common.rename"), onSelect: () => props.onRename(deck) },
               { label: t("decks.export"), onSelect: () => props.onExport(deck.id) },
             ]}

@@ -115,6 +115,7 @@ corepack pnpm --filter @wengu/web test
 - 本机是 4 核 8G。**性能测量必须串行、在空闲时跑**（先看 `uptime`）；多个 agent 并行跑测试会把负载顶到 15 以上，延迟数字不可信。
 - 不要为了通过而改延迟阈值（100 毫秒）、样本数或卡组规模。
 - Linux 上的 Electron 测试需要 `WENGU_TEST_NO_SANDBOX=1`。
+- 如果 `git config --local --get wengu.desktopTestHost` 有值，上面的桌面测试命令会通过 SSH 在 Linux 虚拟屏幕上执行。单测文件也走同一入口，例如 `corepack pnpm --filter @wengu/desktop test tests/review-kill.spec.ts`。避免直接运行桌面端的 `playwright test`，远端失败时不要自动改在本机启动 Electron。新文件需先用 `git add -N` 标记才能随差异同步。
 
 ### 桌面打包
 
@@ -129,9 +130,9 @@ corepack pnpm --filter @wengu/web test
 
 ### 桌面发版和应用内更新
 
-已安装的应用从 `https://github.com/wengu-app/downloads/releases/latest/download/` 读取 `latest.yml`、`latest-mac.yml`、`latest-linux.yml`，地址在打包时写进包里（CI 变量 `WENGU_UPDATE_URL`，`scripts/package.mjs` 有同样的默认值）。0.1.1 是第一个带更新功能的版本，更早的版本要手动装一次。
+从 0.1.9 起，桌面端从 `https://github.com/wengu-app/wengu/releases/latest/download/` 读取 `latest.yml`、`latest-mac.yml`、`latest-linux.yml`，地址在打包时写进包里（CI 变量 `WENGU_UPDATE_URL`，`scripts/package.mjs` 有同样的默认值）。0.1.1 是第一个带更新功能的版本，更早的版本要手动装一次。
 
-发一个新版本（三平台打包通过后由 `desktop.yml` 的 `release` job 自动发布到 `wengu-app/downloads`，使用 Secret `DOWNLOADS_RELEASE_TOKEN`）：
+每次发版都包含桌面端。发一个新版本（三平台打包通过后由 `desktop.yml` 的 `release` job 自动发布到 `wengu-app/wengu`，仅发布任务使用自带的 `GITHUB_TOKEN` 写入 Release）：
 
 ```sh
 # 1. 升版本号（apps/desktop/package.json 的 version），提交并推送
@@ -145,14 +146,14 @@ gh run watch <run-id> --exit-status
 ```
 
 - `release` job 会自动校验全部 15 个产物、三个 `latest*.yml` 的版本号以及文件名无空格，发布为正式版 `--latest`，并在发布后用 `curl` 校验更新地址的三个 `latest*.yml` 版本号已更新。
-- GitHub Actions 额度不足时，可在本机 macOS 直接构建、Developer ID 签名、公证并发布 macOS 版（arm64 + x64）到 `wengu-app/downloads`：
+- GitHub Actions 额度不足时，可在本机 macOS 直接构建、Developer ID 签名、公证并发布 macOS 版（arm64 + x64）到 `wengu-app/wengu`：
   ```sh
   # 使用本机钥匙串里的 Developer ID Application 证书 + App Store Connect API 密钥（或 APPLE_KEYCHAIN_PROFILE）
   APPLE_API_KEY=/绝对路径/AuthKey_XXXX.p8 APPLE_API_KEY_ID=XXXX APPLE_API_ISSUER=XXXX \
     ./apps/desktop/scripts/release-mac-local.sh
   # 仅本地验证打包公证不发布：加 --no-publish
   ```
-- 仅在 `main` 分支或推送 `v*` tag（需与 `apps/desktop/package.json` 版本一致）时才会触发自动发布；若目标版本 tag 已存在于 `wengu-app/downloads`，`release` job 会直接报错退出，避免覆盖已发布的版本。
+- 仅在 `main` 分支或推送 `v*` tag（需与 `apps/desktop/package.json` 版本一致）时才会触发自动发布；若目标版本 Release 已存在于 `wengu-app/wengu`，`release` job 会直接报错退出，避免覆盖已发布的版本。
 - 应用启动 15 秒后检查一次，之后每 6 小时一次，"帮助 → 检查更新…"立即检查。
 - 本机验证（只能测 Linux）：本机没有 FUSE 2，AppImage 用 `APPIMAGE_EXTRACT_AND_RUN=1` 运行，再加 `DISPLAY=:1 --no-sandbox`；更新后重启的进程不会带上原来的命令行参数（包括 `--user-data-dir`），会用默认数据目录 `~/.config/Wengu`。
 

@@ -18,6 +18,7 @@ if (window.top === window && allowed && location.origin === allowed) {
       if (!navigator.userActivation.isActive) throw new Error("Recording requires a user gesture");
       return ipcRenderer.invoke("wengu:voice");
     },
+    account: (input: unknown) => ipcRenderer.invoke("wengu:account", input),
     sync: (request: unknown) => ipcRenderer.invoke("wengu:sync", request),
     watchRevisions(config: unknown, notify: (rev: number | null) => void) {
       const id = ++subscription;

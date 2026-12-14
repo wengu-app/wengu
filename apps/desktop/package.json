@@ -1,7 +1,7 @@
 {
   "name": "@wengu/desktop",
   "productName": "Wengu",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "private": true,
   "description": "Wengu (温故) desktop app: the web app in an Electron shell",
   "homepage": "https://wengu.dev",
@@ -22,7 +22,7 @@
     "dist:linux": "corepack pnpm run build && node scripts/package.mjs --linux --x64",
     "dist:mac": "corepack pnpm run build && node scripts/package.mjs --mac",
     "dist:win": "corepack pnpm run build && node scripts/package.mjs --win --x64",
-    "test": "node scripts/build.mjs && playwright test",
+    "test": "node scripts/test.mjs",
     "test:packaged": "playwright test",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "icons": "node scripts/icons.mjs",

@@ -140,3 +140,16 @@ it("previews a draft without seeding sync data and can move or pause just the re
   call({ op: "item", action: "resume", id });
   expect(call({ op: "start", deckId }).card.id).toBe(id);
 });
+
+it("reports an over-limit import before uploading any file and keeps it available offline", async () => {
+  const a = await setup();
+  const space = crypto.randomUUID();
+  await a.call({op:"media", name:"image.png", body:"AP8Eggc="});
+  a.call({op:"save", card:{id:0, deckId:0, question:"picture", answer:"water", rich:false, note:"", suspended:false}});
+  await a.call({op:"sync",space});
+  const probe = await a.call({op:"resume",response:{status:200,body:JSON.stringify({space,rev:0,tip:"",mediaBytes:100_000_000})}});
+  expect(probe.request.method).toBe("HEAD");
+  await expect(a.call({op:"resume",response:{status:404,body:""}})).rejects.toThrow("附件总量超过 100 MB，暂不支持同步");
+  expect(a.engine.info().counts.reviewItems).toBe(1);
+  expect(a.engine.syncPrepare()?.changes.some(c=>c[0]==="media")).toBe(true);
+});

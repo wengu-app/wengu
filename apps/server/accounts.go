@@ -46,6 +46,9 @@ type account struct {
 	Salt, Hash string
 	Sessions   []session
 	api        http.Handler
+	collection *store
+	rateMu     sync.Mutex
+	next       time.Time
 	dir        string
 }
 type bucket struct {
@@ -67,8 +70,10 @@ type budget struct {
 	used int64
 }
 type quota struct {
-	disk *budget
-	used int64
+	objects int
+	history int64
+	disk    *budget
+	used    int64
 }
 
 // Keep the host budget separate from the account's media allowance.
@@ -97,20 +102,28 @@ func (q *quota) release(media, local int64) {
 func (a *accounts) mount(u *account, s *store) error {
 	q := &quota{disk: &a.disk}
 	var disk int64
-	err := a.db.QueryRow(`SELECT coalesce(sum(size),0),coalesce(sum(cost),0) +
+	err := a.db.QueryRow(`SELECT count(*),coalesce(sum(size),0),coalesce(sum(cost),0),
         (SELECT coalesce(sum(cost),0) FROM revisions WHERE space=?)
-        FROM media WHERE space=?`, u.Space, u.Space).Scan(&q.used, &disk)
+        FROM media WHERE space=?`, u.Space, u.Space).Scan(&q.objects, &q.used, &disk, &q.history)
 	if err != nil {
 		return err
 	}
+	var p progress
+	if err := a.db.QueryRow("SELECT coalesce(max(id),''),count(*),coalesce(sum(length(cast(data as blob))),0) FROM fragments WHERE space=?", u.Space).Scan(&p.ID, &p.Next, &s.staged); err != nil {
+		return err
+	}
+	if p.Next > 0 {
+		s.partial = &p
+	}
 	a.disk.Lock()
-	a.disk.used += disk
+	a.disk.used += disk + q.history + s.staged
 	a.disk.Unlock()
 	s.quota = q
 	s.authorized = func(r *http.Request) bool {
 		current, _ := a.current(r, false)
 		return current == u
 	}
+	u.collection = s
 	u.api = s.routes()
 	a.byEmail[u.Email] = u
 	a.spaces[u.Space] = u
@@ -184,8 +197,7 @@ func derive(pass, salt string) string {
 	return hex.EncodeToString(b)
 }
 func (u *account) persistSessions(next []session) error {
-	copy := *u
-	copy.Sessions = next
+	copy := account{profile: u.profile, Salt: u.Salt, Hash: u.Hash, Sessions: next}
 	raw, err := json.Marshal(&copy)
 	if err != nil {
 		return err
@@ -387,6 +399,9 @@ func (a *accounts) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(401)
 		return
 	}
+	if !u.pace(w, r) {
+		return
+	}
 	if r.Method == "PUT" || r.Method == "POST" {
 		select {
 		case a.uploads <- struct{}{}:
@@ -397,11 +412,6 @@ func (a *accounts) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(429)
 			return
 		}
-		size := int64(32 << 20)
-		if r.Method == "POST" {
-			size = 8 << 20
-		}
-		r.Body = http.MaxBytesReader(w, r.Body, size)
 	}
 	u.api.ServeHTTP(w, r)
 }

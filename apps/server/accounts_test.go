@@ -80,6 +80,18 @@ func TestAccounts(t *testing.T) {
 	webCall(t, a, device{first.space, second.cookie}, "GET", "head", "", 401)
 	hash := digest("attachment")
 	webCall(t, a, first, "PUT", "blobs/"+hash, "attachment", 204)
+	for _, check := range []struct {
+		user device
+		want int64
+	}{{first, int64(len("attachment"))}, {second, 0}} {
+		var head struct {
+			MediaBytes *int64 `json:"mediaBytes"`
+		}
+		response := webCall(t, a, check.user, "GET", "head", "", 200)
+		if json.Unmarshal(response.Body.Bytes(), &head) != nil || head.MediaBytes == nil || *head.MediaBytes != check.want {
+			t.Fatal("incorrect attachment usage for account")
+		}
+	}
 	webCall(t, a, second, "GET", "blobs/"+hash, "", 404)
 	webCall(t, a, second, "HEAD", "blobs/"+hash, "", 404)
 	b := fmt.Sprintf(`{"v":1,"space":"%s","id":"00000000-0000-4000-8000-000000000001","base":0,"parent":"","changes":[["tags","example",null]]}`, first.space)

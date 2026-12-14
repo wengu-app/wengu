@@ -16,6 +16,8 @@ import path from "node:path";
 
 import { APP_ORIGIN, APP_URL, handleAppScheme, registerSchemePrivileges } from "./protocol.ts";
 import { syncRequest, watchRevisions, type Connection, type SyncRequest } from "../../web/src/lib/syncTransport.ts";
+import { accountCookie, accountRequest } from "./account.ts";
+import type { AccountRequest } from "../../web/src/lib/syncTransport.ts";
 import { AgentBridge } from "./agentBridge.ts";
 import type { AgentAnswer, AgentCall, AgentReply } from "../../web/src/agent/tools.ts";
 import { applyCommandLineHardening, hardenSession, hardenWebContents, isAppUrl, requestVoiceCapture, type AppOrigins } from "./security.ts";
@@ -137,9 +139,15 @@ function main(): void {
     if (!fromApp(e)) throw new Error("Only the editor can record audio");
     requestVoiceCapture(e.sender);
   });
+  ipcMain.handle("wengu:account", (e, input: AccountRequest) => {
+    if (!fromApp(e)) throw new Error("Only the application can sign in");
+    return accountRequest(input);
+  });
   ipcMain.handle("wengu:sync", (e, request: SyncRequest) => {
     if (!fromApp(e)) throw new Error("Only the application can sync");
-    return syncRequest(request);
+    const cookie = accountCookie(request.space);
+    if (request.space && !cookie) return { status: 401, bytes: new Uint8Array() };
+    return syncRequest(request, cookie);
   });
   let stopWatch: (() => void) | undefined;
   ipcMain.on("wengu:watch", (e, id: number, config: Connection | null) => {
@@ -147,7 +155,7 @@ function main(): void {
     stopWatch?.();
     stopWatch = config ? watchRevisions(config, (rev) => {
       if (fromApp(e)) e.sender.send("wengu:revision", id, rev);
-    }) : undefined;
+    }, accountCookie(config.space)) : undefined;
   });
   // ----------------------------------------------------------------------------------------- agent access (MCP)
 

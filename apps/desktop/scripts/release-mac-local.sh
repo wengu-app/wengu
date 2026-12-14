@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local macOS signed + notarized build, verification, and GitHub Release publisher (wengu-app/downloads).
+# Local macOS signed + notarized build, verification, and GitHub Release publisher (wengu-app/wengu).
 # Mirrors the macOS + release jobs in .github/workflows/desktop.yml without consuming GitHub Actions minutes.
 #
 # Required env (Keychain certificate + notarization):
@@ -32,8 +32,8 @@ DIST="$DESKTOP/dist"
 VERSION="$(node -p "require('$DESKTOP/package.json').version")"
 TAG="v$VERSION"
 
-if [[ "$PUBLISH" -eq 1 ]] && gh release view "$TAG" -R wengu-app/downloads >/dev/null 2>&1; then
-  echo "Release $TAG already exists in wengu-app/downloads; bump apps/desktop/package.json version first." >&2
+if [[ "$PUBLISH" -eq 1 ]] && gh release view "$TAG" -R wengu-app/wengu >/dev/null 2>&1; then
+  echo "Release $TAG already exists in wengu-app/wengu; bump apps/desktop/package.json version first." >&2
   exit 1
 fi
 
@@ -146,13 +146,14 @@ else
   } > "$NOTES_FILE"
 fi
 
-echo "== Publishing $TAG to wengu-app/downloads"
-gh release create "$TAG" -R wengu-app/downloads \
+echo "== Publishing $TAG to wengu-app/wengu"
+gh release create "$TAG" -R wengu-app/wengu \
+  --target "$(git -C "$ROOT" rev-parse HEAD)" \
   --title "温故 $VERSION" \
   --notes-file "$NOTES_FILE" \
   --latest \
   "${ASSETS[@]}"
 
-published="$(curl -fsSL "https://github.com/wengu-app/downloads/releases/latest/download/latest-mac.yml" | head -1 | tr -d '\r')"
+published="$(curl --retry 5 --retry-all-errors -fsSL "https://github.com/wengu-app/wengu/releases/latest/download/latest-mac.yml" | sed -n '1p' | tr -d '\r')"
 echo "== Published latest-mac.yml -> $published"
 [[ "$published" == "version: $VERSION" ]] || { echo "Unexpected latest-mac.yml header: $published" >&2; exit 1; }

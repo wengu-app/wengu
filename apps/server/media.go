@@ -133,9 +133,9 @@ func (s *store) blob(w http.ResponseWriter, r *http.Request) {
 	var raw []byte
 	var err error
 	if r.Method == "PUT" {
-		raw, err = io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
-		if err != nil {
-			w.WriteHeader(413)
+		var ok bool
+		raw, ok = s.readUpload(w, r)
+		if !ok {
 			return
 		}
 		if !matches(raw, hash) {
@@ -160,6 +160,20 @@ func (s *store) blob(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		cost := mediaCost(len(raw), s.remote != nil)
+		if q := s.quota; q != nil {
+			// Even empty objects consume bucket operations and index space.
+			if q.objects >= 100_000 {
+				w.WriteHeader(507)
+				return
+			}
+			q.disk.Lock()
+			over := q.used+int64(len(raw)) > userLimit
+			q.disk.Unlock()
+			if over {
+				http.Error(w, "media_limit", 507)
+				return
+			}
+		}
 		if !s.quota.reserve(int64(len(raw)), cost) {
 			w.WriteHeader(507)
 			return
@@ -170,18 +184,24 @@ func (s *store) blob(w http.ResponseWriter, r *http.Request) {
 			err = s.remote.put(r.Context(), objectKey(s.head.Space, hash), raw)
 		}
 		if err == nil {
-			_, err = s.db.Exec("INSERT INTO media VALUES(?,?,?,?,?)", s.head.Space, hash, len(raw), s.remote.name(), cost)
+			err = s.recordMedia(hash, len(raw), cost)
 		}
 		if err != nil {
 			s.quota.release(int64(len(raw)), cost)
 			w.WriteHeader(502)
 			return
 		}
+		if s.quota != nil {
+			s.quota.objects++
+		}
 		w.WriteHeader(204)
 		return
 	}
 	if err != nil {
 		w.WriteHeader(404)
+		return
+	}
+	if r.Method == "GET" && !s.charge(w, 0, size) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")

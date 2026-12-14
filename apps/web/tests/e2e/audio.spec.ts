@@ -3,6 +3,7 @@ import { cardFrame, openApp, openNote, waitSide } from "./helpers.ts";
 
 async function make(page: Page) {
   await openApp(page, { lang: "zh" });
+  await page.getByTestId("start-local").click();
   await page.getByTestId("welcome-create-deck").click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox").fill("日常英语");

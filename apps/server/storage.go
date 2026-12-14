@@ -37,6 +37,10 @@ const rowSchema = `(
  PRIMARY KEY(space,kind,k)) WITHOUT ROWID`
 
 const schema = `
+CREATE TABLE IF NOT EXISTS pending_media(space TEXT,hash TEXT,created INTEGER,PRIMARY KEY(space,hash)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS pending_expiry ON pending_media(created);
+CREATE TABLE IF NOT EXISTS traffic(space TEXT PRIMARY KEY,day INTEGER,up INTEGER,down INTEGER);
+CREATE TABLE IF NOT EXISTS fragments(space TEXT,id TEXT,part INTEGER,data TEXT,created INTEGER,PRIMARY KEY(space,part)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS spaces(space TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS revisions(
  space TEXT, rev INTEGER, id TEXT, body BLOB NOT NULL, cost INTEGER NOT NULL,
@@ -267,18 +271,30 @@ func (s *store) commit(b Batch, raw []byte) error {
 		return err
 	}
 	cost := revisionCost(raw, body)
+	if s.quota != nil && s.quota.history+cost > historyLimit {
+		return errFull
+	}
 	if !s.quota.reserve(0, cost) {
 		return errFull
 	}
 	tx, err := s.db.Begin()
 	if err == nil {
 		defer tx.Rollback()
-		if err = writeBatch(tx, b, body, cost); err == nil {
+		if s.partial != nil {
+			_, err = tx.Exec("DELETE FROM fragments WHERE space=?", b.Space)
+		}
+		if err == nil {
+			err = writeBatch(tx, b, body, cost)
+		}
+		if err == nil {
 			err = tx.Commit()
 		}
 	}
 	if err != nil {
 		s.quota.release(0, cost)
+	} else if s.quota != nil {
+		s.quota.history += cost
+		s.clearProgress()
 	}
 	return err
 }
@@ -333,6 +349,9 @@ func applyChanges(tx *sql.Tx, b Batch) error {
 			}
 			if !found {
 				return errMissing
+			}
+			if _, err = tx.Exec("DELETE FROM pending_media WHERE space=? AND hash=?", b.Space, m.Hash); err != nil {
+				return err
 			}
 		}
 		if _, err = upsert.Exec(b.Space, kind, key, []byte(f[2])); err != nil {

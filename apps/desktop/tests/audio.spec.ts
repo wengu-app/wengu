@@ -17,6 +17,7 @@ test("only the editor can request microphone audio, never camera access", async 
       return [await denied({ video: true }), await denied({ audio: true })];
     });
     expect(await blocked()).toEqual([true, true]);
+    await page.getByTestId("start-local").click();
     await page.getByTestId("welcome-create-deck").click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("textbox").fill("English");

@@ -3,8 +3,8 @@ import { createRoot } from "react-dom/client";
 import { connectWengu, type WenguClient } from "@wengu/core";
 
 import "./styles/app.css";
-import { hosted, profile } from "./lib/account.ts";
-import { Account } from "./screens/Account.tsx";
+import { prepareSync } from "./lib/sync.ts";
+import { profile } from "./lib/account.ts";
 import { host } from "./lib/desktop.ts";
 import { App } from "./App.tsx";
 import { useLang, useT } from "./lib/i18n.ts";
@@ -52,6 +52,7 @@ function connect(attempt: number): Promise<WenguClient> {
   const worker = new Worker(new URL("./db.worker.ts", import.meta.url), { type: "module" });
   const promise = connectWengu(worker, { profileId: profile?.space, waitForLockMs: attempt > 0 || profile ? 400 : 0 }).then(
     (db) => {
+      prepareSync(db);
       let debug = false;
       try {
         debug = localStorage.getItem("wengu.debug") === "1";
@@ -131,7 +132,7 @@ window.__wenguPerf = { answerToNext: [], answerRpc: [] };
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeRoot />
-    {hosted && !profile ? <Account /> : <Boot />}
+    <Boot />
   </StrictMode>,
 );
 

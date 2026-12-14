@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { BrowseRow, DeckNode, Id } from "@wengu/core";
 
+import { StudyPlan } from "./StudyPlan.tsx";
 import { navigate, routeHash, useApp } from "../lib/app.tsx";
 import { formatNumber } from "../lib/format.ts";
 import { useLang, useT, type MessageKey } from "../lib/i18n.ts";
@@ -56,6 +57,8 @@ export function DeckPage({ deckId }: { deckId: Id }) {
     return () => clearInterval(timer);
   }, [load, version]);
 
+  const [planning, setPlanning] = useState<DeckNode | null>(null);
+  const limited = deck?.limitedReviews ?? 0;
   const due = deck ? dueOf(deck) : 0;
 
   // Space studies this deck, like the home page's Space for all decks.
@@ -118,6 +121,7 @@ export function DeckPage({ deckId }: { deckId: Id }) {
 
   return (
     <div className="page page-deck" data-testid="deck-page">
+      {planning && <StudyPlan deck={planning} close={() => setPlanning(null)} />}
       <PageHead
         title={deck.shortName}
         sub={[
@@ -132,8 +136,9 @@ export function DeckPage({ deckId }: { deckId: Id }) {
           <p className="kicker">{t(due ? "home.dueToday" : "home.todayDone")}</p>
           <p className="hero-num">
             <b>{n(due)}</b>
-            <span>{due ? t("home.dueSub", { min: n(minutes) }) : t("home.doneSub")}</span>
+            <span>{due ? t("home.dueSub", { min: n(minutes) }) : t(limited ? "plan.left" : "home.doneSub")}</span>
           </p>
+          {limited > 0 && <p className="plan-status">{t("plan.limited", { n: n(limited) })}</p>}
           <p className="hero-breakdown">
             <span className={deck.counts.new ? "" : "is-zero"}>
               {t("decks.new")} <b className="mono">{n(deck.counts.new)}</b>
@@ -147,6 +152,11 @@ export function DeckPage({ deckId }: { deckId: Id }) {
               {t("decks.review")} <b className="mono">{n(deck.counts.review)}</b>
             </span>
           </p>
+          {deck.plan && (
+            <button type="button" className="deck-plan-link" onClick={() => setPlanning(deck)} data-testid="deck-plan">
+              <Icon name="settings" size={15} />{t("plan.title")} · {t("plan.summary", { n: deck.plan.newToday, r: deck.plan.reviewsToday })}
+            </button>
+          )}
         </div>
         <div className="deck-acts">
           <button type="button" className="btn btn-primary" onClick={() => navigate({ name: "review", deckId })} disabled={due === 0} data-testid="deck-study">

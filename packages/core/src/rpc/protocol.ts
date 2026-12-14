@@ -5,6 +5,7 @@ export const API_METHODS = [
   "syncStart", "syncPrepare", "syncApply", "syncBlob",
   "info",
   "deckTree",
+  "saveDeckPlan",
   "createDeck",
   "renameDeck",
   "listPresets",

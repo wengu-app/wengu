@@ -51,7 +51,7 @@ function mcpTargets(cliArgs) {
 await buildMcp(mcpTargets(args));
 
 const env = { ...process.env };
-env.WENGU_UPDATE_URL ||= "https://github.com/wengu-app/downloads/releases/latest/download/";
+env.WENGU_UPDATE_URL ||= "https://github.com/wengu-app/wengu/releases/latest/download/";
 if (!env.WENGU_UPDATE_URL.startsWith("https://")) throw new Error("WENGU_UPDATE_URL must use HTTPS");
 if (process.platform === "darwin") {
   const hasSigning = Boolean(env.CSC_LINK || env.CSC_NAME);
