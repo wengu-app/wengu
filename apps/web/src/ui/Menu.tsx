@@ -1,5 +1,5 @@
 /** A small dropdown menu: button + list of actions, keyboard navigable, closes on Escape / outside click. */
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useId, useRef, useState, type ReactNode } from "react";
 
 export interface MenuItem {
   label: string;
@@ -14,6 +14,17 @@ export function Menu(props: { label: string; trigger: ReactNode; items: MenuItem
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const id = useId();
+
+  useLayoutEffect(() => {
+    if (!open || !list.current || !root.current) return;
+    const rect = root.current.getBoundingClientRect();
+    const bottom = document.getElementById("main")?.getBoundingClientRect().bottom ?? innerHeight;
+    const below = bottom - rect.bottom - 10;
+    const above = rect.top - 10;
+    const up = list.current.offsetHeight > below && above > below;
+    list.current.classList.toggle("open-up", up);
+    list.current.style.maxHeight = `${Math.max(80, up ? above : below)}px`;
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;

@@ -7,7 +7,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { readAnkiPackage } from "@wengu/anki";
 
@@ -159,7 +159,12 @@ function listFiles(dir: string, base = dir, acc: string[] = []): string[] {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) listFiles(p, base, acc);
-    else acc.push(`${path.relative(base, p)}  ${statSync(p).size}`);
+    else {
+      // Chromium's SingletonCookie is a symlink to a nonce. Inventory the entry itself,
+      // allowing transient profile files to disappear between readdir and lstat.
+      const entry = lstatSync(p, { throwIfNoEntry: false });
+      if (entry) acc.push(`${path.relative(base, p)}  ${entry.size}`);
+    }
   }
   return acc;
 }

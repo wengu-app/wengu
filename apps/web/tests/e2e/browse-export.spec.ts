@@ -67,7 +67,7 @@ test("browse, edit, add, delete; export with progress and read it back", async (
   await page.getByTestId("add-note-submit").click();
   await expect(page.getByText("Note added")).toBeVisible();
   await expect.poll(() => page.evaluate(async () => (await window.__wenguDb!.search({ text: "温故而知新" })).rows.length)).toBe(1);
-  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByTestId("page-back").click();
   await expect(page.getByTestId("browse-search")).toBeVisible();
 
   // delete a note, then undo from the toast

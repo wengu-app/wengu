@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { BrowseQuery, BrowseRow, DeckNode, Id, ItemFilter } from "@wengu/core";
 
-import { navigate, useApp } from "../lib/app.tsx";
-import { formatNumber } from "../lib/format.ts";
+import { currentPage, navigate, useApp } from "../lib/app.tsx";
+import { formatNumber, noteSummary } from "../lib/format.ts";
 import { useLang, useT, type MessageKey } from "../lib/i18n.ts";
 import { deckOptions, Select } from "../ui/Select.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -11,7 +11,7 @@ import { VirtualList, type VirtualListHandle } from "../ui/VirtualList.tsx";
 import { flattenDecks, NoteEditor } from "./Editor.tsx";
 
 const PAGE = 200;
-const ROW_H = 56;
+const ROW_H = 68;
 const STATES: ItemFilter[] = ["new", "learning", "review", "due", "suspended", "buried", "flagged"];
 
 interface Filters {
@@ -24,18 +24,19 @@ interface Filters {
 }
 
 export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | null }) {
-  const { db, noteTypes, version } = useApp();
+  const { db, drafts, noteTypes, version } = useApp();
   const t = useT();
   const lang = useLang();
-  const [filters, setFilters] = useState<Filters>({ text: "", deckId: props.initialDeckId, tag: "", state: "", noteTypeId: null, sort: "created" });
-  const [text, setText] = useState("");
+  const [saved] = useState(() => currentPage().browse as { filters: Filters; selected: Id | null; scroll: number; active: number } | undefined);
+  const [filters, setFilters] = useState<Filters>(saved?.filters ?? { text: "", deckId: props.initialDeckId, tag: "", state: "", noteTypeId: null, sort: "created" });
+  const [text, setText] = useState(filters.text);
+  const [expanded, setExpanded] = useState(false);
   const [total, setTotal] = useState<number | null>(null);
   const [pages, setPages] = useState<Map<number, BrowseRow[]>>(new Map());
-  const [selected, setSelected] = useState<Id | null>(props.initialNoteId);
-  const [activeIndex, setActiveIndex] = useState(-1);
+  const [selected, setSelected] = useState<Id | null>(props.initialNoteId ?? saved?.selected ?? null);
+  const [activeIndex, setActiveIndex] = useState(saved?.active ?? -1);
   const [decks, setDecks] = useState<DeckNode[]>([]);
   const [tags, setTags] = useState<string[]>([]);
-  const [queryMs, setQueryMs] = useState<number | null>(null);
   const loading = useRef(new Set<number>());
   const generation = useRef(0);
   const list = useRef<VirtualListHandle>(null);
@@ -45,6 +46,50 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
     void db.deckTree().then((tree) => setDecks(flattenDecks(tree)));
     void db.listTags().then(setTags);
   }, [db, version]);
+
+  const restored = useRef(false);
+  useLayoutEffect(() => {
+    if (total === null || restored.current) return;
+    restored.current = true;
+    const el = list.current?.element();
+    if (el && saved) el.scrollTop = saved.scroll;
+  }, [total, saved]);
+
+  // Keep the list attached to its history entry without putting searches in URLs.
+  useLayoutEffect(() => {
+    const entry = currentPage();
+    const el = list.current?.element();
+    const remember = () => {
+      const scroll = el?.scrollTop ?? saved?.scroll ?? 0;
+      entry.browse = { filters: { ...filters, text }, selected, active: activeIndex, scroll };
+    };
+    remember();
+    el?.addEventListener("scroll", remember);
+    return () => el?.removeEventListener("scroll", remember);
+  }, [filters, text, selected, activeIndex, total, saved]);
+
+  const openRow = (id: Id, index: number) => {
+    if (matchMedia("(max-width: 860px)").matches) {
+      navigate({ name: "browse", deckId: props.initialDeckId, noteId: id });
+      return;
+    }
+    setActiveIndex(index);
+    setSelected(id);
+  };
+
+  // A desktop selection becomes a real history entry if the split pane collapses.
+  useEffect(() => {
+    const narrow = matchMedia("(max-width: 860px)");
+    const sync = () => {
+      if (narrow.matches && selected !== null && props.initialNoteId === null) {
+        currentPage().browse = { filters, selected: null, active: activeIndex, scroll: list.current?.element()?.scrollTop ?? 0 };
+        navigate({ name: "browse", deckId: props.initialDeckId, noteId: selected });
+      }
+    };
+    sync();
+    narrow.addEventListener("change", sync);
+    return () => narrow.removeEventListener("change", sync);
+  }, [selected, props.initialNoteId, props.initialDeckId, filters, activeIndex]);
 
   // Debounced text search.
   useEffect(() => {
@@ -69,10 +114,11 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
       if (gen !== generation.current || loading.current.has(page) || loading.current.size >= 2) return;
       loading.current.add(page);
       try {
-        const t0 = performance.now();
         const r = await db.search({ ...query, offset: page * PAGE, limit: PAGE });
         if (gen !== generation.current) return;
-        if (page === 0) setQueryMs(performance.now() - t0);
+        if (page === 0 && r.total <= PAGE) {
+          setSelected((id) => r.rows.some((row) => row.id === id) ? id : null);
+        }
         setTotal(r.total);
         setPages((m) => new Map(m).set(page, r.rows));
       } finally {
@@ -107,7 +153,7 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
     setActiveIndex(i);
     list.current?.scrollToIndex(i);
     const r = rowAt(i);
-    if (r) setSelected(r.id);
+    if (r) openRow(r.id, i);
   };
 
   useEffect(() => {
@@ -125,8 +171,12 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
 
   return (
     <div className={`page page-browse ${selected !== null ? "has-selection" : ""}`}>
-      <PageHead title={t("nav.browse")} className="browse-page-head" />
-      <div className="browse-list-pane">
+      <PageHead title={t("nav.browse")} className="browse-page-head" actions={
+        <button type="button" className="btn btn-ghost" onClick={() => navigate({ name: "make", deckId: filters.deckId })} data-testid="add-note">
+          <Icon name="plus" size={17} /> {t("nav.make")}
+        </button>
+      } />
+      <div className="browse-list-pane" aria-busy={text !== filters.text || !pages.has(0)}>
         <header className="browse-head">
           <div className="search">
             <Icon name="browse" />
@@ -134,7 +184,7 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
               ref={searchRef}
               type="search"
               className="search-input"
-              placeholder={`${t("browse.search")}  /`}
+              placeholder={t("browse.search")}
               aria-label={t("browse.search")}
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -148,7 +198,10 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
               data-testid="browse-search"
             />
           </div>
-          <div className="filters" role="group" aria-label={t("browse.filters")}>
+          <button className="btn btn-ghost filter-toggle" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
+            <Icon name="filter" />{t("browse.openFilters")}
+          </button>
+          <div className={`filters ${expanded ? "expanded" : ""}`} role="group" aria-label={t("browse.filters")}>
             <Select size="sm" label={t("browse.deck")} data-testid="filter-deck" value={filters.deckId ?? 0}
               options={[{ value: 0, label: t("browse.anyDeck") }, ...deckOptions(decks)]}
               onChange={(v) => setFilters((f) => ({ ...f, deckId: v || null }))} />
@@ -168,7 +221,6 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
           <div className="browse-meta">
             <span className="muted small" data-testid="browse-count" data-total={total ?? ""}>
               {total === null ? t("common.loading") : t("browse.count", { n: formatNumber(total, lang) })}
-              {queryMs !== null && total !== null ? ` · ${Math.round(queryMs)} ms` : ""}
             </span>
             <span className="spacer" />
             {hasFilters && (
@@ -183,9 +235,6 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
                 {t("browse.clear")}
               </button>
             )}
-            <button type="button" className="btn btn-small btn-ghost" onClick={() => navigate({ name: "make", deckId: filters.deckId })} data-testid="add-note">
-              <Icon name="plus" size={16} /> {t("browse.add")}
-            </button>
           </div>
         </header>
         {total === 0 ? (
@@ -224,15 +273,13 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
                   role="option"
                   aria-selected={isSel}
                   className={`brow ${isSel ? "is-selected" : ""} ${r.suspended ? "is-suspended" : ""}`}
-                  onClick={() => {
-                    setActiveIndex(i);
-                    setSelected(r.id);
-                  }}
+                  onClick={() => openRow(r.id, i)}
                   data-testid="browse-row"
                 >
-                  <span className="brow-main">{r.sortField || "—"}</span>
+                  <span className="brow-main">{noteSummary(r.sortField)}</span>
                   <span className="brow-sub">
                     <span className="brow-deck">{(deckName.get(r.deckIds[0] ?? -1) ?? "").split("::").pop()}</span>
+                    {drafts.notes.has(r.id) && <span className="unsaved">{t("editor.unsaved")}</span>}
                     <span className="brow-nt">{r.noteTypeName}</span>
                     {r.tags.slice(0, 3).map((tg) => (
                       <span key={tg} className="brow-tag">
@@ -255,13 +302,14 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
       <div className="browse-detail">
         {selected !== null ? (
           <>
-            <button type="button" className="btn btn-small btn-quiet browse-back" onClick={() => setSelected(null)}>
-              <Icon name="chevronLeft" size={16} /> {t("browse.results")}
-            </button>
             <NoteEditor key={selected} noteId={selected} full onDeleted={() => setSelected(null)} />
           </>
         ) : (
-          <p className="empty-detail">{t("browse.select")}</p>
+          <div className="empty-detail">
+            <Icon name="notes" size={36} />
+            <p>{t(total === 0 ? "browse.empty" : "browse.select")}</p>
+            {total !== 0 && <span className="small">{t("browse.keys")}</span>}
+          </div>
         )}
       </div>
     </div>

@@ -89,7 +89,6 @@ export function Welcome({ first = false, server = false, chooseLocal }: {
   return (
     <div className="start-page" data-testid="welcome">
       <div className="start-inner">
-        {server && <a href="#/" className="start-back">{t("common.back")}</a>}
         <img className="start-art" src={cards} alt="" width="190" height="101" />
         {restoring ? <>
           <h1>{t(pending ? "start.loading" : "start.failed")}</h1>

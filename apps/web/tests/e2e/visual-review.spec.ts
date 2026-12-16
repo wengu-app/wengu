@@ -151,7 +151,8 @@ test("visual card: two-phase in-place reveal, forwarded shortcuts, text fallback
   await expect(visualCard).toHaveCount(0);
   await expect(page.getByTestId("card-frame")).not.toHaveClass(/is-hidden/);
   await expect(cardFrame(page).locator("#qa")).toContainText("The 3d_z2 orbital");
-  await expect(page.getByTestId("mode-chip")).toBeVisible();
+  await expect(page.getByTestId("mode-chip")).toHaveCount(0);
+  await expect(cardFrame(page).locator("body")).toHaveClass(/\bwg\b/);
 
   await page.getByTestId("visual-toggle").click();
   await expect(visualCard).toBeVisible();
@@ -162,7 +163,7 @@ test("visual card: two-phase in-place reveal, forwarded shortcuts, text fallback
   await vFrame.locator(".wg-card").click({ position: { x: 12, y: 12 } });
   await page.keyboard.press("Digit3");
   await waitSide(page, "question");
-  await expect(page.getByTestId("review-counts").locator(".c-learn")).toHaveText("1");
+  await expect(page.getByTestId("review-counts").locator(".c-learn")).toHaveText("Learning 1");
   await expect(vFrame.locator(".wg-card")).toHaveAttribute("data-phase", "question");
   expect(await vFrame.locator("html").getAttribute("data-mount-token")).not.toBe(initialToken);
 

@@ -4,6 +4,9 @@ import type { SVGProps } from "react";
 const PATHS = {
   cloud: "M6 18a5 5 0 0 1-1-10 7 7 0 0 1 13.5 1A4.5 4.5 0 0 1 18 18 M12 21V10m-4 4 4-4 4 4",
   device: "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2 M11 18h2",
+  notes: "M5 3h14v18H5z M9 8h6 M9 12h6 M9 16h3",
+  filter: "M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z",
+  arrowRight: "M4 12h16m-6-6 6 6-6 6",
   decks: "M4 7.5 12 4l8 3.5-8 3.5-8-3.5Z M4 12l8 3.5 8-3.5 M4 16.5 12 20l8-3.5",
   browse: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13Z M15.5 15.5 20 20",
   stats: "M5 20V11 M10 20V5 M15 20v-7 M20 20V8",
@@ -14,7 +17,7 @@ const PATHS = {
   chevronDown: "M6 9.5l6 6 6-6",
   chevronLeft: "M14.5 6l-6 6 6 6",
   plus: "M12 5v14 M5 12h14",
-  more: "M6 12h.01 M12 12h.01 M18 12h.01",
+  more: "M5 12h.25 M12 12h.25 M19 12h.25",
   refresh: "M20 4.5v5h-5 M19.6 9a8 8 0 1 0 .1 5.6",
   update: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Z M12 7.8v7.6 M8.8 12.3l3.2 3.2 3.2-3.2",
   undo: "M9 14 4 9l5-5 M4 9h10.5a5.5 5.5 0 0 1 0 11H11",
@@ -51,7 +54,7 @@ export function Icon({ name, size = 18, ...rest }: { name: IconName; size?: numb
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={1.6}
+      strokeWidth={name === "more" ? 3.4 : 1.7}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

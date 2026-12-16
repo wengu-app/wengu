@@ -3,20 +3,24 @@ import { readFileSync } from "node:fs";
 import { readAnkiPackage, writeAnkiPackage } from "@wengu/anki";
 import { cardFrame, fixture, importFixture, openApp, openNote, pick, previewFrame, waitSide } from "./helpers.ts";
 
-test("Allo loads for the English interface and follows language changes", async ({ page }) => {
+test("English uses Allo only for the wordmark, with stable UI type across languages", async ({ page }) => {
   await openApp(page, { lang: "zh" });
   await page.goto("./#/settings");
   const heading = page.locator(".page-title");
   const language = page.getByTestId("lang-setting");
   await expect(heading).not.toHaveCSS("font-family", /Allo/);
   await language.getByRole("radio", { name: "English" }).click();
-  await expect(heading).toHaveCSS("font-family", /^"?Allo Friendly/);
-  const loaded = await heading.evaluate(async (el) => {
+  await expect(heading).not.toHaveCSS("font-family", /Allo/);
+  await page.goto("./#/");
+  const wordmark = page.locator(".brand-name");
+  await expect(wordmark).toHaveCSS("font-family", /^"?Allo Friendly/);
+  const loaded = await wordmark.evaluate(async (el) => {
     const { fontSize, fontWeight, fontFamily } = getComputedStyle(el);
     const faces = await document.fonts.load(`${fontWeight} ${fontSize} ${fontFamily}`, el.textContent!);
     return faces.some((face) => face.family.includes("Allo") && face.status === "loaded");
   });
   expect(loaded).toBe(true);
+  await page.goto("./#/settings");
   await language.getByRole("radio", { name: "中文" }).click();
   await expect(heading).not.toHaveCSS("font-family", /Allo/);
 });
@@ -70,31 +74,33 @@ test("Wengu mode: stock note types in Wengu typography; images, MathJax, furigan
   expect(await page.evaluate(() => (window as unknown as { __plays: string[] }).__plays[0])).toMatch(/^blob:http/);
 });
 
-test("Original mode: per-note-type switch, dark mode", async ({ page }) => {
-  await openApp(page);
+test("Web ignores legacy layout preferences and applies reading size in both themes", async ({ page }) => {
+  await openApp(page, { settings: { renderDefault: "original" } });
   await importFixture(page, "full-latest.apkg");
   await page.goto("./#/settings");
-  const row = page.getByTestId("nt-row").filter({ hasText: /^Basic(?! \()/ });
-  await expect(row).toContainText("Supports Wengu’s layout");
-  await row.getByRole("radio", { name: "Deck’s own" }).click();
+  await expect(page.getByTestId("render-setting")).toHaveCount(0);
+  await expect(page.getByTestId("nt-row")).toHaveCount(0);
   await openNote(page, "capital", "France");
   const f = previewFrame(page);
-  await expect(f.locator("body")).toHaveClass("card card1");
-  await expect(f.locator("#qa")).toHaveCSS("font-family", /arial/i);
-
+  await expect(f.locator("body")).toHaveClass(/\bwg\b/);
+  await expect(f.locator("#qa")).not.toHaveCSS("font-family", /arial/i);
+  const size = () => f.locator("body").evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+  const normal = await size();
   await page.goto("./#/settings");
   await page.getByTestId("theme-setting").getByRole("radio", { name: "Dark" }).click();
+  await page.getByTestId("card-size").getByRole("radio", { name: "Large", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await openNote(page, "capital", "France");
-  await expect(previewFrame(page).locator("body")).toHaveClass(/nightMode/);
-  await expect(previewFrame(page).locator("body")).toHaveCSS("background-color", "rgb(27, 27, 28)");
+  await expect(f.locator("body")).toHaveClass(/nightMode/);
+  await expect(f.locator("body")).toHaveCSS("background-color", "rgb(31, 32, 36)");
+  expect(await size()).toBeCloseTo(normal * 1.2, 1);
 });
 
-test("Untrusted templates: scripts fall back to original mode and stay inside the sandbox", async ({ page }) => {
+test("Untrusted templates: interactive content stays sandboxed on a Wengu surface", async ({ page }) => {
   // A shared deck whose Basic template runs a script that tries to get out.
   const pkg = await readAnkiPackage(new Uint8Array(readFileSync(fixture("shared-latest.apkg"))));
   const basic = pkg.notetypes.find((n) => n.name === "Basic")!;
-  basic.templates[0]!.qfmt = `<div class="front">{{Front}}</div><div class="secret">SECRET</div>
+  basic.templates[0]!.qfmt = `<div class="front"><span style="font-size: 56px !important">{{Front}}</span></div><div class="secret">SECRET</div>
 <script>
 var d = document.body.dataset; d.ran = "1";
 try { d.parent = parent.document.title ? "reachable" : "reachable"; } catch (e) { d.parent = "blocked"; }
@@ -103,17 +109,22 @@ try { indexedDB.open("x").onerror = function () { d.idb = "blocked"; }; d.idb = 
 fetch(location.origin === "null" ? "http://localhost:5177/wengu/index.html" : "/wengu/index.html").then(function () { d.net = "reachable"; }, function () { d.net = "blocked"; });
 var i = new Image(); i.onload = function () { d.img = "loaded"; }; i.onerror = function () { d.img = "blocked"; }; i.src = "http://localhost:5177/wengu/favicon.svg";
 </script>`;
-  basic.css += "\n.secret { display: none; }";
+  basic.css += "\n.secret { display: none; } @media screen { .front { font: 42px Georgia; } }";
   const bytes = await writeAnkiPackage(pkg);
   await openApp(page);
   await importFixture(page, { name: "scripted.apkg", mimeType: "application/octet-stream", buffer: Buffer.from(bytes) });
 
   await page.goto("./#/settings");
-  await expect(page.getByTestId("nt-row").filter({ hasText: /^Basic(?! \()/ })).toContainText("the template runs scripts");
+  await expect(page.getByTestId("nt-row")).toHaveCount(0);
 
   await openNote(page, "capital", "France");
   const body = previewFrame(page).locator("body");
-  await expect(body).toHaveClass("card card1");
+  await expect(body).toHaveClass(/wg-interactive card card1/);
+  await expect(body).not.toHaveCSS("font-family", /arial/i);
+  await expect(body).toHaveCSS("background-color", "rgb(255, 254, 250)");
+  const prompt = previewFrame(page).locator(".front span");
+  await expect(prompt).not.toHaveCSS("font-family", /Georgia/i);
+  await expect(prompt).toHaveCSS("font-size", await body.evaluate(el => getComputedStyle(el).fontSize));
   await expect(body).toHaveAttribute("data-ran", "1");
   await expect(body).toHaveAttribute("data-parent", "blocked");
   await expect(body).toHaveAttribute("data-storage", "blocked");
@@ -122,17 +133,21 @@ var i = new Image(); i.onload = function () { d.img = "loaded"; }; i.onerror = f
   // the deck's own CSS still hides what it hides
   await expect(previewFrame(page).locator(".secret")).toBeHidden();
 
-  // in the reviewer the card says why it keeps its own style
+  // The same interactive template works in review without a user-facing mode.
   await page.goto("./#/review");
   for (let i = 0; i < 30; i++) {
     await expect(page.getByTestId("review")).toHaveAttribute("data-phase", "question");
-    if ((await page.getByTestId("mode-chip").getAttribute("data-mode")) === "original") break;
+    await waitSide(page, "question");
+    if (await cardFrame(page).locator(".front").count()) break;
     await page.keyboard.press("Space");
     await page.keyboard.press("4");
     await page.waitForTimeout(50);
   }
-  await expect(page.getByTestId("mode-note")).toContainText("the template runs scripts");
+  await expect(page.getByTestId("mode-note")).toHaveCount(0);
+  await expect(page.getByTestId("mode-chip")).toHaveCount(0);
   await waitSide(page, "question");
+  await expect(cardFrame(page).locator(".front span")).toHaveCSS("font-size", "19px");
+  await expect(cardFrame(page).locator(".secret")).toBeHidden();
   await cardFrame(page).locator(".front").click();
   await waitSide(page, "answer");
 });

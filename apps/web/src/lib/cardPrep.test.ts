@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { AnkiTemplatePresentation, NoteType } from "@wengu/core";
 import { hasMath, prepareCard } from "./cardPrep.ts";
+import { noteSummary } from "./format.ts";
 import { DICTS } from "./i18n.ts";
 import { filterInlineStyle, isNeutralColor } from "../frame/sanitize.ts";
 
@@ -47,4 +48,11 @@ describe("card preparation", () => {
       expect(ph(zh), k).toEqual(ph(v));
     }
   });
+});
+
+test("list summaries unwrap clozes, hints and math delimiters without changing literal braces", () => {
+  expect(noteSummary("{{c1::北京}}是中国的{{c2::首都::capital}}。")).toBe("北京是中国的首都。");
+  expect(noteSummary("{{c1::outer {{c2::inner}} text}}")).toBe("outer inner text");
+  expect(noteSummary(String.raw`\(E=mc^2\)`)).toBe("E=mc^2");
+  expect(noteSummary("{{literal}}")).toBe("{{literal}}");
 });

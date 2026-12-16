@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import type { DailyReviewCount, DeckNode, Id, Stats } from "@wengu/core";
 
+import cards from "../ui/welcome-cards.svg";
 import { StudyPlan } from "./StudyPlan.tsx";
-import { navigate, routeHash, useApp } from "../lib/app.tsx";
-import { formatNumber } from "../lib/format.ts";
+import { navigate, routeHash, useApp, usePageScroll } from "../lib/app.tsx";
+import { formatDuration, formatNumber, formatPercent } from "../lib/format.ts";
 import { useLang, useT, type Lang, type Translate } from "../lib/i18n.ts";
 import { updateSettings, useSettings } from "../lib/settings.ts";
 import { deckColor } from "../lib/theme.ts";
@@ -17,24 +18,125 @@ export function visibleRoots(tree: DeckNode[]): DeckNode[] {
 }
 
 export const dueOf = (d: DeckNode) => d.counts.new + d.counts.learning + d.counts.review;
-const MAX_HEATMAP_WEEKS = 28;
-const MAX_HEATMAP_DAYS = MAX_HEATMAP_WEEKS * 7;
+const HEATMAP_WEEKS = 28;
+const HISTORY_DAYS = HEATMAP_WEEKS * 7;
+const PERIODS = [7, 30, HISTORY_DAYS] as const;
+type Period = (typeof PERIODS)[number];
 
-/** Picks how many weeks fit cleanly without overflowing on narrow viewports. */
-function useHeatmapWeeks(): number {
-  const measure = () => {
-    if (typeof window === "undefined") return MAX_HEATMAP_WEEKS;
-    if (window.innerWidth <= 560) return 16;
-    if (window.innerWidth <= 920) return 22;
-    return MAX_HEATMAP_WEEKS;
-  };
-  const [weeks, setWeeks] = useState(measure);
-  useEffect(() => {
-    const onResize = () => setWeeks(measure());
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-  return weeks;
+function StudyOverview({ stats, retry }: { stats: Stats | null; retry(): void }) {
+  const t = useT();
+  const lang = useLang();
+  const [period, setPeriod] = useState<Period>(7);
+  if (!stats) {
+    return <div className="overview-error" role="alert">
+      {t("home.historyError")} <button type="button" className="btn btn-ghost" onClick={retry}>{t("common.retry")}</button>
+    </div>;
+  }
+  const { today, history, retention } = stats;
+  const values = history.slice(-period);
+  const count = values.reduce((sum, day) => sum + day.reviews, 0);
+  const active = values.filter(day => day.reviews > 0).length;
+  const metrics = [
+    [t("home.reviewsToday"), formatNumber(today.reviews, lang)],
+    [t("home.newToday"), formatNumber(today.newItems, lang)],
+    [t("home.timeToday"), formatDuration(today.timeMs, t)],
+    [t("home.retention"), formatPercent(retention.last30Days.rate, lang, 1)],
+  ] as const;
+  return (
+    <div className="study-overview" data-testid="study-overview">
+      <dl className="study-measures">
+        {metrics.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <section className="activity" aria-label={t("home.trend")}>
+        <div className="activity-head">
+          <h2>{t("home.trend")}</h2>
+          <div className="seg" role="group" aria-label={t("home.range")}>
+            {PERIODS.map(days => (
+              <button type="button" key={days} aria-pressed={days === period}
+                className={days === period ? "is-on" : ""} onClick={() => setPeriod(days)}>
+                {t(days === 7 ? "home.days7" : days === 30 ? "home.days30" : "home.weeks28")}
+              </button>
+            ))}
+          </div>
+        </div>
+        {count > 0 ? (
+          <>
+            <div className="activity-caption">
+              <span>{count === 1 ? t("home.oneReview") : t("home.periodCount", { n: formatNumber(count, lang) })}</span>
+              <span>{active === 1 ? t("home.activityDay") : t("home.activityDays", { n: active })}</span>
+            </div>
+            {period === HISTORY_DAYS
+              ? <ReviewHeatmap history={values} weeks={HEATMAP_WEEKS} t={t} lang={lang} />
+              : <DailyTrend key={period} days={values} t={t} lang={lang} />}
+          </>
+        ) : (
+          <div className="activity-empty">
+            <img src={cards} width="125" height="66" alt="" />
+            <p>{history.some(day => day.reviews > 0) ? t("stats.noData") : t("home.emptyRhythm")}</p>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** The slider and the plotted points share endpoints. Date labels come from the scheduler's days. */
+function DailyTrend({ days, t, lang }: { days: DailyReviewCount[]; t: Translate; lang: Lang }) {
+  const [index, setIndex] = useState<number | null>(null);
+  const max = Math.max(1, ...days.map(day => day.reviews));
+  const compact = new Intl.NumberFormat(lang === "zh" ? "zh-CN" : "en", { notation: "compact", maximumFractionDigits: 1 });
+  const last = days.length - 1;
+  const date = new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en", { month: "numeric", day: "numeric" });
+  const describe = (day: DailyReviewCount) => t(day.reviews === 1 ? "home.heatmapOne" : "home.heatmapDay", {
+    date: date.format(day.dayStartMs), n: formatNumber(day.reviews, lang),
+  });
+  const points = days.map((day, i) => ({
+    x: 100 * i / Math.max(1, last),
+    y: 100 - (day.reviews / max) * 80,
+  }));
+  const path = points.map(({ x, y }) => `${x},${y}`).join(" ");
+  const cursor = Math.min(index ?? last, last);
+  const day = days[cursor]!;
+  return (
+    <div className="daily-trend" data-testid="daily-trend" role="group" aria-label={t("home.breakdown")}>
+      <div className="trend-plot" onPointerMove={event => {
+        if (event.pointerType !== "mouse") return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        const fraction = (event.clientX - rect.left) / rect.width;
+        setIndex(Math.round(Math.min(1, Math.max(0, fraction)) * last));
+      }} onPointerLeave={event => {
+        if (event.pointerType === "mouse" && !event.currentTarget.matches(":focus-within")) setIndex(null);
+      }}>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <path className="trend-grid" d="M0 20H100 M0 60H100 M0 100H100" />
+          <polygon points={`0,100 ${path} 100,100`} />
+          <polyline points={path} />
+        </svg>
+        {points.map(({ x, y }, i) => {
+          const tick = last === 6 || i === 0 || i === last || i % 6 === 0;
+          return (
+            <div className="trend-day" key={days[i]!.dayStartMs} style={{ left: `${x}%` }}>
+              {(last === 6 || i === cursor) && <i className={i === cursor ? "current" : ""} style={{ top: `${y}%` }} />}
+              {(last === 6 || i === cursor) && (
+                <b aria-hidden="true" style={{ top: `${y}%` }}>{compact.format(days[i]!.reviews)}</b>
+              )}
+              {tick && <span>{i === last ? t("stats.todayLabel") : date.format(days[i]!.dayStartMs)}</span>}
+            </div>
+          );
+        })}
+        <input type="range" min={0} max={last} value={cursor} aria-label={t("home.breakdown")}
+          aria-valuetext={describe(day)} onChange={e => setIndex(e.currentTarget.valueAsNumber)}
+          onFocus={() => setIndex(cursor)} onBlur={() => setIndex(null)} />
+      </div>
+      {index !== null && <span className="trend-readout">{describe(day)}</span>}
+      <ul className="sr-only">{days.map(d => <li key={d.dayStartMs}>{describe(d)}</li>)}</ul>
+    </div>
+  );
 }
 
 export function Decks() {
@@ -46,7 +148,7 @@ export function Decks() {
   const [dialog, setDialog] = useState<{ kind: "create" } | { kind: "rename"; deck: DeckNode } | null>(null);
 
   const load = useCallback(async () => {
-    const [tr, st] = await Promise.all([db.deckTree(), db.stats({ days: 1, historyDays: MAX_HEATMAP_DAYS }).catch(() => null)]);
+    const [tr, st] = await Promise.all([db.deckTree(), db.stats({ days: 1, historyDays: HISTORY_DAYS }).catch(() => null)]);
     setTree(tr);
     setStats(st);
   }, [db]);
@@ -67,7 +169,7 @@ export function Decks() {
   const [planning, setPlanning] = useState<DeckNode | null>(null);
   const limited = roots.reduce((n, d) => n + d.limitedReviews, 0);
   const due = roots.reduce((a, d) => a + dueOf(d), 0);
-  const heatmapWeeks = useHeatmapWeeks();
+  usePageScroll(tree !== null);
 
   // Space starts studying all decks, like the primary button.
   useEffect(() => {
@@ -92,58 +194,33 @@ export function Decks() {
   );
   const minutes = Math.max(1, Math.round((sum.new * 25 + sum.learning * 10 + sum.review * 9) / 60));
   const totalCards = roots.reduce((a, d) => a + d.totalItems, 0);
-  const r30 = stats?.retention.last30Days.rate ?? null;
-  const pct30 = r30 === null ? null : Math.round(r30 * 1000) / 10;
-  const learned = stats ? stats.totals.learning + stats.totals.review : 0;
+  const today = new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en", {
+    weekday: "long", month: "long", day: "numeric",
+  }).format(stats?.history.at(-1)?.dayStartMs ?? Date.now());
 
   return (
     <div className="page page-home">
       {planning && <StudyPlan deck={planning} close={() => setPlanning(null)} />}
-      <div className="home-overview blk">
-        <section className={`hero-quiet ${due ? "" : "is-clear"}`}>
-          <p className="kicker">{t(due ? "home.dueToday" : "home.todayDone")}</p>
-          <p className="hero-num">
-            <b>{n(due)}</b>
-            <span>{due ? t("home.dueSub", { min: n(minutes) }) : t(limited ? "plan.left" : "home.doneSub")}</span>
-          </p>
-          {limited > 0 && <p className="plan-status">{t("plan.limited", { n: n(limited) })}</p>}
-          <p className="hero-breakdown">
-            <span className={sum.new ? "" : "is-zero"}>
-              {t("decks.new")} <b className="mono">{n(sum.new)}</b>
-            </span>
-            <i className="dot-sep" aria-hidden="true" />
-            <span className={sum.learning ? "" : "is-zero"}>
-              {t("decks.learning")} <b className="mono">{n(sum.learning)}</b>
-            </span>
-            <i className="dot-sep" aria-hidden="true" />
-            <span className={sum.review ? "" : "is-zero"}>
-              {t("decks.review")} <b className="mono">{n(sum.review)}</b>
-            </span>
-          </p>
-          <div className="hero-acts">
-            <button type="button" className="btn btn-primary" onClick={() => navigate({ name: "review", deckId: null })} disabled={due === 0}>
-              {t("decks.studyAll")}
-              <kbd>Space</kbd>
-            </button>
+      <header className="day-head"><h1 className="page-title">{t("home.session")}</h1><span>{today}</span></header>
+      <div className="home-overview">
+        <StudyOverview stats={stats} retry={() => void load()} />
+        <section className="study-queue" aria-label={t("home.dueToday")}>
+          <div className="queue-summary">
+            <strong>{due ? `${n(due)} ${t(due === 1 ? "home.one" : "home.toLearn")}` : t(limited ? "plan.finished" : "home.clear")}</strong>
+            {due > 0 && <span>{t("home.estimate", { min: n(minutes) })}</span>}
           </div>
-        </section>
-
-        <section className="rhythm-panel" aria-label={t("home.heatmap", { n: heatmapWeeks })}>
-          <header className="rhythm-head">
-            <span className="kicker">{t("home.heatmap", { n: heatmapWeeks })}</span>
-            <div className="rhythm-metrics">
-              <span>
-                {t("home.retention30")} <b className="mono">{pct30 === null ? "—" : `${n(pct30)}%`}</b>
-              </span>
-              <span>
-                {t("home.learned")} <b className="mono">{n(learned)}</b>
-              </span>
-              <a className="rhythm-more" href={routeHash({ name: "stats" })}>
-                {t("nav.stats")} <Icon name="chevronRight" size={14} />
-              </a>
-            </div>
-          </header>
-          <ReviewHeatmap history={stats?.history ?? []} weeks={heatmapWeeks} t={t} lang={lang} />
+          <p className="hero-breakdown">
+            <span>{t("decks.new")} <b>{n(sum.new)}</b></span>
+            <span>{t("decks.learning")} <b>{n(sum.learning)}</b></span>
+            <span>{t("decks.review")} <b>{n(sum.review)}</b></span>
+          </p>
+          {due > 0 && (
+            <button type="button" className="btn btn-primary" title={`${t("decks.studyAll")} (Space)`} onClick={() => navigate({ name: "review", deckId: null })}>
+              {t("decks.studyAll")}
+              <Icon name="arrowRight" size={18} />
+            </button>
+          )}
+          {limited > 0 && <p className="plan-status">{t("plan.limited", { n: n(limited) })}</p>}
         </section>
       </div>
 
@@ -153,18 +230,13 @@ export function Decks() {
             {t("decks.title")} <small>{t("home.decksSum", { n: n(roots.length), cards: n(totalCards) })}</small>
           </h2>
           <div className="deck-section-acts">
-            <a className="btn btn-quiet btn-small deck-search-btn" href={routeHash({ name: "browse", deckId: null, noteId: null })} aria-label={t("nav.browse")} title={`${t("nav.search")} (/)`}>
-              <Icon name="browse" size={15} />
-              <span>{t("home.search")}</span>
-              <kbd>/</kbd>
-            </a>
-            <button type="button" className="btn btn-quiet btn-small" onClick={() => setDialog({ kind: "create" })}>
+            <button type="button" className="btn btn-ghost btn-small" onClick={() => setDialog({ kind: "create" })}>
               <Icon name="plus" size={15} /> {t("decks.create")}
             </button>
-            <button type="button" className="btn btn-quiet btn-small" onClick={() => openImport()}>
+            <button type="button" className="btn btn-quiet btn-small" aria-label={t("nav.import")} onClick={() => openImport()}>
               <Icon name="import" size={15} /> {t("nav.import")}
             </button>
-            <button type="button" className="btn btn-quiet btn-small" onClick={() => openExport()}>
+            <button type="button" className="btn btn-quiet btn-small" aria-label={t("nav.export")} onClick={() => openExport()}>
               <Icon name="export" size={15} /> {t("nav.export")}
             </button>
           </div>
@@ -220,15 +292,7 @@ export function Decks() {
 
 /** Responsive monochrome daily review heatmap ending today; cells scale fluidly without overflow. */
 function ReviewHeatmap({ history, weeks, t, lang }: { history: DailyReviewCount[]; weeks: number; t: Translate; lang: Lang }) {
-  const days = weeks * 7;
-  const cells: DailyReviewCount[] =
-    history.length >= days
-      ? history.slice(history.length - days)
-      : Array.from({ length: days }, (_, i) => ({
-          dayStartMs: Date.now() - (days - 1 - i) * 86_400_000,
-          reviews: 0,
-        }));
-
+  const cells = history;
   const maxReviews = Math.max(12, ...cells.map((c) => c.reviews));
   const levelOf = (reviews: number) => {
     if (reviews <= 0) return 0;
@@ -241,10 +305,10 @@ function ReviewHeatmap({ history, weeks, t, lang }: { history: DailyReviewCount[
 
   const dateFmt = new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en", { month: "short", day: "numeric" });
   const monthFmt = new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en", { month: "short" });
-  const markCount = weeks <= 16 ? 3 : 5;
+  const markCount = 5;
   const monthMarks: string[] = [];
   for (let i = 0; i < markCount; i++) {
-    const w = Math.floor((i * (weeks - 2)) / markCount);
+    const w = Math.floor(i * weeks / markCount);
     monthMarks.push(monthFmt.format(new Date(cells[w * 7]!.dayStartMs)));
   }
 
@@ -259,7 +323,7 @@ function ReviewHeatmap({ history, weeks, t, lang }: { history: DailyReviewCount[
               const idx = w * 7 + d;
               const lvl = levelOf(c.reviews);
               const isToday = idx === cells.length - 1;
-              const label = t("home.heatmapDay", { date: dateFmt.format(new Date(c.dayStartMs)), n: formatNumber(c.reviews, lang) });
+              const label = t(c.reviews === 1 ? "home.heatmapOne" : "home.heatmapDay", { date: dateFmt.format(new Date(c.dayStartMs)), n: formatNumber(c.reviews, lang) });
               return <i key={d} className={`${lvl ? `l${lvl}` : ""} ${isToday ? "is-today" : ""}`} title={label} />;
             })}
           </div>
@@ -292,7 +356,7 @@ function DeckRows(props: { deck: DeckNode; depth: number; color: string; onPlan(
   return (
     <>
       <div className={`deck-row ${due === 0 ? "deck-idle" : ""}`} role="row" data-testid="deck-row" data-deck={deck.name}>
-        <span role="cell" className="deck-name-col" style={{ paddingInlineStart: depth * 22 }}>
+        <span role="cell" className="deck-name-col" style={{ paddingInlineStart: `min(${depth * 22}px, 25%)` }}>
           {hasKids ? (
             <button
               type="button"
@@ -306,21 +370,21 @@ function DeckRows(props: { deck: DeckNode; depth: number; color: string; onPlan(
           ) : (
             <span className="twisty-space" />
           )}
-          {depth === 0 && <i className="deck-dot" style={{ background: props.color }} aria-hidden="true" />}
+          {depth === 0 && <span className="deck-stack" style={{ color: props.color }} aria-hidden="true"><i /><i /><i /></span>}
           <a className="deck-link" href={routeHash({ name: "deck", deckId: deck.id })} title={deck.name}>
             {deck.shortName}
             {deck.kind === "filtered" && <span className="pill">{t("decks.filtered")}</span>}
           </a>
-          <span className="deck-total">{t("decks.cards", { n: formatNumber(deck.totalItems, lang) })}</span>
+          <span className="deck-total">{t(deck.totalItems === 1 ? "decks.card" : "decks.cards", { n: formatNumber(deck.totalItems, lang) })}</span>
         </span>
         <span role="cell" className="num c-new">
-          {n(deck.counts.new)}
+          <span className="queue-label">{t("decks.new")}</span>{n(deck.counts.new)}
         </span>
         <span role="cell" className="num c-learn">
-          {n(deck.counts.learning)}
+          <span className="queue-label">{t("decks.learning")}</span>{n(deck.counts.learning)}
         </span>
         <span role="cell" className="num c-review">
-          {n(deck.counts.review)}
+          <span className="queue-label">{t("decks.review")}</span>{n(deck.counts.review)}
         </span>
         <span role="cell" className="deck-actions-col">
           <Menu

@@ -2,12 +2,11 @@ import { host } from "../lib/desktop.ts";
 import { useEffect, useRef, useState } from "react";
 import { SyncSection } from "./SyncSection.tsx";
 import { agentTag } from "../agent/run.ts";
-import { reasonText } from "../card/prepare.ts";
 import { agentName, forgetAgents, useAgents } from "../lib/agents.ts";
 import { useApp } from "../lib/app.tsx";
 import { formatDateTime, formatNumber } from "../lib/format.ts";
 import { useLang, useT } from "../lib/i18n.ts";
-import { updateSettings, useSettings, type LangPref, type NoteTypeMode, type ThemePref } from "../lib/settings.ts";
+import { updateSettings, useSettings, type LangPref, type ThemePref } from "../lib/settings.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { PageHead } from "../ui/PageHead.tsx";
 
@@ -47,7 +46,7 @@ export function Settings() {
   const s = useSettings();
   const t = useT();
   const lang = useLang();
-  const { noteTypes, analysis, info, openImport, openExport } = useApp();
+  const { info, openImport, openExport } = useApp();
   const n = (v: number) => formatNumber(v, lang);
 
   return (
@@ -88,16 +87,13 @@ export function Settings() {
 
       <section className="set-section">
         <h2 className="section-title">{t("settings.review")}</h2>
-        <Row label={t("settings.render")} hint={t(s.renderDefault === "auto" ? "settings.render.autoHint" : "settings.render.originalHint")}>
-          <Segmented<"auto" | "original">
-            label={t("settings.render")}
-            value={s.renderDefault}
-            testId="render-setting"
-            onChange={(renderDefault) => updateSettings({ renderDefault })}
-            options={[
-              { value: "auto", label: t("settings.render.wenguShort") },
-              { value: "original", label: t("settings.render.originalShort") },
-            ]}
+        <Row label={t("settings.cardSize")}>
+          <Segmented
+            label={t("settings.cardSize")}
+            value={s.cardSize}
+            testId="card-size"
+            options={(["regular", "large", "larger"] as const).map((value) => ({ value, label: t(`settings.${value}`) }))}
+            onChange={(cardSize) => updateSettings({ cardSize })}
           />
         </Row>
         <Row label={t("settings.autoplay")} hint={t("settings.autoplayHint")}>
@@ -107,48 +103,6 @@ export function Settings() {
           <Switch label={t("settings.showIntervals")} checked={s.showIntervals} testId="intervals-setting" onChange={(showIntervals) => updateSettings({ showIntervals })} />
         </Row>
       </section>
-
-      {noteTypes.length > 0 && (
-        <section className="set-section">
-          <h2 className="section-title">{t("settings.noteTypesTitle")}</h2>
-          <p className="set-intro">{t("settings.noteTypesHint")}</p>
-          <ul className="nt-list">
-            {noteTypes.map((nt) => {
-              const a = analysis(nt.id);
-              const mode = s.noteTypeModes[String(nt.id)] ?? "auto";
-              return (
-                <li key={nt.id} className="set-row nt-row" data-testid="nt-row">
-                  <div className="set-text">
-                    <span className="set-name">{nt.name}</span>
-                    <span className={`set-hint ${a.safe ? "" : "warn-text"}`}>
-                      {a.safe ? t("settings.nt.safe") : t("settings.nt.unsafe", { reason: a.reasons.map((r) => reasonText(r, t)).join("; ") })}
-                    </span>
-                  </div>
-                  <div className="set-control">
-                    <Segmented<NoteTypeMode>
-                      label={nt.name}
-                      value={mode}
-                      onChange={(m) =>
-                        updateSettings((cur) => {
-                          const next = { ...cur.noteTypeModes };
-                          if (m === "auto") delete next[String(nt.id)];
-                          else next[String(nt.id)] = m;
-                          return { noteTypeModes: next };
-                        })
-                      }
-                      options={[
-                        { value: "auto", label: t("settings.nt.auto") },
-                        { value: "wengu", label: t("settings.nt.wengu") },
-                        { value: "original", label: t("settings.nt.original") },
-                      ]}
-                    />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
 
       <AgentSection />
 

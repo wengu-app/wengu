@@ -61,6 +61,7 @@ export async function reveal(page: Page, typed?: string): Promise<boolean> {
 export async function openNote(page: Page, text: string, rowText = text) {
   await page.goto("./#/browse");
   await page.getByTestId("browse-search").fill(text);
+  await expect(page.locator(".browse-list-pane")).toHaveAttribute("aria-busy", "false");
   await page.getByTestId("browse-row").filter({ hasText: rowText }).first().click();
   const editor = page.getByTestId("note-editor");
   await expect(editor).toBeVisible();

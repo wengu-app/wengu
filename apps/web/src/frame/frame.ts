@@ -1,9 +1,10 @@
 /**
  * The card frame: runs inside `<iframe sandbox="allow-scripts">` (opaque origin, no network by CSP). It receives
  * card HTML and media Blobs from the app over a private MessagePort, turns the Blobs into blob: URLs of its own
- * (an opaque-origin frame cannot load the app's blob: URLs), and renders the card in one of two modes:
+ * (an opaque-origin frame cannot load the app's blob: URLs), and renders the card:
  *
- *  - original: the deck's CSS and scripts, as Anki shows it (body.card.cardN, div#qa, scripts re-run on each side);
+ *  - original: native reader only, when explicitly requested;
+ *  - interactive: preserve template behaviour and visibility within Wengu typography;
  *  - wengu: the same content cleaned of the deck's scripts and styling, set in Wengu's typography.
  *
  * The frame stays alive across cards (like Anki's reviewer webview), so media and MathJax are loaded once.
@@ -224,6 +225,7 @@ function applyTheme(): void {
 
 function bodyClasses(card: ShowCard, side: "question" | "answer"): string {
   const night = theme.dark ? " nightMode night_mode" : "";
+  if (card.mode === "interactive") return `wg wg-interactive ${card.cardClass}${night}`;
   if (card.mode === "original") return `${card.cardClass}${night}`;
   const flags = `${layout.centered ? " wg-center" : ""}${layout.shortPrompt ? " wg-short" : ""}${layout.promptHeading ? " wg-qa" : ""}`;
   return `wg ${side === "question" ? "wg-q" : "wg-a"}${night}${flags}`;
@@ -259,6 +261,43 @@ function afterPaint(): Promise<void> {
   return new Promise((r) => raf(() => setTimeout(r, 0)));
 }
 
+// Use the browser's parsed declarations so shorthand, !important, inline text and
+// nested @media rules get the same treatment. Keep positioning and visibility intact.
+function readerType(style: CSSStyleDeclaration) {
+  if (style.fontSize === "0px" || style.fontSize === "0em") return;
+  for (const property of ["font-family", "font-size", "letter-spacing", "line-height", "text-shadow"]) {
+    style.removeProperty(property);
+  }
+}
+
+function styleTemplate(rules: CSSRuleList) {
+  for (const rule of Array.from(rules)) {
+    if (rule instanceof CSSStyleRule && !/::?(before|after)|\b(icon|symbols?|mathjax|katex|svg)\b/i.test(rule.selectorText)) {
+      readerType(rule.style);
+    }
+    if (rule instanceof CSSGroupingRule) styleTemplate(rule.cssRules);
+  }
+}
+
+async function renderTemplate(card: ShowCard, html: string) {
+  qa.innerHTML = withMedia(html);
+  if (card.mode === "interactive") {
+    for (const sheet of qa.querySelectorAll("style")) {
+      if (sheet.sheet) styleTemplate(sheet.sheet.cssRules);
+    }
+    for (const el of qa.querySelectorAll<HTMLElement>("[style],font")) {
+      if (el.closest("svg, math, .katex, .icon, [aria-hidden=true]")) continue;
+      readerType(el.style);
+      if (el.tagName === "FONT") {
+        el.removeAttribute("face");
+        el.removeAttribute("size");
+      }
+    }
+  }
+  latexFallback(qa);
+  await runScripts(qa);
+}
+
 async function show(card: ShowCard): Promise<void> {
   current = card;
   revealed = card.side === "answer";
@@ -266,11 +305,13 @@ async function show(card: ShowCard): Promise<void> {
   addMedia(card.media);
   clearMath(qa);
   window.scrollTo(0, 0);
-  if (card.mode === "original") {
-    modeStyle.textContent = ORIGINAL_CSS;
+  if (card.mode !== "wengu") {
+    modeStyle.textContent = card.mode === "interactive" ? WENGU_CSS : ORIGINAL_CSS;
     deckStyle.textContent = withMedia(card.css);
-    qa.className = "";
-    qa.removeAttribute("dir");
+    if (card.mode === "interactive" && deckStyle.sheet) styleTemplate(deckStyle.sheet.cssRules);
+    qa.className = card.mode === "interactive" ? "wg-card" : "";
+    if (card.mode === "interactive") qa.dir = card.rtl ? "rtl" : "auto";
+    else qa.removeAttribute("dir");
     stash.replaceChildren();
   } else {
     modeStyle.textContent = WENGU_CSS;
@@ -281,10 +322,8 @@ async function show(card: ShowCard): Promise<void> {
   document.body.className = bodyClasses(card, card.side);
   const html = card.side === "question" ? card.question : card.answer;
   qa.style.visibility = "hidden";
-  if (card.mode === "original") {
-    qa.innerHTML = withMedia(html);
-    latexFallback(qa);
-    await runScripts(qa);
+  if (card.mode !== "wengu") {
+    await renderTemplate(card, html);
   } else {
     const frag = cleanHtml(withMedia(html), { restyle: true });
     applyEmphasis(frag, card.emphasis);
@@ -345,9 +384,7 @@ async function reveal(seq: number, typeCompare: string | null): Promise<void> {
     qa.replaceChildren(...Array.from(stash.childNodes));
   } else {
     qa.style.visibility = "hidden";
-    qa.innerHTML = withMedia(card.answer);
-    latexFallback(qa);
-    await runScripts(qa);
+    await renderTemplate(card, card.answer);
     await typeset(qa);
     if (current !== card) return;
     qa.style.visibility = "";

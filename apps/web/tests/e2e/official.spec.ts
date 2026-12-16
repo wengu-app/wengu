@@ -208,3 +208,22 @@ test("over-quota imports stay local and show the limit before uploading a file",
     expect(writes).toEqual([]);
   } finally { await page.close(); }
 });
+
+test("account and self-hosted back controls restore settings", async ({ browser, origin }) => {
+  const page = await browser.newPage({ locale: "zh-CN" });
+  try {
+    await page.goto(origin);
+    await page.getByTestId("start-local").click();
+    await page.locator('a[href="#/settings"]').click();
+    const sync = page.getByTestId("sync");
+    await sync.locator('[href="#/login"]').click();
+    await page.locator(".account-switch button").click();
+    await page.getByTestId("page-back").click();
+    await expect(sync).toBeVisible();
+    await sync.locator('[href="#/server"]').click();
+    await page.getByTestId("page-back").click();
+    await expect(sync).toBeVisible();
+  } finally {
+    await page.close();
+  }
+});

@@ -2,10 +2,10 @@ import { accounts, startedKey } from "./lib/account.ts";
 import { Account } from "./screens/Account.tsx";
 import { useSyncState, useAutoSync } from "./lib/sync.ts";
 import { DesktopUpdate } from "./ui/DesktopUpdate.tsx";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Id, WenguClient } from "@wengu/core";
 
-import { AppProvider, goBack, navigate, routeHash, useApp, useRoute, type Route, type Toast } from "./lib/app.tsx";
+import { AppProvider, currentPage, goBack, navigate, parseRoute, routeHash, useApp, useRoute, type Route, type Toast } from "./lib/app.tsx";
 import { useAgentBridge } from "./lib/agents.ts";
 import { host, useDesktopCommands } from "./lib/desktop.ts";
 import { useT, type MessageKey } from "./lib/i18n.ts";
@@ -90,17 +90,36 @@ function Shell() {
   const first = !chosen && !config && empty;
   const gate = signIn || server || (route.name === "decks" && first) || (restoring && route.name !== "settings");
 
+  const detail = signIn || server || route.name === "deck" || route.name === "settings" ||
+    route.name === "make" || (route.name === "browse" && (route.noteId !== null || route.deckId !== null));
+  const make = routeHash({ name: "make", deckId: null });
+  useLayoutEffect(() => {
+    const main = document.getElementById("main");
+    if (main && !currentPage().top) main.scrollTop = 0;
+  }, [route]);
   // "/" opens Browse with the search box focused, like the search field in the top bar; "A" opens Make (as in Anki).
   useEffect(() => {
-    if (focus || gate) return;
+    if (focus) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const tgt = e.target as HTMLElement | null;
       if (tgt && (tgt.tagName === "INPUT" || tgt.tagName === "TEXTAREA" || tgt.tagName === "SELECT" || tgt.isContentEditable)) return;
-      if (document.querySelector("dialog[open]")) return;
+      if (document.querySelector("dialog[open], .select-pop, .menu-list") || e.defaultPrevented) return;
+      if (e.key === "Escape" && detail) {
+        e.preventDefault();
+        goBack();
+        return;
+      }
+      if (gate) return;
       if (e.key === "a" && route.name !== "make") {
         e.preventDefault();
-        navigate({ name: "make", deckId: null });
+        // A key can arrive after a link changed the hash but before the new screen mounted.
+        const current = parseRoute(location.hash);
+        if (current.name === "browse") {
+          const add = document.querySelector<HTMLButtonElement>('[data-testid="add-note"]');
+          if (add) { add.click(); return; }
+        }
+        navigate({ name: "make", deckId: current.name === "deck" || current.name === "browse" ? current.deckId : null });
         return;
       }
       if (e.key !== "/") return;
@@ -110,14 +129,21 @@ function Shell() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [focus, gate, route.name]);
+  }, [focus, gate, route.name, detail]);
 
   return (
-    <div className={`shell ${focus ? "shell-focus" : ""}`} data-desktop={host.shell ? "" : undefined}>
+    <div className={`shell ${focus ? "shell-focus" : gate ? "shell-gate" : "shell-library"} view-${route.name}`} data-desktop={host.shell ? "" : undefined}>
       {!focus && (
         <header className="topbar">
           <nav className="topbar-in" aria-label={t("nav.main")}>
-            <a className={t("app.name") === "Wengu" ? "brand brand-en" : "brand"} href={routeHash({ name: "decks" })} aria-current={route.name === "decks" ? "page" : undefined} aria-label={t("nav.decks")}>
+            {detail ? (
+              <button type="button" className={`page-back ${gate ? "start-back" : ""}`} onClick={goBack}
+                title={`${t("common.back")} (Esc)`} data-testid="page-back">
+                <Icon name="arrowLeft" size={20} />
+                {route.name === "browse" && route.noteId !== null && history.state?.from?.startsWith("#/browse")
+                  ? t("browse.back") : t("common.back")}
+              </button>
+            ) : <a className={t("app.name") === "Wengu" ? "brand brand-en" : "brand"} href={routeHash({ name: "decks" })} aria-current={route.name === "decks" ? "page" : undefined} aria-label={t("app.name")}>
               {t("app.name") === "Wengu" ? (
                 <>
                   <BrandMark inline />
@@ -129,18 +155,22 @@ function Shell() {
                   <span className="brand-name">{t("app.name")}</span>
                 </>
               )}
-            </a>
-            <span className="spacer" />
+            </a>}
+            {!gate && <div className="primary-nav">
+              <NavLink route={{ name: "decks" }} icon="decks" label="nav.decks" active={route.name === "decks" || route.name === "deck"} />
+              <NavLink route={{ name: "browse", deckId: null, noteId: null }} icon="notes" label="nav.browse" active={route.name === "browse"} />
+              <NavLink route={{ name: "stats" }} icon="stats" label="nav.stats" active={route.name === "stats"} />
+            </div>}
             {!gate && <div className="topbar-actions">
-              {route.name !== "make" && (
-                <a className="btn btn-quiet btn-small top-make" href={routeHash({ name: "make", deckId: null })} aria-label={t("nav.make")} title={`${t("nav.make")} (A)`}>
+              {route.name !== "make" && route.name !== "deck" && route.name !== "browse" && (
+                <a className="btn btn-ghost top-make" href={make} aria-label={t("nav.make")} title={`${t("nav.make")} (A)`}>
                   <Icon name="plus" size={16} />
                   <span className="btn-text">{t("nav.make")}</span>
-                  <kbd>A</kbd>
                 </a>
               )}
               <DesktopUpdate />
-              <TopLink route={{ name: "settings" }} icon="settings" label="nav.settings" />
+              <a className="icon-btn top-link" aria-current={route.name === "settings" ? "page" : undefined}
+                href="#/settings" aria-label={t("nav.settings")} title={t("nav.settings")}><Icon name="settings" size={20} /></a>
             </div>}
           </nav>
         </header>
@@ -153,12 +183,11 @@ function Shell() {
   );
 }
 
-/** A top-bar shortcut to a page; it looks the same on every page (each page has its own Back key). */
-function TopLink({ route, icon, label }: { route: Route; icon: IconName; label: MessageKey }) {
+function NavLink({ route, icon, label, active }: { route: Route; icon: IconName; label: MessageKey; active: boolean }) {
   const t = useT();
   return (
-    <a className="icon-btn top-link" href={routeHash(route)} title={t(label)} aria-label={t(label)}>
-      <Icon name={icon} size={20} />
+    <a className="nav-link" href={routeHash(route)} aria-current={active ? "page" : undefined}>
+      <Icon name={icon} size={19} />{t(label)}
     </a>
   );
 }
@@ -172,7 +201,7 @@ function Screen({ route, empty }: { route: Route; empty: boolean }) {
     case "review":
       return <Review key={String(route.deckId)} deckId={route.deckId} onExit={goBack} />;
     case "browse":
-      return <Browse initialDeckId={route.deckId} initialNoteId={route.noteId} />;
+      return <Browse key={routeHash(route)} initialDeckId={route.deckId} initialNoteId={route.noteId} />;
     case "make":
       return <Make key={String(route.deckId)} initialDeckId={route.deckId} />;
     case "stats":

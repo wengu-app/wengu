@@ -4,7 +4,7 @@
  * over the port. Deck scripts never see the port, so they cannot send messages in the frame's name.
  */
 
-export type RenderMode = "wengu" | "original";
+export type RenderMode = "wengu" | "interactive" | "original";
 
 export interface FrameTheme {
   dark: boolean;
@@ -20,7 +20,7 @@ export interface ShowCard {
   question: string;
   /** Answer HTML (`#wg-typeans-result` placeholders where a comparison goes). */
   answer: string;
-  /** Deck CSS (original mode only). */
+  /** Deck CSS for functional templates and the native original view. */
   css: string;
   /** Classes for <body> in original mode, Anki-style: "card card1". */
   cardClass: string;

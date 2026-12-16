@@ -70,3 +70,15 @@ export function formatBytes(n: number, lang: Lang): string {
   }
   return `${new Intl.NumberFormat(locale(lang), { maximumFractionDigits: v < 10 && i > 0 ? 1 : 0 }).format(v)} ${units[i]}`;
 }
+
+/** Plain text for a list row. Leave the underlying fields and export untouched. */
+export function noteSummary(value: string): string {
+  let text = value;
+  // Unwrap innermost clozes first. A hint is not part of the answer.
+  for (let depth = 0; depth < 8 && /\{\{c\d+::/i.test(text); depth++) {
+    const next = text.replace(/\{\{c\d+::((?:(?!\{\{)[^}])+)\}\}/gi, (_, content: string) => content.split("::")[0]!);
+    if (next === text) break;
+    text = next;
+  }
+  return text.replace(/\\[()[\]]|\[\/?(?:latex|\$\$?)\]/gi, "").trim() || "—";
+}

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 
 import { useT } from "../lib/i18n.ts";
-import { useIsDark } from "../lib/settings.ts";
+import { useIsDark, useSettings } from "../lib/settings.ts";
 import { dark, frameVars, light } from "../lib/theme.ts";
 import { FrameController } from "./frameController.ts";
 
@@ -10,6 +10,7 @@ export function CardFrame(props: { onController(c: FrameController | null): void
   const ref = useRef<HTMLIFrameElement>(null);
   const ctl = useRef<FrameController | null>(null);
   const isDark = useIsDark();
+  const { cardSize } = useSettings();
   const t = useT();
   const { onController } = props;
 
@@ -25,8 +26,10 @@ export function CardFrame(props: { onController(c: FrameController | null): void
   }, [onController]);
 
   useEffect(() => {
-    ctl.current?.setTheme({ dark: isDark, vars: frameVars(isDark ? dark : light) });
-  }, [isDark]);
+    const vars = frameVars(isDark ? dark : light);
+    vars["--wg-type-scale"] = cardSize === "larger" ? "1.4" : cardSize === "large" ? "1.2" : "1";
+    ctl.current?.setTheme({ dark: isDark, vars });
+  }, [isDark, cardSize]);
 
   return (
     <iframe

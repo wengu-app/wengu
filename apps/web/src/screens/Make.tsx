@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { DeckNode, Id, NoteType } from "@wengu/core";
 
-import { goBack, navigate, useApp } from "../lib/app.tsx";
+import { navigate, useApp } from "../lib/app.tsx";
 import { formatNumber } from "../lib/format.ts";
 import { useLang, useT } from "../lib/i18n.ts";
 import { cardCount, defaultPinnedIds, isBlank, isImageOcclusion, partitionNoteTypes, sides, transferFields } from "../lib/make.ts";
@@ -43,18 +43,20 @@ function writeMemo(m: MakeMemo) {
 }
 
 export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
-  const { db, noteTypes, changed, toast, version } = useApp();
+  const { db, drafts, noteTypes, changed, toast, version } = useApp();
   const t = useT();
   const lang = useLang();
   const memo = useMemo(readMemo, []);
-  const [ntId, setNtId] = useState<Id | null>(null);
-  const [deckId, setDeckId] = useState<Id | null>(initialDeckId ?? null);
+  // Scope the draft by the entry point, keeping explicitly targeted decks independent.
+  const [draft] = useState(() => drafts.cards.get(initialDeckId));
+  const [ntId, setNtId] = useState<Id | null>(draft?.ntId ?? null);
+  const [deckId, setDeckId] = useState<Id | null>(draft?.deckId ?? initialDeckId);
   const [decks, setDecks] = useState<DeckNode[]>([]);
   const [usageCounts, setUsageCounts] = useState<Map<Id, number>>(() => new Map());
   const [customPinned, setCustomPinned] = useState<Id[] | null>(() => (Array.isArray(memo.pinned) ? memo.pinned : null));
   const [fields, setFields] = useState<string[]>([]);
-  const [tags, setTags] = useState<string[]>([]);
-  const [tagDraft, setTagDraft] = useState("");
+  const [tags, setTags] = useState<string[]>(draft?.tags ?? []);
+  const [tagDraft, setTagDraft] = useState(draft?.tagDraft ?? "");
   const [knownTags, setKnownTags] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
@@ -113,10 +115,10 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
     const prevNt = prevNtRef.current;
     prevNtRef.current = nt;
     if (prevNt?.id === nt.id) return;
-    setFields((cur) => transferFields(prevNt, cur, nt));
+    setFields((cur) => !prevNt && draft?.ntId === nt.id ? draft.fields : transferFields(prevNt, cur, nt));
     setFormKey((k) => k + 1);
     setError(null);
-  }, [nt]);
+  }, [nt, draft]);
 
   useEffect(() => {
     const next: MakeMemo = {};
@@ -125,6 +127,22 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
     if (customPinned !== null) next.pinned = customPinned;
     writeMemo(next);
   }, [ntId, deckId, customPinned]);
+
+  const writing = fields.some((field) => !isBlank(field)) || Boolean(tagDraft.trim()) || (!made && tags.length > 0);
+  useLayoutEffect(() => {
+    if (!nt || fields.length !== nt.fields.length) return;
+    if (writing) drafts.cards.set(initialDeckId, { ntId: nt.id, deckId, fields, tags, tagDraft });
+    else drafts.cards.delete(initialDeckId);
+  }, [nt, writing, deckId, fields, tags, tagDraft, initialDeckId, drafts]);
+
+  const discard = () => {
+    if (!confirm(t("editor.leaveUnsaved"))) return;
+    setFields(fields.map(() => ""));
+    setTags([]);
+    setTagDraft("");
+    setFormKey((k) => k + 1);
+    setError(null);
+  };
 
   const togglePin = (id: Id) => {
     setCustomPinned((cur) => {
@@ -172,6 +190,7 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
       const allTags = pending.length ? [...tags, ...pending.filter((p) => !tags.includes(p))] : tags;
       const r = await db.addKnowledgePoint({ noteTypeId: nt.id, deckId, fields, tags: allTags });
       setError(null);
+      drafts.cards.delete(initialDeckId);
       setMade((m) => m + r.itemIds.length);
       if (pending.length) commitTag(tagDraft);
       setFields(nt.fields.map(() => ""));
@@ -203,7 +222,7 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
       <FieldEditor
         key={`${formKey}-${nt!.id}-${i}`}
         variant="card"
-        name={f.name}
+        name={nt!.fields.length === 2 && /^(Front|Back)$/.test(f.name) ? t(f.name === "Front" ? "make.frontHint" : "make.backHint") : f.name}
         value={fields[i] ?? ""}
         rtl={f.rtl}
         autoFocus={side === "front" && first}
@@ -249,7 +268,7 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
     <div className="page page-make">
       <PageHead
         title={t("make.title")}
-        sub={t("make.sub")}
+        sub={writing ? t("make.draft") : undefined}
         actions={
           <>
             {made > 0 && (
@@ -257,10 +276,9 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
                 {t("make.session", { n: n(made) })}
               </span>
             )}
-            <button type="button" className="btn btn-ghost btn-small" onClick={goBack}>
-              <Icon name="check" size={16} />
-              {t("make.done")}
-            </button>
+            {writing && <button type="button" className="btn btn-quiet btn-small" onClick={discard} disabled={saving}>
+              {t("make.discard")}
+            </button>}
           </>
         }
       />
@@ -332,19 +350,12 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
               <>
                 <div className={`make-sides ${layout.back.length ? "" : "is-single"}`}>
                   <section className="make-side" aria-label={t("make.front")}>
-                    <header className="make-side-head">
-                      <span className="make-side-label">{t("make.front")}</span>
-                      <span className="make-side-hint">{nt.kind === "cloze" ? t("make.clozeHint") : t("make.frontHint")}</span>
-                    </header>
+                    {nt.kind === "cloze" && <p className="small muted">{t("make.clozeHint")}</p>}
                     <div className="make-fields">{layout.front.map((i, k) => field(i, "front", k === 0))}</div>
                   </section>
 
                   {layout.back.length > 0 && (
                     <section className="make-side" aria-label={t("make.back")}>
-                      <header className="make-side-head">
-                        <span className="make-side-label">{t("make.back")}</span>
-                        <span className="make-side-hint">{t("make.backHint")}</span>
-                      </header>
                       <div className="make-fields">{layout.back.map((i, k) => field(i, "back", k === 0))}</div>
                     </section>
                   )}
@@ -396,28 +407,27 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
                       </datalist>
                     </div>
                   </div>
-
-                  <div className="make-actions">
-                    <div className="make-status">
-                      <span className={`make-count ${count && deck ? "" : "is-zero"}`}>{!deck && frontHasContent ? t("make.noDecks") : countLabel}</span>
-                      {error && (
-                        <span className="error-text" role="alert">
-                          {error}
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => void add()}
-                      disabled={!deck || saving}
-                      data-testid="add-note-submit"
-                    >
-                      {t("make.submit")}
-                      <kbd>{IS_MAC ? "⌘ Enter" : "Ctrl Enter"}</kbd>
-                    </button>
-                  </div>
                 </footer>
+                <div className="make-actions">
+                  <div className="make-status">
+                    <span className={`make-count ${count && deck ? "" : "is-zero"}`}>{!deck && frontHasContent ? t("make.noDecks") : countLabel}</span>
+                    {error && (
+                      <span className="error-text" role="alert">
+                        {error}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => void add()}
+                    disabled={!deck || saving}
+                    data-testid="add-note-submit"
+                  >
+                    {t("make.submit")}
+                    <kbd>{IS_MAC ? "⌘ Enter" : "Ctrl Enter"}</kbd>
+                  </button>
+                </div>
               </>
             )}
           </div>

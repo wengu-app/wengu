@@ -37,7 +37,6 @@ export function Account() {
   return (
     <div className="account-page">
       <div className="account-wrap">
-        <a className="start-back" href="#/">{t("common.back")}</a>
         <section className="account-card">
           <h1>{t(signup ? "account.create" : "account.welcome")}</h1>
           <p>{t(info.counts.reviewItems ? "start.separate" : signup ? "account.intro" : "account.resume")}</p>
@@ -88,7 +87,7 @@ export function Account() {
           <div className="account-switch">
             {t(signup ? "account.existing" : "account.new")}
             <button disabled={busy} type="button" onClick={() => {
-              history.replaceState(null, "", signup ? "#/login" : "#/register");
+              history.replaceState(history.state, "", signup ? "#/login" : "#/register");
               setSignup(!signup); setError(null);
             }}>{t(signup ? "account.login" : "account.signup")}</button>
           </div>

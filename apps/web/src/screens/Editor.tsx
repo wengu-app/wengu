@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AnkiTemplatePresentation, DeckNode, Id, KnowledgePointDetail, NoteType, ReviewItem } from "@wengu/core";
 
 import { CardFrame } from "../card/CardFrame.tsx";
@@ -11,7 +11,6 @@ import { useLang, useT, type MessageKey, type Translate } from "../lib/i18n.ts";
 import { AudioPlayer, type MediaCache } from "../lib/media.ts";
 
 type AvTag = AnkiTemplatePresentation["questionAvTags"][number];
-import { useSettings } from "../lib/settings.ts";
 import { Dialog } from "../ui/Dialog.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { AudioDialog, audioFile } from "./AudioDialog.tsx";
@@ -279,7 +278,15 @@ export function FieldEditor(props: {
     <div className={`fe ${props.variant === "card" ? "fe-card" : ""}`} data-testid={props.testId}>
       <div className="fe-head">
         <span className="fe-name">{props.name}</span>
-        <span className="fe-tools">
+        <span className="fe-tools" role="toolbar" aria-label={t("editor.tools")}
+          onKeyDown={(e) => {
+            if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+            e.preventDefault();
+            const tools = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
+            const at = tools.indexOf(document.activeElement as HTMLButtonElement);
+            const next = e.key === "Home" ? 0 : e.key === "End" ? tools.length - 1 : (at + (e.key === "ArrowLeft" ? -1 : 1) + tools.length) % tools.length;
+            tools[next]?.focus();
+          }}>
           {mode === "rich" && (
             <>
               <button type="button" tabIndex={-1} className="tool" onMouseDown={(e) => e.preventDefault()} onClick={() => exec("bold")} aria-label={t("editor.bold")} title={`${t("editor.bold")} (Ctrl+B)`}>
@@ -307,7 +314,7 @@ export function FieldEditor(props: {
           )}
           <button
             type="button"
-            tabIndex={-1}
+            tabIndex={mode === "html" ? 0 : -1}
             className={`tool ${mode === "html" ? "is-on" : ""}`}
             aria-pressed={mode === "html"}
             onClick={() => {
@@ -352,6 +359,11 @@ export function FieldEditor(props: {
             if ((e.target as HTMLElement).closest("[data-wg-sound]")) e.preventDefault();
           }}
           onKeyDown={(e) => {
+            if (e.key === "Tab" && !e.shiftKey && props.variant === "card") {
+              const inputs = Array.from(e.currentTarget.closest(".make-sheet")?.querySelectorAll<HTMLElement>(".fe-rich, .fe-html, .make-tag-input") ?? []);
+              const next = inputs[inputs.indexOf(e.currentTarget) + 1];
+              if (next) { e.preventDefault(); next.focus(); }
+            }
             if (props.nextCloze && (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "c") {
               e.preventDefault();
               cloze();
@@ -486,7 +498,6 @@ function ItemRow({ item, detail, decks, onChanged }: { item: ReviewItem; detail:
 
 function Preview({ detail, item }: { detail: KnowledgePointDetail; item: ReviewItem }) {
   const app = useApp();
-  const settings = useSettings();
   const t = useT();
   const [ctl, setCtl] = useState<FrameController | null>(null);
   const [side, setSide] = useState<"question" | "answer">("question");
@@ -511,7 +522,7 @@ function Preview({ detail, item }: { detail: KnowledgePointDetail; item: ReviewI
     let cancelled = false;
     void (async () => {
       const p = await app.db.renderItem(item.id);
-      const prepared = prepareFor(app, settings, t, p, detail.noteTypeId, detail.fields, item.ord);
+      const prepared = prepareFor(app, t, p, detail.noteTypeId, detail.fields, item.ord);
       const files = await app.media.get(prepared.media);
       av.current = { q: prepared.questionAv, a: prepared.answerAv };
       if (!cancelled) await ctl.show(frameCard(prepared, files, side));
@@ -519,7 +530,7 @@ function Preview({ detail, item }: { detail: KnowledgePointDetail; item: ReviewI
     return () => {
       cancelled = true;
     };
-  }, [ctl, item, detail, side, app, settings, t]);
+  }, [ctl, item, detail, side, app, t]);
   return (
     <div className="preview">
       <div className="seg" role="tablist" aria-label={t("editor.preview")}>
@@ -550,6 +561,10 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
   const [previewItem, setPreviewItem] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { noteId, onDirty } = props;
+  const drafts = props.full ? app.drafts.notes : undefined;
+  useLayoutEffect(() => {
+    if (detail && dirty) drafts?.set(noteId, { fields, tags, noteTypeId: detail.noteTypeId });
+  }, [drafts, noteId, detail, dirty, fields, tags]);
 
   /** Counts edits, so a reload after saving never throws away what was typed meanwhile. */
   const edits = useRef(0);
@@ -559,12 +574,14 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
       setDetail(d);
       setDecks(flattenDecks(tree));
       if (d && (since === undefined || since === edits.current)) {
-        setFields(d.fields);
-        setTags(d.tags.join(" "));
-        setDirty(false);
+        const draft = drafts?.get(noteId);
+        const restore = draft?.noteTypeId === d.noteTypeId && draft.fields.length === d.fields.length;
+        setFields(restore ? draft.fields : d.fields);
+        setTags(restore ? draft.tags : d.tags.join(" "));
+        setDirty(restore);
       }
     },
-    [db, noteId, props.full],
+    [db, noteId, props.full, drafts],
   );
 
   useEffect(() => {
@@ -579,7 +596,10 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
     try {
       const tagList = tags.split(/\s+/).filter(Boolean);
       await db.updateKnowledgePoint({ id: detail.id, fields, tags: tagList });
-      if (edits.current === at) setDirty(false);
+      if (edits.current === at) {
+        drafts?.delete(noteId);
+        setDirty(false);
+      }
       await changed();
       toast(t("common.saved"));
       await load(at);
@@ -587,7 +607,7 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
     } finally {
       setSaving(false);
     }
-  }, [detail, dirty, tags, fields, db, changed, toast, t, load, props]);
+  }, [detail, dirty, tags, fields, db, changed, toast, t, load, props, drafts, noteId]);
 
   const itemsChanged = useCallback(async () => {
     await changed();
@@ -618,7 +638,7 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
         {detail.fieldNames.map((name, i) => (
           <FieldEditor
             key={`${detail.id}-${i}`}
-            name={name}
+            name={detail.fieldNames.length === 2 && /^(Front|Back)$/.test(name) ? t(name === "Front" ? "make.frontHint" : "make.backHint") : name}
             value={fields[i] ?? ""}
             rtl={nt.fields[i]?.rtl ?? false}
             autoFocus={!props.full && i === 0}
@@ -649,6 +669,13 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
         <span className="muted small" aria-live="polite">
           {dirty ? t("editor.unsaved") : ""}
         </span>
+        {drafts && dirty && <button className="btn btn-quiet" disabled={saving} onClick={() => {
+          if (!confirm(t("editor.leaveUnsaved"))) return;
+          drafts.delete(noteId);
+          setFields(detail.fields);
+          setTags(detail.tags.join(" "));
+          setDirty(false);
+        }}>{t("editor.discard")}</button>}
         <button type="button" className="btn btn-primary" disabled={!dirty || saving} onClick={() => void save()} title={t("editor.saveShortcut")} data-testid="save-note">
           {t("common.save")}
         </button>
@@ -699,6 +726,7 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
                   onClick={async () => {
                     setConfirmDelete(false);
                     await db.deleteKnowledgePoints([detail.id]);
+                    drafts?.delete(noteId);
                     await changed();
                     toast(t("editor.deleted"), {
                       label: t("common.undo"),

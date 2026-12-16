@@ -6,8 +6,8 @@ import { useCallback, useEffect, useState } from "react";
 import type { BrowseRow, DeckNode, Id } from "@wengu/core";
 
 import { StudyPlan } from "./StudyPlan.tsx";
-import { navigate, routeHash, useApp } from "../lib/app.tsx";
-import { formatNumber } from "../lib/format.ts";
+import { navigate, routeHash, useApp, usePageScroll } from "../lib/app.tsx";
+import { formatNumber, noteSummary } from "../lib/format.ts";
 import { useLang, useT, type MessageKey } from "../lib/i18n.ts";
 import { deckColor } from "../lib/theme.ts";
 import { Dialog } from "../ui/Dialog.tsx";
@@ -58,6 +58,7 @@ export function DeckPage({ deckId }: { deckId: Id }) {
   }, [load, version]);
 
   const [planning, setPlanning] = useState<DeckNode | null>(null);
+  usePageScroll(notes !== null);
   const limited = deck?.limitedReviews ?? 0;
   const due = deck ? dueOf(deck) : 0;
 
@@ -126,28 +127,26 @@ export function DeckPage({ deckId }: { deckId: Id }) {
         title={deck.shortName}
         sub={[
           ...(parents.length ? [parents.join(" / ")] : []),
-          t("decks.cards", { n: n(deck.totalItems) }),
+          t(deck.totalItems === 1 ? "decks.card" : "decks.cards", { n: n(deck.totalItems) }),
           ...(deck.children.length ? [t("home.subdecks", { n: n(deck.children.length) })] : []),
         ].join(" · ")}
       />
 
       <section className={`blk deck-summary ${due ? "" : "is-clear"}`}>
         <div className="deck-summary-left">
-          <p className="kicker">{t(due ? "home.dueToday" : "home.todayDone")}</p>
           <p className="hero-num">
             <b>{n(due)}</b>
-            <span>{due ? t("home.dueSub", { min: n(minutes) }) : t(limited ? "plan.left" : "home.doneSub")}</span>
+            <span>{due ? t(due === 1 ? "home.one" : "home.toLearn") : t(limited ? "plan.left" : "home.doneSub")}</span>
+            {due > 0 && <span className="estimate">{t("home.estimate", { min: n(minutes) })}</span>}
           </p>
           {limited > 0 && <p className="plan-status">{t("plan.limited", { n: n(limited) })}</p>}
           <p className="hero-breakdown">
             <span className={deck.counts.new ? "" : "is-zero"}>
               {t("decks.new")} <b className="mono">{n(deck.counts.new)}</b>
             </span>
-            <i className="dot-sep" aria-hidden="true" />
             <span className={deck.counts.learning ? "" : "is-zero"}>
               {t("decks.learning")} <b className="mono">{n(deck.counts.learning)}</b>
             </span>
-            <i className="dot-sep" aria-hidden="true" />
             <span className={deck.counts.review ? "" : "is-zero"}>
               {t("decks.review")} <b className="mono">{n(deck.counts.review)}</b>
             </span>
@@ -161,7 +160,7 @@ export function DeckPage({ deckId }: { deckId: Id }) {
         <div className="deck-acts">
           <button type="button" className="btn btn-primary" onClick={() => navigate({ name: "review", deckId })} disabled={due === 0} data-testid="deck-study">
             {t("deck.study")}
-            <kbd>Space</kbd>
+            <Icon name="arrowRight" />
           </button>
           {deck.kind === "normal" && (
             <a className="btn btn-ghost" href={routeHash({ name: "make", deckId })}>
@@ -189,7 +188,7 @@ export function DeckPage({ deckId }: { deckId: Id }) {
                 <a className="deck-subrow" href={routeHash({ name: "deck", deckId: c.id })}>
                   <i style={{ background: deckColor(c.name)[0] }} />
                   <span className="deck-subname">{c.shortName}</span>
-                  <span className="deck-subcards">{t("decks.cards", { n: n(c.totalItems) })}</span>
+                  <span className="deck-subcards">{t(c.totalItems === 1 ? "decks.card" : "decks.cards", { n: n(c.totalItems) })}</span>
                   <span className={`num-inline c-new ${c.counts.new ? "" : "is-zero"}`}>{n(c.counts.new)}</span>
                   <span className={`num-inline c-learn ${c.counts.learning ? "" : "is-zero"}`}>{n(c.counts.learning)}</span>
                   <span className={`num-inline c-review ${c.counts.review ? "" : "is-zero"}`}>{n(c.counts.review)}</span>
@@ -216,7 +215,7 @@ export function DeckPage({ deckId }: { deckId: Id }) {
             {notes.rows.map((r) => (
               <li key={r.id}>
                 <a className={`brow deck-note-row ${r.suspended ? "is-suspended" : ""}`} href={routeHash({ name: "browse", deckId, noteId: r.id })}>
-                  <span className="brow-main">{r.sortField || "—"}</span>
+                  <span className="brow-main">{noteSummary(r.sortField)}</span>
                   <span className="brow-sub">
                     <span className="brow-nt">{r.noteTypeName}</span>
                     {r.tags.slice(0, 3).map((tg) => (

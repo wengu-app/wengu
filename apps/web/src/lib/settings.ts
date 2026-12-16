@@ -6,16 +6,14 @@ import { useSyncExternalStore } from "react";
 
 export type ThemePref = "system" | "light" | "dark";
 export type LangPref = "system" | "zh" | "en";
-/** "auto": Wengu typography where it is safe, the deck's own look otherwise. */
+/** Only the standalone native reader accepts a template mode override. */
 export type RenderDefault = "auto" | "original";
 export type NoteTypeMode = "auto" | "wengu" | "original";
 
 export interface Settings {
   theme: ThemePref;
   lang: LangPref;
-  renderDefault: RenderDefault;
-  /** Per note type (id as string) override. Missing = follow the default. */
-  noteTypeModes: Record<string, NoteTypeMode>;
+  cardSize: "regular" | "large" | "larger";
   autoplay: boolean;
   /** Show next-interval previews on rating buttons during review. */
   showIntervals: boolean;
@@ -32,8 +30,7 @@ const KEY = "wengu.settings.v1";
 export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   lang: "system",
-  renderDefault: "auto",
-  noteTypeModes: {},
+  cardSize: "regular",
   autoplay: true,
   showIntervals: true,
   collapsedDecks: {},

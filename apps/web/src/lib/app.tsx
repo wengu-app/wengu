@@ -1,5 +1,5 @@
 /** App-wide state: the database client, note types, media, and the global dialogs and toasts. */
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { CollectionInfo, Id, NoteType, WenguClient } from "@wengu/core";
 
 import { MediaCache } from "./media.ts";
@@ -11,7 +11,14 @@ export interface Toast {
   action?: { label: string; run: () => void };
 }
 
+/** Unsaved work stays with the open collection, never in a URL or shared browser storage. */
+interface Drafts {
+  notes: Map<Id, { fields: string[]; tags: string; noteTypeId: Id }>;
+  cards: Map<Id | null, { ntId: Id; deckId: Id | null; fields: string[]; tags: string[]; tagDraft: string }>;
+}
+
 export interface AppContextValue {
+  drafts: Drafts;
   db: WenguClient;
   media: MediaCache;
   info: CollectionInfo;
@@ -45,6 +52,16 @@ export function AppProvider(props: {
   toasts: (t: Toast[]) => void;
 }) {
   const { db } = props;
+  const drafts = useMemo<Drafts>(() => ({ notes: new Map(), cards: new Map() }), [db]);
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!drafts.notes.size && !drafts.cards.size) return;
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [drafts]);
   const media = useMemo(() => new MediaCache(db), [db]);
   const [info, setInfo] = useState<CollectionInfo>(db.opened);
   const [noteTypes, setNoteTypes] = useState<NoteType[]>([]);
@@ -96,6 +113,7 @@ export function AppProvider(props: {
   const value = useMemo<AppContextValue>(
     () => ({
       db,
+      drafts,
       media,
       info,
       noteTypes,
@@ -114,7 +132,7 @@ export function AppProvider(props: {
       openImport: (f) => propsRef.current.onImport(f),
       openExport: (d) => propsRef.current.onExport(d),
     }),
-    [db, media, info, noteTypes, byId, version, changed, toast],
+    [db, drafts, media, info, noteTypes, byId, version, changed, toast],
   );
   return <Ctx.Provider value={value}>{props.children}</Ctx.Provider>;
 }
@@ -185,28 +203,51 @@ export function navigate(r: Route, replace = false): void {
     location.hash = h;
     return;
   }
-  history.replaceState(null, "", h);
-  trail[trail.length - 1] = h;
+  history.replaceState({ from: history.state?.from, entry: crypto.randomUUID() }, "", h);
   window.dispatchEvent(new HashChangeEvent("hashchange"));
 }
 
-/**
- * The pages this tab has moved through, oldest first, so Back can tell whether there is an app page to return to. A
- * hash change to the entry before the current one is a step back (the browser's Back, or goBack); anything else is a
- * step forward.
- */
-const trail: string[] = [routeHash(parseRoute(location.hash))];
+// Hash links create a fresh history entry. Attach the actual source to that entry, including
+// account screens (which intentionally aren't collection routes). Back/Forward restores it.
+let previousHash = location.hash || "#/";
+function ensureEntry(from: string | null): string {
+  if (!history.state?.entry) history.replaceState({ from, entry: crypto.randomUUID() }, "");
+  return history.state.entry;
+}
+ensureEntry(null);
 window.addEventListener("hashchange", () => {
-  const h = routeHash(parseRoute(location.hash));
-  if (h === trail[trail.length - 1]) return;
-  if (h === trail[trail.length - 2]) trail.pop();
-  else trail.push(h);
+  ensureEntry(previousHash);
+  previousHash = location.hash || "#/";
 });
 
-/** Back to the page this one was opened from; home when it was the first page of the tab. */
 export function goBack(): void {
-  if (trail.length > 1) history.back();
+  if (history.state?.from) history.back();
   else navigate({ name: "decks" }, true);
+}
+
+// Keep transient data out of the persistent history and avoid calling replaceState on every scroll.
+const pages = new Map<string, { top: number; browse?: unknown }>();
+export function currentPage() {
+  // Browsers may clear state on same-fragment navigation without sending hashchange.
+  const key = ensureEntry(previousHash === location.hash ? null : previousHash);
+  if (!pages.has(key)) {
+    if (pages.size >= 100) pages.delete(pages.keys().next().value!);
+    pages.set(key, { top: 0 });
+  }
+  return pages.get(key)!;
+}
+
+/** Restore only the viewport of this history entry, after async collection data has arrived. */
+export function usePageScroll(ready: boolean) {
+  useLayoutEffect(() => {
+    const element = document.getElementById("main");
+    if (!element || !ready) return;
+    const page = currentPage();
+    element.scrollTop = page.top;
+    const remember = () => { page.top = element.scrollTop; };
+    element.addEventListener("scroll", remember);
+    return () => element.removeEventListener("scroll", remember);
+  }, [ready]);
 }
 
 export function useRoute(): Route {

@@ -6,20 +6,21 @@ import type { ShortcutKey } from "@wengu/runtime";
 import { CardFrame } from "../card/CardFrame.tsx";
 import { VisualCard } from "../card/VisualCard.tsx";
 import type { FrameController } from "../card/frameController.ts";
-import { ankiTemplateOf, frameCard, prepareFor, reasonText, visualOf } from "../card/prepare.ts";
+import { ankiTemplateOf, frameCard, prepareFor, visualOf } from "../card/prepare.ts";
 import type { FrameKey } from "../frame/protocol.ts";
-import { useApp } from "../lib/app.tsx";
+import { navigate, useApp } from "../lib/app.tsx";
 import type { PreparedCard } from "../lib/cardPrep.ts";
 import { formatDuration, formatNumber, formatTime } from "../lib/format.ts";
 import { synchronize } from "../lib/sync.ts";
 import { undoLabelText, useLang, useT, type MessageKey } from "../lib/i18n.ts";
 import { AudioPlayer } from "../lib/media.ts";
-import { updateSettings, useSettings, type NoteTypeMode } from "../lib/settings.ts";
+import { updateSettings, useSettings } from "../lib/settings.ts";
 import { compareAnswer } from "../lib/typeans.ts";
 import { deckColor } from "../lib/theme.ts";
 import { Dialog } from "../ui/Dialog.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Menu } from "../ui/Menu.tsx";
+import { dueOf, visibleRoots } from "./Decks.tsx";
 import { EditNoteDialog } from "./Editor.tsx";
 import { WhyPanel } from "./WhyPanel.tsx";
 
@@ -43,7 +44,7 @@ type View =
       counts: QueueCounts;
       undoLabel: string | null;
     }
-  | { kind: "done"; limitedReviews: number; counts: QueueCounts; nextLearningDueAt: number | null; undoLabel: string | null; stats: Stats | null }
+  | { kind: "done"; limitedReviews: number; counts: QueueCounts; nextLearningDueAt: number | null; undoLabel: string | null; stats: Stats | null; otherDue: number | null }
   | { kind: "error"; message: string };
 
 const SHORTCUT_KEY_MAP: Partial<Record<ShortcutKey, string>> = {
@@ -143,7 +144,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
         setView({ kind: "error", message: `unsupported presentation: ${card.presentation.kind}` });
         return;
       }
-      const prepared = prepareFor(appRef.current, settingsRef.current, t, tpl, card.knowledgePoint.noteTypeId, card.knowledgePoint.fields, card.item.ord);
+      const prepared = prepareFor(appRef.current, t, tpl, card.knowledgePoint.noteTypeId, card.knowledgePoint.fields, card.item.ord);
       const files = prepared.media.length ? await media.get(prepared.media) : {};
       const seq = await c.show(frameCard(prepared, files, side));
       if (t0 !== undefined) pendingLatency.current = { seq, t0, kind: "text" };
@@ -172,11 +173,15 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
       }
       ctl.current?.clear();
       audio.stop();
-      setView({ kind: "done", limitedReviews: s.limitedReviews, counts: s.counts, nextLearningDueAt: s.nextLearningDueAt, undoLabel: s.undoLabel, stats: null });
-      const stats = await db.stats({ days: 1 }).catch(() => null);
-      setView((v) => (v.kind === "done" ? { ...v, stats } : v));
+      setView({ kind: "done", limitedReviews: s.limitedReviews, counts: s.counts, nextLearningDueAt: s.nextLearningDueAt, undoLabel: s.undoLabel, stats: null, otherDue: null });
+      const [stats, tree] = await Promise.all([
+        db.stats(deckId === null ? { days: 1 } : { days: 1, deckId }).catch(() => null),
+        deckId === null ? [] : db.deckTree().catch(() => []),
+      ]);
+      const otherDue = visibleRoots(tree).reduce((sum, deck) => sum + dueOf(deck), 0);
+      setView((v) => (v.kind === "done" ? { ...v, stats, otherDue } : v));
     },
-    [showCard, audio, db],
+    [showCard, audio, db, deckId],
   );
 
   const load = useCallback(async () => {
@@ -205,16 +210,6 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
     const id = setTimeout(() => void load(), Math.min(ms, 2 ** 31 - 1));
     return () => clearTimeout(id);
   }, [view, load]);
-
-  // Card style changed in settings (or from the chip): show the current card again in the new mode.
-  const modeKey = `${settings.renderDefault}|${JSON.stringify(settings.noteTypeModes)}`;
-  const lastModeKey = useRef(modeKey);
-  useEffect(() => {
-    if (lastModeKey.current === modeKey) return;
-    lastModeKey.current = modeKey;
-    const v = viewRef.current;
-    if (v.kind === "card" && (!v.visual || v.textFallback)) void showCard(v.card, v.counts, v.undoLabel, v.side, undefined, v.textFallback);
-  }, [modeKey, showCard]);
 
   // ---------------------------------------------------------------------------------------- actions
 
@@ -245,7 +240,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
       if (!tpl || !c) return;
       const prepared =
         v.prepared ??
-        prepareFor(appRef.current, settingsRef.current, t, tpl, v.card.knowledgePoint.noteTypeId, v.card.knowledgePoint.fields, v.card.item.ord);
+        prepareFor(appRef.current, t, tpl, v.card.knowledgePoint.noteTypeId, v.card.knowledgePoint.fields, v.card.item.ord);
       const files = prepared.media.length ? await media.get(prepared.media) : {};
       typed.current = "";
       audio.stop();
@@ -507,23 +502,12 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
 
   // ---------------------------------------------------------------------------------------- render
 
-  const counts = view.kind === "card" || view.kind === "done" ? view.counts : null;
+  const counts = view.kind === "card" ? view.counts : null;
   const remaining = counts ? counts.new + counts.learning + counts.review : 0;
   const progress = answered + remaining > 0 ? answered / (answered + remaining) : 0;
   const card = view.kind === "card" ? view.card : null;
   const showingVisual = view.kind === "card" && Boolean(view.visual && !view.textFallback);
   const whyOpen = settings.whyOpen && view.kind === "card";
-  const ntId = card?.knowledgePoint.noteTypeId;
-  const ntMode: NoteTypeMode = ntId !== undefined ? (settings.noteTypeModes[String(ntId)] ?? "auto") : "auto";
-  const setNtMode = (m: NoteTypeMode) => {
-    if (ntId === undefined) return;
-    updateSettings((s) => {
-      const next = { ...s.noteTypeModes };
-      if (m === "auto") delete next[String(ntId)];
-      else next[String(ntId)] = m;
-      return { noteTypeModes: next };
-    });
-  };
   const n = (v: number) => formatNumber(v, lang);
 
   return (
@@ -537,23 +521,26 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
         <div style={{ transform: `scaleX(${progress})` }} />
       </div>
       <header className="review-bar">
-        <button type="button" className="review-exit" onClick={onExit} aria-label={t("review.exit")} title={`${t("review.exit")} (Esc)`}>
-          <Icon name="chevronLeft" />
-          <kbd>Esc</kbd>
+        <button type="button" className="page-back review-exit" onClick={onExit} aria-label={t(deckId === null ? "review.exit" : "common.back")} title={`${t("common.back")} (Esc)`}>
+          <Icon name="arrowLeft" size={20} />
+          <span>{t("common.back")}</span>
         </button>
         <span className="review-deck" title={card?.deckName}>
           {card && <i className="review-deck-dot" aria-hidden="true" />}
-          {card?.deckName.split("::").pop() ?? ""}
+          <span>{card?.deckName.split("::").pop()}</span>
         </span>
         <span className="spacer" />
         {counts && (
-          <span className="review-counts" aria-label={t("review.remaining", { new: counts.new, learning: counts.learning, review: counts.review })} data-testid="review-counts">
-            {(["new", "learning", "review"] as const).map((q) => (
-              <span key={q} className={`count c-${q === "learning" ? "learn" : q} ${card && queueOf(card) === q ? "count-current" : ""}`}>
-                {n(counts[q])}
-              </span>
-            ))}
-          </span>
+          <>
+            <span className="review-left">{t("review.rest", { n: n(remaining) })}</span>
+            <span className="review-counts" aria-label={t("review.remaining", { new: counts.new, learning: counts.learning, review: counts.review })} data-testid="review-counts">
+              {(["new", "learning", "review"] as const).map((q) => (
+                <span key={q} className={`count c-${q === "learning" ? "learn" : q} ${card && queueOf(card) === q ? "count-current" : ""}`}>
+                  {t(q === "new" ? "decks.new" : q === "learning" ? "decks.learning" : "decks.review")} {n(counts[q])}
+                </span>
+              ))}
+            </span>
+          </>
         )}
         {view.kind === "card" && (
           <>
@@ -570,22 +557,6 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
               >
                 {t(view.textFallback ? "review.visual.toVisual" : "review.visual.toText")}
               </button>
-            )}
-            {(!view.visual || view.textFallback) && view.prepared && (
-              <Menu
-                className="mode-menu"
-                label={t("review.mode.switch")}
-                trigger={
-                  <span className="chip" data-testid="mode-chip" data-mode={view.prepared.decision.mode}>
-                    {t(view.prepared.decision.mode === "wengu" ? "review.mode.wengu" : "review.mode.original")}
-                  </span>
-                }
-                items={[
-                  { label: `${t("settings.nt.auto")}${ntMode === "auto" ? " ✓" : ""}`, onSelect: () => setNtMode("auto") },
-                  { label: `${t("review.mode.wengu")}${ntMode === "wengu" ? " ✓" : ""}`, onSelect: () => setNtMode("wengu") },
-                  { label: `${t("review.mode.original")}${ntMode === "original" ? " ✓" : ""}`, onSelect: () => setNtMode("original") },
-                ]}
-              />
             )}
             <Menu
               label={t("review.flag")}
@@ -645,12 +616,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
               />
             )}
           </div>
-          {view.kind === "card" && !showingVisual && view.prepared?.decision.mode === "original" && view.prepared.decision.reason.kind !== "default" && (
-            <p className="mode-note" data-testid="mode-note">
-              {t("review.mode.reason", { reason: reasonText(view.prepared.decision.reason, t) })}
-            </p>
-          )}
-          {view.kind === "done" && <Done view={view} onExit={onExit} />}
+          {view.kind === "done" && <Done scoped={deckId !== null} view={view} />}
           {view.kind === "error" && (
             <div className="center-note" role="alert">
               <p>{t("common.error")}</p>
@@ -703,7 +669,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
   );
 }
 
-function Done({ view, onExit }: { view: Extract<View, { kind: "done" }>; onExit(): void }) {
+function Done({ view, scoped }: { scoped: boolean; view: Extract<View, { kind: "done" }> }) {
   const t = useT();
   const lang = useLang();
   return (
@@ -711,8 +677,11 @@ function Done({ view, onExit }: { view: Extract<View, { kind: "done" }>; onExit(
       <span className="done-mark" aria-hidden="true">
         <Icon name="check" size={22} />
       </span>
-      <h1 className="done-title">{t(view.limitedReviews ? "plan.finished" : "review.doneTitle")}</h1>
-      <p className="done-body">{view.limitedReviews ? t("plan.limited", { n: view.limitedReviews }) : t("review.doneBody")}</p>
+      <h1 className="done-title">{t(view.limitedReviews ? "plan.finished" : scoped ? "review.deckDone" : "review.doneTitle")}</h1>
+      <p className="done-body">{view.limitedReviews ? t("plan.limited", { n: view.limitedReviews }) : t(scoped ? "review.deckClear" : "review.doneBody")}</p>
+      {view.stats && view.stats.today.reviews > 0 && (
+        <span className="muted small">{t(scoped ? "review.inDeck" : "home.today")}</span>
+      )}
       {view.stats && view.stats.today.reviews > 0 && (
         <div className="done-tiles">
           <div className="done-tile">
@@ -730,9 +699,15 @@ function Done({ view, onExit }: { view: Extract<View, { kind: "done" }>; onExit(
         </div>
       )}
       {view.nextLearningDueAt !== null && <p className="muted small">{t("review.doneLearning", { time: formatTime(view.nextLearningDueAt, lang) })}</p>}
-      <button type="button" className="btn btn-primary" onClick={onExit} autoFocus>
-        {t("review.backToDecks")}
-      </button>
+      {view.otherDue !== null && (view.otherDue > 0 ? (
+        <button type="button" className="btn btn-primary" autoFocus onClick={() => navigate({ name: "review", deckId: null }, true)}>
+          {t("review.elsewhere", { n: formatNumber(view.otherDue, lang) })}
+        </button>
+      ) : (
+        <button type="button" className="btn btn-primary" autoFocus onClick={() => navigate({ name: "decks" }, true)}>
+          {t("review.backToDecks")}
+        </button>
+      ))}
     </div>
   );
 }

@@ -37,13 +37,13 @@ export const WENGU_CSS = `
 :root.dark { color-scheme: dark; }
 body.wg { min-height: 100vh; display: flex; flex-direction: column;
   background: var(--wg-bg); color: var(--wg-ink); font-family: var(--wg-sans);
-  font-size: var(--wg-card-size, 18.5px); line-height: 1.7; -webkit-font-smoothing: antialiased;
+  font-size: calc(var(--wg-card-size, 19px) * var(--wg-type-scale, 1)); line-height: 1.7; -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility; font-kerning: normal; }
-@media (max-width: 560px) { body.wg { --wg-card-size: 16.5px; } }
+@media (max-width: 560px) { body.wg { --wg-card-size: 17px; } }
 .wg-card { box-sizing: border-box; width: 100%; max-width: 40em; margin: 0 auto;
   padding: clamp(36px, 9vh, 80px) clamp(24px, 5vw, 52px) 48px; text-align: start; }
 body.wg-center .wg-card { margin: 0 auto;
-  padding: clamp(44px, 11vh, 92px) clamp(24px, 5vw, 48px) 56px; text-align: center; }
+  padding: clamp(48px, 18vh, 144px) clamp(24px, 5vw, 48px) 56px; text-align: center; }
 body.wg:not(.wg-center) #typeans { text-align: start; }
 .wg-card p { margin: 0 0 .75em; }
 .wg-card p:last-child { margin-bottom: 0; }
@@ -81,12 +81,25 @@ body.wg-center .wg-card hr#answer { width: min(100%, 8em); margin: 1.35em auto 1
 .wg-card .wg-small { font-size: .74em; color: var(--wg-muted); line-height: 1.5; margin-top: 1em; }
 .wg-card .wg-muted { color: var(--wg-muted); }
 .wg-card .wg-italic { font-style: italic; }
-body.wg-qa .wg-front { font-size: 1.12em; font-weight: 600; line-height: 1.5; letter-spacing: -0.005em; }
+body.wg-qa .wg-front { font-size: 1.24em; font-weight: 600; line-height: 1.5; letter-spacing: -0.005em; }
 body.wg-qa .wg-front :is(.wg-typeans, .wg-typeans-result, a.hint) { font-size: .88em; font-weight: 400; letter-spacing: normal; }
 body.wg-short .wg-front { font-size: 2.05em; font-weight: 700; line-height: 1.25; letter-spacing: -0.015em; }
 body.wg-short .wg-front :is(.wg-typeans, .wg-typeans-result, a.hint) { font-size: .48em; font-weight: 400; line-height: 1.6; letter-spacing: normal; }
 body.wg-short .wg-front .wg-typeans { margin-top: .6em; }
 .wg-typeans { margin-top: .6em; }
+/* Preserve local positioning, custom glyphs and visibility in interactive content.
+   Root typography and page geometry belong to the reader, even on imported cards. */
+html body.wg.wg-interactive, body.wg.wg-interactive #qa.wg-card {
+  font: 400 calc(var(--wg-card-size, 19px) * var(--wg-type-scale, 1))/1.7 var(--wg-sans) !important;
+  color: var(--wg-ink) !important; background: var(--wg-bg) !important;
+  text-align: start !important; border: 0 !important; box-shadow: none !important;
+  width: 100% !important; box-sizing: border-box !important;
+}
+html body.wg.wg-interactive { margin: 0 !important; padding: 0 !important; display: block !important; }
+body.wg.wg-interactive #qa.wg-card {
+  max-width: 40em !important; margin: 0 auto !important;
+  padding: clamp(36px, 9vh, 80px) clamp(24px, 5vw, 52px) 48px !important;
+}
 .wg-reveal { animation: wg-in 90ms ease-out; }
 @keyframes wg-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .wg-reveal { animation: none; } }

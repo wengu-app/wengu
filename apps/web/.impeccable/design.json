@@ -1,0 +1,369 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-16T09:48:46Z",
+  "title": "Design System: 温故 Web",
+  "extensions": {
+    "colorMeta": {
+      "bg": {
+        "role": "neutral",
+        "displayName": "暖纸",
+        "canonical": "#f7f6f2",
+        "tonalRamp": [
+          "oklch(15% 0.0014 95.1)",
+          "oklch(25% 0.0027 95.1)",
+          "oklch(36% 0.0041 95.1)",
+          "oklch(48% 0.0054 95.1)",
+          "oklch(60% 0.0054 95.1)",
+          "oklch(72% 0.0043 95.1)",
+          "oklch(84% 0.0026 95.1)",
+          "oklch(95% 0.0008 95.1)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "卡面",
+        "canonical": "#fffefa",
+        "tonalRamp": [
+          "oklch(15% 0.0014 95.1)",
+          "oklch(25% 0.0027 95.1)",
+          "oklch(36% 0.0040 95.1)",
+          "oklch(48% 0.0054 95.1)",
+          "oklch(60% 0.0054 95.1)",
+          "oklch(72% 0.0043 95.1)",
+          "oklch(84% 0.0026 95.1)",
+          "oklch(95% 0.0008 95.1)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "墨色",
+        "canonical": "#1d1c19",
+        "tonalRamp": [
+          "oklch(15% 0.0015 91.6)",
+          "oklch(25% 0.0029 91.6)",
+          "oklch(36% 0.0044 91.6)",
+          "oklch(48% 0.0059 91.6)",
+          "oklch(60% 0.0059 91.6)",
+          "oklch(72% 0.0047 91.6)",
+          "oklch(84% 0.0028 91.6)",
+          "oklch(95% 0.0009 91.6)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "次要文字",
+        "canonical": "#514f48",
+        "tonalRamp": [
+          "oklch(15% 0.0030 93.7)",
+          "oklch(25% 0.0058 93.7)",
+          "oklch(36% 0.0087 93.7)",
+          "oklch(48% 0.0116 93.7)",
+          "oklch(60% 0.0116 93.7)",
+          "oklch(72% 0.0093 93.7)",
+          "oklch(84% 0.0056 93.7)",
+          "oklch(95% 0.0017 93.7)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "分隔线",
+        "canonical": "#e4e1d9",
+        "tonalRamp": [
+          "oklch(15% 0.0029 89.7)",
+          "oklch(25% 0.0056 89.7)",
+          "oklch(36% 0.0084 89.7)",
+          "oklch(48% 0.0112 89.7)",
+          "oklch(60% 0.0112 89.7)",
+          "oklch(72% 0.0090 89.7)",
+          "oklch(84% 0.0054 89.7)",
+          "oklch(95% 0.0017 89.7)"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "控件边线",
+        "canonical": "#cdc9bf",
+        "tonalRamp": [
+          "oklch(15% 0.0037 88.7)",
+          "oklch(25% 0.0072 88.7)",
+          "oklch(36% 0.0108 88.7)",
+          "oklch(48% 0.0144 88.7)",
+          "oklch(60% 0.0144 88.7)",
+          "oklch(72% 0.0115 88.7)",
+          "oklch(84% 0.0069 88.7)",
+          "oklch(95% 0.0022 88.7)"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "朱印",
+        "canonical": "#b84222",
+        "tonalRamp": [
+          "oklch(15% 0.0414 35.7)",
+          "oklch(25% 0.0796 35.7)",
+          "oklch(36% 0.1194 35.7)",
+          "oklch(48% 0.1592 35.7)",
+          "oklch(60% 0.1592 35.7)",
+          "oklch(72% 0.1274 35.7)",
+          "oklch(84% 0.0764 35.7)",
+          "oklch(95% 0.0239 35.7)"
+        ]
+      },
+      "again": {
+        "role": "secondary",
+        "displayName": "砖红",
+        "canonical": "#b54139",
+        "tonalRamp": [
+          "oklch(15% 0.0396 27.3)",
+          "oklch(25% 0.0761 27.3)",
+          "oklch(36% 0.1142 27.3)",
+          "oklch(48% 0.1522 27.3)",
+          "oklch(60% 0.1522 27.3)",
+          "oklch(72% 0.1218 27.3)",
+          "oklch(84% 0.0731 27.3)",
+          "oklch(95% 0.0228 27.3)"
+        ]
+      },
+      "hard": {
+        "role": "secondary",
+        "displayName": "赭黄",
+        "canonical": "#895917",
+        "tonalRamp": [
+          "oklch(15% 0.0260 69.4)",
+          "oklch(25% 0.0499 69.4)",
+          "oklch(36% 0.0749 69.4)",
+          "oklch(48% 0.0998 69.4)",
+          "oklch(60% 0.0998 69.4)",
+          "oklch(72% 0.0798 69.4)",
+          "oklch(84% 0.0479 69.4)",
+          "oklch(95% 0.0150 69.4)"
+        ]
+      },
+      "good": {
+        "role": "secondary",
+        "displayName": "松绿",
+        "canonical": "#276e52",
+        "tonalRamp": [
+          "oklch(15% 0.0220 163.8)",
+          "oklch(25% 0.0422 163.8)",
+          "oklch(36% 0.0633 163.8)",
+          "oklch(48% 0.0845 163.8)",
+          "oklch(60% 0.0845 163.8)",
+          "oklch(72% 0.0676 163.8)",
+          "oklch(84% 0.0405 163.8)",
+          "oklch(95% 0.0127 163.8)"
+        ]
+      },
+      "easy": {
+        "role": "secondary",
+        "displayName": "灰蓝",
+        "canonical": "#3d699e",
+        "tonalRamp": [
+          "oklch(15% 0.0254 254.1)",
+          "oklch(25% 0.0489 254.1)",
+          "oklch(36% 0.0734 254.1)",
+          "oklch(48% 0.0978 254.1)",
+          "oklch(60% 0.0978 254.1)",
+          "oklch(72% 0.0783 254.1)",
+          "oklch(84% 0.0470 254.1)",
+          "oklch(95% 0.0147 254.1)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "title": {
+        "displayName": "Title",
+        "purpose": "页面标题"
+      },
+      "section": {
+        "displayName": "Section",
+        "purpose": "卡组分区标题"
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "界面正文"
+      },
+      "ui": {
+        "displayName": "Ui",
+        "purpose": "控件文字"
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "补充信息"
+      },
+      "card": {
+        "displayName": "Card",
+        "purpose": "复习卡面"
+      },
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "英文品牌字标"
+      },
+      "metric": {
+        "displayName": "Metric",
+        "purpose": "学习概览数值"
+      },
+      "metric-compact": {
+        "displayName": "Metric-Compact",
+        "purpose": "窄屏概览数值"
+      },
+      "trend-title": {
+        "displayName": "Trend-Title",
+        "purpose": "复习趋势标题"
+      },
+      "trend-label": {
+        "displayName": "Trend-Label",
+        "purpose": "每日复习次数与日期"
+      },
+      "queue": {
+        "displayName": "Queue",
+        "purpose": "待学数量"
+      }
+    },
+    "shadows": [
+      {
+        "name": "light",
+        "value": "0 0 0 1px #e4e1d9, 0 14px 36px rgba(29, 28, 25, 0.10)",
+        "purpose": "菜单与对话框"
+      },
+      {
+        "name": "dark",
+        "value": "0 0 0 1px #2b2d33, 0 16px 40px rgba(0, 0, 0, 0.45)",
+        "purpose": "菜单与对话框"
+      }
+    ],
+    "motion": [
+      {
+        "name": "fast",
+        "value": "110ms",
+        "purpose": "控件颜色"
+      },
+      {
+        "name": "base",
+        "value": "180ms",
+        "purpose": "卡组书页和导航底线"
+      },
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.22, 0.8, 0.18, 1)",
+        "purpose": "卡组书页和导航底线"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "stack-trend",
+        "value": "1000px"
+      },
+      {
+        "name": "browse-detail",
+        "value": "860px"
+      },
+      {
+        "name": "deck-columns",
+        "value": "900px"
+      },
+      {
+        "name": "mobile-nav",
+        "value": "760px"
+      },
+      {
+        "name": "two-column-metrics",
+        "value": "580px"
+      },
+      {
+        "name": "card-frame",
+        "value": "560px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "主按钮",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "确认当前操作。",
+      "html": "<button class=\"ds-button-primary\">保存</button>",
+      "css": ".ds-button-primary{box-sizing:border-box;font:500 14px/1.55 var(--font-sans,system-ui,sans-serif);color:var(--c-bg,#f7f6f2);background:var(--c-ink,#1d1c19);border:1px solid var(--c-ink,#1d1c19);height:38px;padding:0 15px;border-radius:8px;cursor:pointer;transition:background-color 110ms,color 110ms,opacity 110ms;}.ds-button-primary:hover,.ds-button-primary:active{opacity:.88}.ds-button-primary:focus-visible{outline:2px solid var(--c-focus,#b84222);outline-offset:2px;}.ds-button-primary:disabled{opacity:.4;cursor:default}"
+    },
+    {
+      "name": "描边按钮",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "与主操作并列的次操作。",
+      "html": "<button class=\"ds-button-ghost\">新建卡组</button>",
+      "css": ".ds-button-ghost{box-sizing:border-box;font:500 14px/1.55 var(--font-sans,system-ui,sans-serif);color:var(--c-muted,#514f48);background:var(--c-surface,#fffefa);border:1px solid var(--c-line-strong,#cdc9bf);height:38px;padding:0 15px;border-radius:8px;cursor:pointer;transition:background-color 110ms,color 110ms,opacity 110ms;}.ds-button-ghost:hover,.ds-button-ghost:active{border-color:var(--c-faint,#6c685f);color:var(--c-ink,#1d1c19)}.ds-button-ghost:focus-visible{outline:2px solid var(--c-focus,#b84222);outline-offset:2px;}.ds-button-ghost:disabled{opacity:.4;cursor:default}"
+    },
+    {
+      "name": "轻按钮",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "列表上方的辅助操作。",
+      "html": "<button class=\"ds-button-quiet\">导入</button>",
+      "css": ".ds-button-quiet{box-sizing:border-box;font:500 14px/1.55 var(--font-sans,system-ui,sans-serif);color:var(--c-muted,#514f48);background:transparent;border:1px solid transparent;height:38px;padding:0 15px;border-radius:8px;cursor:pointer;transition:background-color 110ms,color 110ms,opacity 110ms;}.ds-button-quiet:hover,.ds-button-quiet:active{background:var(--hover,rgba(29,28,25,.038));color:var(--c-ink,#1d1c19)}.ds-button-quiet:focus-visible{outline:2px solid var(--c-focus,#b84222);outline-offset:2px;}.ds-button-quiet:disabled{opacity:.4;cursor:default}"
+    },
+    {
+      "name": "输入框",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "输入卡组名称。",
+      "html": "<input class=\"ds-input\" aria-label=\"卡组名称\" value=\"世界地理\">",
+      "css": ".ds-input{box-sizing:border-box;font:500 14px/1.55 var(--font-sans,system-ui,sans-serif);font-weight:400;border:1px solid var(--c-line-strong,#cdc9bf);background:var(--c-surface,#fffefa);height:36px;padding:0 11px;border-radius:8px;color:var(--c-ink,#1d1c19);}.ds-input:hover,.ds-input:active{caret-color:var(--c-accent,#b84222)}.ds-input:focus-visible{outline:none;border-color:var(--c-ink,#1d1c19);}.ds-input:focus{outline:none;border-color:var(--c-ink,#1d1c19)}"
+    },
+    {
+      "name": "当前导航项",
+      "kind": "nav",
+      "refersTo": "nav-current",
+      "description": "标明正在浏览的页面。",
+      "html": "<a class=\"ds-nav-current\" href=\"#\" aria-current=\"page\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linejoin=\"round\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 7.5 12 4l8 3.5-8 3.5-8-3.5Z M4 12l8 3.5 8-3.5 M4 16.5 12 20l8-3.5\"/></svg>卡组</a>",
+      "css": ".ds-nav-current{box-sizing:border-box;font:650 14px/1.55 var(--font-sans,system-ui,sans-serif);position:relative;display:inline-flex;align-items:center;gap:8px;height:56px;padding:0 16px;color:var(--c-accent,#b84222);text-decoration:none}.ds-nav-current:focus-visible{outline:2px solid var(--c-focus,#b84222);outline-offset:2px}.ds-nav-current::after{content:\"\";position:absolute;inset-inline:14px;bottom:-1px;height:2px;background:currentColor}"
+    },
+    {
+      "name": "卡面切换",
+      "kind": "chip",
+      "refersTo": "visual-toggle",
+      "description": "从纯文本切回视觉卡面。",
+      "html": "<button class=\"ds-visual-toggle\">切回视觉卡面</button>",
+      "css": ".ds-visual-toggle{box-sizing:border-box;font:500 14px/1.55 var(--font-sans,system-ui,sans-serif);font-size:13px;height:28px;padding:0 9px;border-radius:6px;background:transparent;border:1px solid var(--c-line,#e4e1d9);color:var(--c-muted,#514f48);cursor:pointer;}.ds-visual-toggle:hover,.ds-visual-toggle:active{border-color:var(--c-line-strong,#cdc9bf);color:var(--c-ink,#1d1c19)}.ds-visual-toggle:focus-visible{outline:2px solid var(--c-focus,#b84222);outline-offset:2px;}"
+    },
+    {
+      "name": "学习概览",
+      "kind": "card",
+      "refersTo": "summary",
+      "description": "四项进度按相同的字号和基线排列。",
+      "html": "<dl class=\"ds-summary\"><div><dt>今日复习次数</dt><dd>47</dd></div><div><dt>今日新学卡片</dt><dd>1</dd></div><div><dt>今日学习用时</dt><dd>12 分钟</dd></div><div><dt>近 30 天记住率</dt><dd>89%</dd></div></dl>",
+      "css": ".ds-summary{display:grid;grid-template-columns:1fr 1fr;gap:28px 12px;margin:0;padding:clamp(20px,2.4vw,32px);background:var(--c-surface,#fffefa);border:1px solid var(--c-line,#e4e1d9);border-radius:16px;color:var(--c-ink,#1d1c19);font:500 14px/1.55 var(--font-sans,system-ui,sans-serif);font-variant-numeric:tabular-nums}.ds-summary dt{color:var(--c-muted,#66635b)}.ds-summary dd{margin:6px 0 0;font-size:clamp(24px,2.25vw,32px);font-weight:600;line-height:1.2}"
+    },
+    {
+      "name": "评分键",
+      "kind": "button",
+      "refersTo": "rating-good",
+      "description": "良好与预计复习间隔。",
+      "html": "<button class=\"ds-rating-good\">良好 <span>10m</span></button>",
+      "css": ".ds-rating-good{box-sizing:border-box;font:500 14px/1.55 var(--font-sans,system-ui,sans-serif);display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:15px;font-weight:600;height:52px;padding:0 8px;border-radius:8px;cursor:pointer;background:color-mix(in srgb,var(--c-good,#276e52) 7%,var(--c-surface,#fffefa));border:1px solid color-mix(in srgb,var(--c-good,#276e52) 35%,var(--c-line,#e4e1d9));color:var(--c-good,#276e52);}.ds-rating-good:hover,.ds-rating-good:active{border-color:color-mix(in srgb,var(--c-good,#276e52) 55%,var(--c-line,#e4e1d9));background:var(--hover,rgba(29,28,25,.038))}.ds-rating-good:focus-visible{outline:2px solid var(--c-focus,#b84222);outline-offset:2px;}.ds-rating-good span{font-size:13px;font-weight:400;color:var(--c-muted,#514f48)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "案头的卡片盒",
+    "overview": "打开卡片盒，先看今天的学习进度和近期复习趋势，再从待学队列开始复习。桌面主导航常驻顶部，手机主导航在底部。按目录查找时，错开的书页标出根卡组，右侧三列对齐各队列的数量。\n\n进入复习后，主导航退场。题目留在原位，答案在分隔线下展开，手指或视线只需在底部从揭晓移到评分。",
+    "keyCharacteristics": [
+      "暖纸与雾面炭灰两套底色。",
+      "等宽数字对齐，短期看每日折线，长期看复习热力图。",
+      "朱印标记当前位置，墨色承载主操作。"
+    ],
+    "rules": [
+      {
+        "name": "The Queue Rule",
+        "body": "队列用文字与颜色共同标识，热力图用五级明度表示学习量。",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do 让触摸设备的常规按钮至少高 44px。",
+      "Do 用 110ms 过渡控件颜色，用 180ms 展开书页和导航底线。开启减少动态效果时停用过渡与动画。"
+    ],
+    "donts": [
+      "Don't 给每个卡组行单独加阴影，行间保留 1px 分隔线。",
+      "Don't 在揭晓答案时重新居中题面或移回主导航。"
+    ]
+  }
+}
