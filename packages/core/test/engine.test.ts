@@ -375,6 +375,17 @@ describe("deck management", () => {
 });
 
 describe("browse and edit", () => {
+  it("checks selection independently of pagination, using all search predicates", async () => {
+    const { engine, deck } = await freshCollection(404);
+    const query = { deckId: deck, text: "front", tags: ["even"], state: "new" as const, limit: 200 };
+    const last = engine.search({ ...query, offset: 201 }).rows[0]!;
+    const other = engine.search({ tags: ["odd"], limit: 1 }).rows[0]!;
+    expect(engine.search({ ...query, checkNoteId: last.id })).toMatchObject({ total: 202, noteMatches: true });
+    expect(engine.search({ ...query, checkNoteId: other.id }).noteMatches).toBe(false);
+    expect(engine.search({ checkNoteId: last.id, limit: 1 }).noteMatches).toBe(true);
+    expect(engine.search({ checkNoteId: -1, limit: 1 }).noteMatches).toBe(false);
+  });
+
   it("searches text (any length, CJK), tags with children, decks, states; pages and sorts", async () => {
     const { engine, deck } = await freshCollection(120);
     const nt = engine.listNoteTypes()[0]!.id;

@@ -67,8 +67,8 @@ function StudyOverview({ stats, retry }: { stats: Stats | null; retry(): void })
         {count > 0 ? (
           <>
             <div className="activity-caption">
-              <span>{count === 1 ? t("home.oneReview") : t("home.periodCount", { n: formatNumber(count, lang) })}</span>
-              <span>{active === 1 ? t("home.activityDay") : t("home.activityDays", { n: active })}</span>
+              <span>{t("home.periodCount", { n: formatNumber(count, lang) })}</span>
+              <span>{t("home.activityDays", { n: active })}</span>
             </div>
             {period === HISTORY_DAYS
               ? <ReviewHeatmap history={values} weeks={HEATMAP_WEEKS} t={t} lang={lang} />
@@ -92,7 +92,7 @@ function DailyTrend({ days, t, lang }: { days: DailyReviewCount[]; t: Translate;
   const compact = new Intl.NumberFormat(lang === "zh" ? "zh-CN" : "en", { notation: "compact", maximumFractionDigits: 1 });
   const last = days.length - 1;
   const date = new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en", { month: "numeric", day: "numeric" });
-  const describe = (day: DailyReviewCount) => t(day.reviews === 1 ? "home.heatmapOne" : "home.heatmapDay", {
+  const describe = (day: DailyReviewCount) => t("home.heatmapDay", {
     date: date.format(day.dayStartMs), n: formatNumber(day.reviews, lang),
   });
   const points = days.map((day, i) => ({
@@ -215,7 +215,7 @@ export function Decks() {
             <span>{t("decks.review")} <b>{n(sum.review)}</b></span>
           </p>
           {due > 0 && (
-            <button type="button" className="btn btn-primary" title={`${t("decks.studyAll")} (Space)`} onClick={() => navigate({ name: "review", deckId: null })}>
+            <button type="button" className="btn btn-primary" data-return-focus="study" title={`${t("decks.studyAll")} (Space)`} onClick={() => navigate({ name: "review", deckId: null })}>
               {t("decks.studyAll")}
               <Icon name="arrowRight" size={18} />
             </button>
@@ -323,7 +323,7 @@ function ReviewHeatmap({ history, weeks, t, lang }: { history: DailyReviewCount[
               const idx = w * 7 + d;
               const lvl = levelOf(c.reviews);
               const isToday = idx === cells.length - 1;
-              const label = t(c.reviews === 1 ? "home.heatmapOne" : "home.heatmapDay", { date: dateFmt.format(new Date(c.dayStartMs)), n: formatNumber(c.reviews, lang) });
+              const label = t("home.heatmapDay", { date: dateFmt.format(new Date(c.dayStartMs)), n: formatNumber(c.reviews, lang) });
               return <i key={d} className={`${lvl ? `l${lvl}` : ""} ${isToday ? "is-today" : ""}`} title={label} />;
             })}
           </div>
@@ -375,7 +375,7 @@ function DeckRows(props: { deck: DeckNode; depth: number; color: string; onPlan(
             {deck.shortName}
             {deck.kind === "filtered" && <span className="pill">{t("decks.filtered")}</span>}
           </a>
-          <span className="deck-total">{t(deck.totalItems === 1 ? "decks.card" : "decks.cards", { n: formatNumber(deck.totalItems, lang) })}</span>
+          <span className="deck-total">{t("decks.cards", { n: formatNumber(deck.totalItems, lang) })}</span>
         </span>
         <span role="cell" className="num c-new">
           <span className="queue-label">{t("decks.new")}</span>{n(deck.counts.new)}

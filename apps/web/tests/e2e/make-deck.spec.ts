@@ -201,3 +201,136 @@ test("progress and review trends lead the library, with fixed navigation only ou
   await expect(page.getByTestId("reveal")).toBeVisible();
   await expect(nav).toHaveCount(0);
 });
+
+test("a selected note is checked against all results at both sides of the 200-row boundary", async ({ page }) => {
+  const { b } = await library(page);
+  await page.evaluate(async deckId => {
+    const db = window.__wenguDb!;
+    const noteTypeId = (await db.listNoteTypes())[0]!.id;
+    await db.addKnowledgePoints(Array.from({ length: 201 }, (_, i) => ({
+      deckId, noteTypeId, fields: [`Protocol ${i} ${i ? "subset" : "first"}`, "Answer"],
+    })));
+  }, b);
+  await page.goto("./#/browse");
+  const search = page.getByTestId("browse-search");
+  const count = page.getByTestId("browse-count");
+  const field = page.getByTestId("field-1").locator(".fe-rich");
+  for (const [filter, size] of [["Protocol", 201], ["subset", 200]] as const) {
+    await search.fill("TCP");
+    await page.getByTestId("browse-row").filter({ hasText: "TCP" }).click();
+    await field.fill("未保存的内容");
+    await search.fill(filter);
+    await expect(count).toHaveAttribute("data-total", String(size));
+    await expect(page.getByTestId("note-editor")).toHaveCount(0);
+  }
+  await search.fill("first");
+  await page.getByTestId("browse-row").filter({ hasText: "Protocol 0 first" }).click();
+  await expect(field).toHaveText("Answer");
+  await search.fill("Protocol");
+  await expect(count).toHaveAttribute("data-total", "201");
+  await expect(field).toHaveText("Answer");
+  await search.fill("TCP");
+  await page.getByTestId("browse-row").filter({ hasText: "TCP" }).click();
+  await expect(field).toHaveText("未保存的内容");
+});
+
+test("back labels follow the source and restore the search caret, list focus and deck trigger", async ({ page }) => {
+  const { a } = await library(page);
+  const deck = page.locator(`.deck-link[href="#/deck/${a}"]`);
+  await deck.click();
+  const back = page.getByTestId("page-back");
+  await expect(back).toHaveText("返回卡组");
+  await back.click();
+  await expect(deck).toBeFocused();
+  await page.locator('.primary-nav a[href="#/browse"]').click();
+  const search = page.getByTestId("browse-search");
+  await search.fill("TCP");
+  await expect(page.getByTestId("browse-count")).toHaveAttribute("data-total", "1");
+  await search.evaluate((el: HTMLInputElement) => el.setSelectionRange(1, 2));
+  await page.getByTestId("add-note").click();
+  await expect(back).toHaveText("笔记列表");
+  await back.click();
+  await expect(search).toBeFocused();
+  await expect.poll(() => search.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([1, 2]);
+  await page.setViewportSize({ width: 320, height: 690 });
+  await page.getByTestId("browse-row").click();
+  await expect(back).toHaveText("笔记列表");
+  expect(await back.locator("span").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.goBack();
+  await expect(page.getByRole("listbox")).toBeFocused();
+  await expect(page.getByRole("listbox")).toHaveAttribute("aria-activedescendant", "row-0");
+});
+
+test("make and edit drafts survive a closed tab and are removed on add, save or discard", async ({ page, context }) => {
+  const { b } = await library(page);
+  const make = "./#/make?deck=" + b;
+  await page.goto(make);
+  await page.getByTestId("add-field-0").locator(".fe-rich").fill("持久草稿");
+  await page.getByTestId("add-field-1").locator(".fe-rich").fill("Answer");
+  await page.locator(".make-tag-input").fill("标签");
+  await page.goto("./#/browse");
+  await page.getByTestId("browse-row").filter({ hasText: "TCP" }).click();
+  await page.getByTestId("field-1").locator(".fe-rich").fill("再次打开");
+  await page.close();
+  const next = await context.newPage();
+  await next.goto(make);
+  const front = next.getByTestId("add-field-0").locator(".fe-rich");
+  await expect(front).toHaveText("持久草稿");
+  await expect(next.locator(".make-tag-input")).toHaveValue("标签");
+  await next.getByTestId("add-note-submit").click();
+  await expect(front).toBeEmpty();
+  await next.reload();
+  await expect(front).toBeEmpty();
+  await front.fill("放弃的草稿");
+  next.once("dialog", dialog => void dialog.accept());
+  await next.getByRole("button", { name: "放弃草稿" }).click();
+  await next.reload();
+  await expect(front).toBeEmpty();
+  await next.goto("./#/browse");
+  await next.getByTestId("browse-row").filter({ hasText: "TCP" }).click();
+  await expect(next.getByTestId("field-1").locator(".fe-rich")).toHaveText("再次打开");
+  await next.getByTestId("save-note").click();
+  await expect(next.getByText("已保存", { exact: true })).toBeVisible();
+  await expect(next.getByTestId("save-note")).toBeDisabled();
+  expect(await next.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("wengu.draft.")))).toEqual([]);
+});
+
+test("touch targets stay usable and the formatting toolbar follows the active field", async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL, viewport: { width: 320, height: 690 }, hasTouch: true });
+  try {
+    await library(page);
+    await page.locator(".top-make").tap();
+    for (const i of [0, 1, 0]) {
+      const field = page.getByTestId("add-field-" + i);
+      await field.locator(".fe-rich").tap();
+      await expect(page.getByRole("toolbar")).toHaveCount(1);
+      await expect(field.getByRole("toolbar")).toBeVisible();
+      for (const button of await field.getByRole("toolbar").getByRole("button").all()) {
+        const box = await button.boundingBox();
+        expect(box!.width).toBeGreaterThanOrEqual(44);
+        expect(box!.height).toBeGreaterThanOrEqual(44);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+      }
+    }
+    await expect(page.getByTestId("add-note-submit")).toBeInViewport();
+  } finally { await page.context().close(); }
+});
+
+test("a blocked draft write warns before leaving and keeps edits in memory", async ({ page }) => {
+  await library(page);
+  await page.evaluate(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith("wengu.draft.")) throw new DOMException("No space", "QuotaExceededError");
+      write.call(this, key, value);
+    };
+  });
+  await page.locator(".top-make").click();
+  const field = page.getByTestId("add-field-0").locator(".fe-rich");
+  await field.fill("没有空间");
+  await expect(page.getByText("本机存储不可用，关闭前请提交草稿")).toBeVisible();
+  await page.getByTestId("page-back").click();
+  await page.locator(".top-make").click();
+  await expect(field).toHaveText("没有空间");
+  expect(await page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })))).toBe(true);
+});

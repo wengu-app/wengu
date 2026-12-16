@@ -71,14 +71,37 @@ export function formatBytes(n: number, lang: Lang): string {
   return `${new Intl.NumberFormat(locale(lang), { maximumFractionDigits: v < 10 && i > 0 ? 1 : 0 }).format(v)} ${units[i]}`;
 }
 
-/** Plain text for a list row. Leave the underlying fields and export untouched. */
+const mathSymbols: Record<string, string> = {
+  alpha: "α", beta: "β", gamma: "γ", delta: "δ", theta: "θ", lambda: "λ", mu: "μ", pi: "π", sigma: "σ",
+  phi: "φ", omega: "ω", Delta: "Δ", Sigma: "Σ", Omega: "Ω", partial: "∂", nabla: "∇", infty: "∞",
+  times: "×", cdot: "·", div: "÷", pm: "±", leq: "≤", geq: "≥", neq: "≠", approx: "≈", to: "→",
+  sum: "∑", prod: "∏", int: "∫", in: "∈", notin: "∉", rightarrow: "→", left: "", right: "",
+};
+
+/** A compact text approximation for lists. Never typeset hundreds of rows with MathJax. */
+function mathSummary(source: string): string {
+  const group = (term: string) => /^[\p{L}\p{N}.]+$/u.test(term) ? term : `(${term})`;
+  let text = source.replace(/\\([a-zA-Z]+)/g, (raw, name: string) => Object.hasOwn(mathSymbols, name) ? mathSymbols[name]! : raw);
+  for (let depth = 0; depth < 12; depth++) {
+    const next = text
+      .replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (_, a: string, b: string) => group(a) + "/" + group(b))
+      .replace(/\\sqrt\s*\{([^{}]*)\}/g, "√($1)")
+      .replace(/\\(?:text|mathrm|mathbf|mathit|operatorname)\{([^{}]*)\}/g, "$1")
+      .replace(/([_^])\{([^{}]*)\}/g, (_, op: string, term: string) => op + group(term));
+    if (next === text) break;
+    text = next;
+  }
+  return text.replace(/\\[,;! ]/g, " ").trim();
+}
+
+/** Only remove markup in the list preview. Keep literal braces and the source fields intact. */
 export function noteSummary(value: string): string {
-  let text = value;
-  // Unwrap innermost clozes first. A hint is not part of the answer.
+  let text = value.replace(/\\\(([\s\S]*?)\\\)|\\\[([\s\S]*?)\\\]|\[(latex|\$\$?)\]([\s\S]*?)\[\/\3\]|\$\$([\s\S]*?)\$\$/gi,
+    (_, inline, block, _tag, latex, display) => mathSummary(inline ?? block ?? latex ?? display));
   for (let depth = 0; depth < 8 && /\{\{c\d+::/i.test(text); depth++) {
     const next = text.replace(/\{\{c\d+::((?:(?!\{\{)[^}])+)\}\}/gi, (_, content: string) => content.split("::")[0]!);
     if (next === text) break;
     text = next;
   }
-  return text.replace(/\\[()[\]]|\[\/?(?:latex|\$\$?)\]/gi, "").trim() || "—";
+  return text.replace(/\s+/g, " ").trim() || "—";
 }

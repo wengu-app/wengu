@@ -136,6 +136,9 @@ test("local cards stay private until confirmed and survive copying to a new acco
     await page.getByTestId("add-note-submit").click();
     await expect(page.getByTestId("add-field-0").locator(".fe-rich")).toHaveText("");
     await page.getByTestId("page-back").click();
+    const draft = page.getByTestId("add-field-0").locator(".fe-rich");
+    await page.locator(".top-make").click();
+    await draft.fill("本机草稿");
     await page.locator('a[href="#/settings"]').click();
     await page.getByTestId("sync").locator('a[href="#/login"]').click();
     await page.locator(".account-switch button").click();
@@ -152,9 +155,15 @@ test("local cards stay private until confirmed and survive copying to a new acco
     await expect(page.getByTestId("deck-row")).toContainText("本机英语");
     await expect(remote.getByTestId("deck-row")).toContainText("本机英语", { timeout: 10000 });
     await page.locator('a[href="#/settings"]').click();
+    await page.locator(".top-make").click();
+    await expect(draft).toBeEmpty();
+    await draft.fill("账号草稿");
+    await page.locator('a[href="#/settings"]').click();
     await page.getByTestId("sign-out").click();
     await page.locator(".start-back").click();
     await expect(page.getByTestId("deck-row")).toContainText("本机英语");
+    await page.locator(".top-make").click();
+    await expect(draft).toHaveText("本机草稿");
   } finally {
     await page.close();
     await remote.close();

@@ -49,8 +49,9 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
   const memo = useMemo(readMemo, []);
   // Scope the draft by the entry point, keeping explicitly targeted decks independent.
   const [draft] = useState(() => drafts.cards.get(initialDeckId));
+  const [stored, setStored] = useState(true);
   const [ntId, setNtId] = useState<Id | null>(draft?.ntId ?? null);
-  const [deckId, setDeckId] = useState<Id | null>(draft?.deckId ?? initialDeckId);
+  const [deckId, setDeckId] = useState<Id | null>(draft ? draft.deckId : initialDeckId);
   const [decks, setDecks] = useState<DeckNode[]>([]);
   const [usageCounts, setUsageCounts] = useState<Map<Id, number>>(() => new Map());
   const [customPinned, setCustomPinned] = useState<Id[] | null>(() => (Array.isArray(memo.pinned) ? memo.pinned : null));
@@ -71,6 +72,7 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
     setDeckId((cur) => {
       const ok = (id: Id | null | undefined) => id != null && flat.some((d) => d.id === id);
       if (ok(cur)) return cur;
+      if (draft && (cur === null || cur === draft.deckId)) return null;
       if (ok(memo.deck)) return memo.deck!;
       return flat.find((d) => d.id !== 1)?.id ?? flat[0]?.id ?? null;
     });
@@ -115,7 +117,8 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
     const prevNt = prevNtRef.current;
     prevNtRef.current = nt;
     if (prevNt?.id === nt.id) return;
-    setFields((cur) => !prevNt && draft?.ntId === nt.id ? draft.fields : transferFields(prevNt, cur, nt));
+    setFields((cur) => !prevNt && draft?.ntId === nt.id && draft.fields.length === nt.fields.length
+      ? draft.fields : transferFields(prevNt, cur, nt));
     setFormKey((k) => k + 1);
     setError(null);
   }, [nt, draft]);
@@ -130,8 +133,8 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
 
   const writing = fields.some((field) => !isBlank(field)) || Boolean(tagDraft.trim()) || (!made && tags.length > 0);
   useLayoutEffect(() => {
-    if (!nt || fields.length !== nt.fields.length) return;
-    if (writing) drafts.cards.set(initialDeckId, { ntId: nt.id, deckId, fields, tags, tagDraft });
+    if (!nt || prevNtRef.current?.id !== nt.id || fields.length !== nt.fields.length) return;
+    if (writing) setStored(drafts.cards.set(initialDeckId, { ntId: nt.id, deckId, fields, tags, tagDraft }));
     else drafts.cards.delete(initialDeckId);
   }, [nt, writing, deckId, fields, tags, tagDraft, initialDeckId, drafts]);
 
@@ -212,9 +215,7 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
       ? nt?.kind === "cloze" && frontHasContent
         ? t("make.willMakeClozeNone")
         : t("make.willMakeNone")
-      : count === 1
-        ? t("make.willMakeOne")
-        : t("make.willMake", { n: n(count) });
+      : t("make.willMake", { n: n(count) });
 
   const field = (i: number, side: "front" | "back", first: boolean) => {
     const f = nt!.fields[i]!;
@@ -241,16 +242,16 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
     <>
       <span className="make-control-label">{t("browse.deck")}</span>
       <div className="make-control-val">
-        {deck && (
+        {decks.length > 0 && (
           <div className="make-select-wrap">
             <span className="make-dot" style={{ background: deckTint }} aria-hidden="true" />
             <Select
               size="sm"
               className="make-select"
               label={t("browse.deck")}
-              value={deck.id}
-              options={deckOptions(decks)}
-              onChange={setDeckId}
+              value={deck?.id ?? 0}
+              options={deck ? deckOptions(decks) : [{ value: 0, label: t("draft.pickDeck") }, ...deckOptions(decks)]}
+              onChange={v => setDeckId(v || null)}
               data-testid="make-deck"
             />
           </div>
@@ -268,7 +269,7 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
     <div className="page page-make">
       <PageHead
         title={t("make.title")}
-        sub={writing ? t("make.draft") : undefined}
+        sub={writing ? t(stored ? "make.draft" : "draft.temporary") : undefined}
         actions={
           <>
             {made > 0 && (
@@ -410,7 +411,7 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
                 </footer>
                 <div className="make-actions">
                   <div className="make-status">
-                    <span className={`make-count ${count && deck ? "" : "is-zero"}`}>{!deck && frontHasContent ? t("make.noDecks") : countLabel}</span>
+                    <span className={`make-count ${count && deck ? "" : "is-zero"}`}>{!deck && frontHasContent ? t(decks.length ? "draft.pickDeck" : "make.noDecks") : countLabel}</span>
                     {error && (
                       <span className="error-text" role="alert">
                         {error}

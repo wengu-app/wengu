@@ -415,6 +415,8 @@ export interface UndoResult {
 export type ItemFilter = "new" | "learning" | "review" | "due" | "suspended" | "buried" | "flagged";
 
 export interface BrowseQuery {
+  /** Check a selected note against all filters, independently of the returned page. */
+  checkNoteId?: Id;
   /** Words that must all appear in the field text (case-insensitive substring; HTML ignored). */
   text?: string;
   deckId?: Id;
@@ -462,6 +464,8 @@ export interface SearchOptions {
 }
 
 export interface BrowsePage {
+  /** Present only when checkNoteId was requested. */
+  noteMatches?: boolean;
   total: number;
   offset: number;
   limit: number;

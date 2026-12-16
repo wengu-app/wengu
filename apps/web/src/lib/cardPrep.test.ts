@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { AnkiTemplatePresentation, NoteType } from "@wengu/core";
 import { hasMath, prepareCard } from "./cardPrep.ts";
 import { noteSummary } from "./format.ts";
-import { DICTS } from "./i18n.ts";
+import { DICTS, translator } from "./i18n.ts";
 import { filterInlineStyle, isNeutralColor } from "../frame/sanitize.ts";
 
 const nt: NoteType = {
@@ -55,4 +55,23 @@ test("list summaries unwrap clozes, hints and math delimiters without changing l
   expect(noteSummary("{{c1::outer {{c2::inner}} text}}")).toBe("outer inner text");
   expect(noteSummary(String.raw`\(E=mc^2\)`)).toBe("E=mc^2");
   expect(noteSummary("{{literal}}")).toBe("{{literal}}");
+});
+
+test("counted nouns follow the correct parameter, including already formatted counts", () => {
+  const en = translator("en");
+  expect(en("home.decksSum", { n: 1, cards: "1" })).toBe("1 · 1 card");
+  expect(en("home.decksSum", { n: 1, cards: "1,000" })).toBe("1 · 1,000 cards");
+  expect(en("browse.count", { n: "1" })).toBe("1 note");
+  expect(en("browse.count", { n: 0 })).toBe("0 notes");
+  expect(en("settings.counts", { notes: 1, cards: 2, reviews: 1, media: 0 })).toBe("1 note, 2 cards, 1 review, 0 media files.");
+  expect(en("plan.limited", { n: 1 })).toContain("1 due card is");
+  expect(translator("zh")("browse.count", { n: 1 })).toBe("1 条笔记");
+});
+
+test("list previews preserve grouping in nested fractions, roots, subscripts and clozes", () => {
+  expect(noteSummary(String.raw`推导 {{c1::\(\frac{a_{1}+b^2}{\sqrt{c}} \leq \alpha\)::提示}}`)).toBe("推导 (a_1+b^2)/(√(c)) ≤ α");
+  expect(noteSummary(String.raw`[latex]\frac{1}{\frac{2}{3}}[/latex]`)).toBe("1/(2/3)");
+  expect(noteSummary(String.raw`\[\sum_{i=0}^{n} x_i\]`)).toBe("∑_(i=0)^n x_i");
+  expect(noteSummary(String.raw`\(\unknown{xyz}\)`)).toBe(String.raw`\unknown{xyz}`);
+  expect(noteSummary(String.raw`C:\text{files}  {{literal}}`)).toBe(String.raw`C:\text{files} {{literal}}`);
 });

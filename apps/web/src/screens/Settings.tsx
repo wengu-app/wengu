@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { SyncSection } from "./SyncSection.tsx";
 import { agentTag } from "../agent/run.ts";
 import { agentName, forgetAgents, useAgents } from "../lib/agents.ts";
-import { useApp } from "../lib/app.tsx";
+import { useApp, usePageScroll } from "../lib/app.tsx";
 import { formatDateTime, formatNumber } from "../lib/format.ts";
 import { useLang, useT } from "../lib/i18n.ts";
 import { updateSettings, useSettings, type LangPref, type ThemePref } from "../lib/settings.ts";
@@ -43,6 +43,7 @@ export function Switch(props: { label: string; checked: boolean; onChange(v: boo
 }
 
 export function Settings() {
+  usePageScroll(true);
   const s = useSettings();
   const t = useT();
   const lang = useLang();

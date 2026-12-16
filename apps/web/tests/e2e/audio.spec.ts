@@ -11,6 +11,7 @@ async function make(page: Page) {
   await page.locator(".stock-card").first().click();
   await page.getByTestId("add-field-0").locator(".fe-rich").fill("How’s it going?");
   await page.getByTestId("add-field-1").locator(".fe-rich").fill("最近怎么样？");
+  await page.getByTestId("add-field-0").locator(".fe-rich").click();
   await page.getByTestId("add-field-0").getByRole("button", { name: "添加音频" }).click();
 }
 

@@ -127,7 +127,7 @@ export function DeckPage({ deckId }: { deckId: Id }) {
         title={deck.shortName}
         sub={[
           ...(parents.length ? [parents.join(" / ")] : []),
-          t(deck.totalItems === 1 ? "decks.card" : "decks.cards", { n: n(deck.totalItems) }),
+          t("decks.cards", { n: n(deck.totalItems) }),
           ...(deck.children.length ? [t("home.subdecks", { n: n(deck.children.length) })] : []),
         ].join(" · ")}
       />
@@ -158,7 +158,7 @@ export function DeckPage({ deckId }: { deckId: Id }) {
           )}
         </div>
         <div className="deck-acts">
-          <button type="button" className="btn btn-primary" onClick={() => navigate({ name: "review", deckId })} disabled={due === 0} data-testid="deck-study">
+          <button type="button" className="btn btn-primary" onClick={() => navigate({ name: "review", deckId })} disabled={due === 0} data-return-focus="study" data-testid="deck-study">
             {t("deck.study")}
             <Icon name="arrowRight" />
           </button>
@@ -188,7 +188,7 @@ export function DeckPage({ deckId }: { deckId: Id }) {
                 <a className="deck-subrow" href={routeHash({ name: "deck", deckId: c.id })}>
                   <i style={{ background: deckColor(c.name)[0] }} />
                   <span className="deck-subname">{c.shortName}</span>
-                  <span className="deck-subcards">{t(c.totalItems === 1 ? "decks.card" : "decks.cards", { n: n(c.totalItems) })}</span>
+                  <span className="deck-subcards">{t("decks.cards", { n: n(c.totalItems) })}</span>
                   <span className={`num-inline c-new ${c.counts.new ? "" : "is-zero"}`}>{n(c.counts.new)}</span>
                   <span className={`num-inline c-learn ${c.counts.learning ? "" : "is-zero"}`}>{n(c.counts.learning)}</span>
                   <span className={`num-inline c-review ${c.counts.review ? "" : "is-zero"}`}>{n(c.counts.review)}</span>

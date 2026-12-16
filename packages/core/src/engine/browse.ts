@@ -149,7 +149,17 @@ export function search(e: Engine, q: BrowseQuery): BrowsePage {
       });
     }
   }
-  return { total, offset, limit, rows };
+  const result: BrowsePage = { total, offset, limit, rows };
+  if (q.checkNoteId !== undefined) {
+    // Reuse exactly the same predicates. A selection outside this page needs one
+    // primary-key lookup, not a scan of every remaining page in the UI.
+    result.noteMatches = rows.some(row => row.id === q.checkNoteId) ||
+      (total > rows.length && !!e.db.value(
+        `SELECT 1 FROM knowledge_points k ${whereSql} ${whereSql ? "AND" : "WHERE"} k.id = ?`,
+        [...params, q.checkNoteId],
+      ));
+  }
+  return result;
 }
 
 export function getKnowledgePoint(e: Engine, id: number): KnowledgePointDetail | null {

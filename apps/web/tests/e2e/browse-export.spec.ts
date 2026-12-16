@@ -21,6 +21,7 @@ test("browse, edit, add, delete; export with progress and read it back", async (
   // search + edit a field in HTML mode, add a tag
   const editor = await openNote(page, "capital", "France");
   const back = editor.getByTestId("field-1");
+  await back.locator(".fe-rich").click();
   await back.getByTitle("HTML").click();
   await back.locator("textarea").fill("Paris, <b>France</b>");
   await editor.getByTestId("tags-input").fill("geo edited");

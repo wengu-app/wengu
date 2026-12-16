@@ -275,10 +275,17 @@ export function FieldEditor(props: {
   };
 
   return (
-    <div className={`fe ${props.variant === "card" ? "fe-card" : ""}`} data-testid={props.testId}>
+    <div className={`fe ${props.variant === "card" ? "fe-card" : ""}`} data-testid={props.testId}
+      data-first={props.autoFocus ? "" : undefined}
+      onKeyDown={event => {
+        if (event.altKey && event.key === "F10") {
+          event.preventDefault();
+          event.currentTarget.querySelector<HTMLButtonElement>(".fe-tools button:not(:disabled)")?.focus();
+        }
+      }}>
       <div className="fe-head">
         <span className="fe-name">{props.name}</span>
-        <span className="fe-tools" role="toolbar" aria-label={t("editor.tools")}
+        <span className="fe-tools" role="toolbar" aria-label={t("editor.tools")} aria-keyshortcuts="Alt+F10"
           onKeyDown={(e) => {
             if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
             e.preventDefault();
@@ -561,9 +568,14 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
   const [previewItem, setPreviewItem] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { noteId, onDirty } = props;
-  const drafts = props.full ? app.drafts.notes : undefined;
+  const drafts = app.drafts.notes;
+  const [stored, setStored] = useState(true);
+  const [conflict, setConflict] = useState(false);
+  const baseVersion = useRef(0);
   useLayoutEffect(() => {
-    if (detail && dirty) drafts?.set(noteId, { fields, tags, noteTypeId: detail.noteTypeId });
+    if (detail && dirty) setStored(drafts.set(noteId, {
+      fields, tags, noteTypeId: detail.noteTypeId, guid: detail.guid, modifiedAt: baseVersion.current,
+    }));
   }, [drafts, noteId, detail, dirty, fields, tags]);
 
   /** Counts edits, so a reload after saving never throws away what was typed meanwhile. */
@@ -574,8 +586,10 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
       setDetail(d);
       setDecks(flattenDecks(tree));
       if (d && (since === undefined || since === edits.current)) {
-        const draft = drafts?.get(noteId);
-        const restore = draft?.noteTypeId === d.noteTypeId && draft.fields.length === d.fields.length;
+        const draft = drafts.get(noteId);
+        const restore = draft?.guid === d.guid && draft.noteTypeId === d.noteTypeId && draft.fields.length === d.fields.length;
+        baseVersion.current = restore ? draft.modifiedAt : d.modifiedAt;
+        setConflict(restore && draft.modifiedAt !== d.modifiedAt);
         setFields(restore ? draft.fields : d.fields);
         setTags(restore ? draft.tags : d.tags.join(" "));
         setDirty(restore);
@@ -590,14 +604,15 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
   useEffect(() => onDirty?.(dirty), [dirty, onDirty]);
 
   const save = useCallback(async () => {
-    if (!detail || !dirty) return;
+    if (!detail || !dirty || saving) return;
+    if (conflict && !confirm(t("draft.confirmReplace"))) return;
     setSaving(true);
     const at = edits.current;
     try {
       const tagList = tags.split(/\s+/).filter(Boolean);
       await db.updateKnowledgePoint({ id: detail.id, fields, tags: tagList });
       if (edits.current === at) {
-        drafts?.delete(noteId);
+        drafts.delete(noteId);
         setDirty(false);
       }
       await changed();
@@ -607,7 +622,7 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
     } finally {
       setSaving(false);
     }
-  }, [detail, dirty, tags, fields, db, changed, toast, t, load, props, drafts, noteId]);
+  }, [detail, dirty, tags, fields, db, changed, toast, t, load, props, drafts, noteId, saving, conflict]);
 
   const itemsChanged = useCallback(async () => {
     await changed();
@@ -634,6 +649,7 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
           {t("editor.created", { date: formatDate(detail.createdAt, lang) })} · {t("editor.modified", { date: formatDate(detail.modifiedAt, lang) })}
         </span>
       </div>
+      {dirty && conflict && <p className="error-text" role="alert">{t("draft.conflict")}</p>}
       <section className="editor-fields" aria-label={t("editor.fields")}>
         {detail.fieldNames.map((name, i) => (
           <FieldEditor
@@ -667,11 +683,13 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
       </section>
       <div className="editor-save">
         <span className="muted small" aria-live="polite">
-          {dirty ? t("editor.unsaved") : ""}
+          {dirty ? t(stored ? "make.draft" : "draft.temporary") : ""}
         </span>
-        {drafts && dirty && <button className="btn btn-quiet" disabled={saving} onClick={() => {
+        {dirty && <button className="btn btn-quiet" disabled={saving} onClick={() => {
           if (!confirm(t("editor.leaveUnsaved"))) return;
           drafts.delete(noteId);
+          baseVersion.current = detail.modifiedAt;
+          setConflict(false);
           setFields(detail.fields);
           setTags(detail.tags.join(" "));
           setDirty(false);
@@ -726,7 +744,7 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
                   onClick={async () => {
                     setConfirmDelete(false);
                     await db.deleteKnowledgePoints([detail.id]);
-                    drafts?.delete(noteId);
+                    drafts.delete(noteId);
                     await changed();
                     toast(t("editor.deleted"), {
                       label: t("common.undo"),
@@ -754,8 +772,10 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
 export function EditNoteDialog(props: { noteId: Id; onClose(): void; onSaved(): void }) {
   const t = useT();
   const [dirty, setDirty] = useState(false);
+  const { drafts } = useApp();
   const close = () => {
     if (dirty && !confirm(t("editor.leaveUnsaved"))) return;
+    if (dirty) drafts.notes.delete(props.noteId);
     props.onClose();
   };
   return (

@@ -2,6 +2,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { CollectionInfo, Id, NoteType, WenguClient } from "@wengu/core";
 
+import type { Translate } from "./i18n.ts";
+import { profile } from "./account.ts";
+import { createDrafts } from "./drafts.ts";
 import { MediaCache } from "./media.ts";
 import { analyseNoteType, type NoteTypeAnalysis } from "./renderMode.ts";
 
@@ -11,14 +14,8 @@ export interface Toast {
   action?: { label: string; run: () => void };
 }
 
-/** Unsaved work stays with the open collection, never in a URL or shared browser storage. */
-interface Drafts {
-  notes: Map<Id, { fields: string[]; tags: string; noteTypeId: Id }>;
-  cards: Map<Id | null, { ntId: Id; deckId: Id | null; fields: string[]; tags: string[]; tagDraft: string }>;
-}
-
 export interface AppContextValue {
-  drafts: Drafts;
+  drafts: ReturnType<typeof createDrafts>;
   db: WenguClient;
   media: MediaCache;
   info: CollectionInfo;
@@ -52,10 +49,10 @@ export function AppProvider(props: {
   toasts: (t: Toast[]) => void;
 }) {
   const { db } = props;
-  const drafts = useMemo<Drafts>(() => ({ notes: new Map(), cards: new Map() }), [db]);
+  const drafts = useMemo(() => createDrafts(profile?.space), [db]);
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
-      if (!drafts.notes.size && !drafts.cards.size) return;
+      if (!drafts.notes.unsaved && !drafts.cards.unsaved) return;
       event.preventDefault();
       event.returnValue = true;
     };
@@ -220,13 +217,31 @@ window.addEventListener("hashchange", () => {
   previousHash = location.hash || "#/";
 });
 
+/** Use the same history source as goBack, including the fallback for a deep link. */
+export function backLabel(t: Translate, welcome = false): string {
+  const from: string = history.state?.from ?? "#/";
+  if (from === "#/login") return t("back.signin");
+  if (from === "#/register") return t("back.register");
+  if (from === "#/server") return t("back.server");
+  const source = parseRoute(from);
+  switch (source.name) {
+    case "decks": return t(welcome ? "back.start" : "review.exit");
+    case "deck": return t("back.deck");
+    case "browse": return t(source.noteId === null ? "browse.back" : "back.note");
+    case "make": return t("nav.make");
+    case "stats": return t("nav.stats");
+    case "settings": return t("nav.settings");
+    case "review": return t("back.review");
+  }
+}
+
 export function goBack(): void {
   if (history.state?.from) history.back();
   else navigate({ name: "decks" }, true);
 }
 
 // Keep transient data out of the persistent history and avoid calling replaceState on every scroll.
-const pages = new Map<string, { top: number; browse?: unknown }>();
+const pages = new Map<string, { top: number; browse?: unknown; focus?: string }>();
 export function currentPage() {
   // Browsers may clear state on same-fragment navigation without sending hashchange.
   const key = ensureEntry(previousHash === location.hash ? null : previousHash);
@@ -237,16 +252,29 @@ export function currentPage() {
   return pages.get(key)!;
 }
 
-/** Restore only the viewport of this history entry, after async collection data has arrived. */
+/** Restore the viewport and the control that opened a detail page, after async collection data has arrived. */
 export function usePageScroll(ready: boolean) {
   useLayoutEffect(() => {
     const element = document.getElementById("main");
     if (!element || !ready) return;
     const page = currentPage();
     element.scrollTop = page.top;
+    if (page.focus) element.querySelector<HTMLElement>(page.focus)?.focus({ preventScroll: true });
+    const rememberControl = (event: Event) => {
+      const control = (event.target as HTMLElement).closest<HTMLElement>("a[href],button[data-return-focus]");
+      if (!control) return;
+      const href = control.getAttribute("href");
+      page.focus = href ? `a[href="${CSS.escape(href)}"]` : `button[data-return-focus="${CSS.escape(control.dataset.returnFocus!)}"]`;
+    };
+    element.addEventListener("focusin", rememberControl);
+    element.addEventListener("click", rememberControl, true);
     const remember = () => { page.top = element.scrollTop; };
     element.addEventListener("scroll", remember);
-    return () => element.removeEventListener("scroll", remember);
+    return () => {
+      element.removeEventListener("scroll", remember);
+      element.removeEventListener("focusin", rememberControl);
+      element.removeEventListener("click", rememberControl, true);
+    };
   }, [ready]);
 }
 

@@ -11,7 +11,7 @@ import { VirtualList, type VirtualListHandle } from "../ui/VirtualList.tsx";
 import { flattenDecks, NoteEditor } from "./Editor.tsx";
 
 const PAGE = 200;
-const ROW_H = 68;
+const ROW_H = 84;
 const STATES: ItemFilter[] = ["new", "learning", "review", "due", "suspended", "buried", "flagged"];
 
 interface Filters {
@@ -23,14 +23,25 @@ interface Filters {
   sort: "created" | "modified" | "sortField";
 }
 
+interface BrowseSnapshot {
+  filters: Filters;
+  selected: Id | null;
+  scroll: number;
+  active: number;
+  focus: "search" | "list";
+  caret?: [number, number];
+  expanded: boolean;
+}
+
 export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | null }) {
   const { db, drafts, noteTypes, version } = useApp();
   const t = useT();
   const lang = useLang();
-  const [saved] = useState(() => currentPage().browse as { filters: Filters; selected: Id | null; scroll: number; active: number } | undefined);
+  const [entry] = useState(currentPage);
+  const [saved] = useState(() => entry.browse as BrowseSnapshot | undefined);
   const [filters, setFilters] = useState<Filters>(saved?.filters ?? { text: "", deckId: props.initialDeckId, tag: "", state: "", noteTypeId: null, sort: "created" });
   const [text, setText] = useState(filters.text);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(saved?.expanded ?? false);
   const [total, setTotal] = useState<number | null>(null);
   const [pages, setPages] = useState<Map<number, BrowseRow[]>>(new Map());
   const [selected, setSelected] = useState<Id | null>(props.initialNoteId ?? saved?.selected ?? null);
@@ -47,29 +58,56 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
     void db.listTags().then(setTags);
   }, [db, version]);
 
+  const focus = useRef(saved?.focus ?? "search");
+  const caret = useRef(saved?.caret);
   const restored = useRef(false);
   useLayoutEffect(() => {
     if (total === null || restored.current) return;
     restored.current = true;
     const el = list.current?.element();
-    if (el && saved) el.scrollTop = saved.scroll;
+    if (!saved || props.initialNoteId !== null) return;
+    if (el) el.scrollTop = saved.scroll;
+    if (focus.current === "list" && el) el.focus({ preventScroll: true });
+    else {
+      const input = searchRef.current;
+      input?.focus({ preventScroll: true });
+      if (caret.current) input?.setSelectionRange(...caret.current);
+    }
   }, [total, saved]);
 
   // Keep the list attached to its history entry without putting searches in URLs.
   useLayoutEffect(() => {
-    const entry = currentPage();
     const el = list.current?.element();
+    const input = searchRef.current;
     const remember = () => {
       const scroll = el?.scrollTop ?? saved?.scroll ?? 0;
-      entry.browse = { filters: { ...filters, text }, selected, active: activeIndex, scroll };
+      entry.browse = { filters: { ...filters, text }, selected, active: activeIndex, scroll, expanded,
+        focus: focus.current, caret: caret.current };
     };
+    const rememberSearch = () => {
+      focus.current = "search";
+      caret.current = [input?.selectionStart ?? 0, input?.selectionEnd ?? 0];
+      remember();
+    };
+    const rememberList = () => { focus.current = "list"; remember(); };
     remember();
     el?.addEventListener("scroll", remember);
-    return () => el?.removeEventListener("scroll", remember);
-  }, [filters, text, selected, activeIndex, total, saved]);
+    el?.addEventListener("focus", rememberList);
+    input?.addEventListener("blur", rememberSearch);
+    input?.addEventListener("select", rememberSearch);
+    return () => {
+      el?.removeEventListener("scroll", remember);
+      el?.removeEventListener("focus", rememberList);
+      input?.removeEventListener("blur", rememberSearch);
+      input?.removeEventListener("select", rememberSearch);
+    };
+  }, [entry, filters, text, selected, activeIndex, total, saved, expanded]);
 
   const openRow = (id: Id, index: number) => {
+    focus.current = "list";
     if (matchMedia("(max-width: 860px)").matches) {
+      entry.browse = { filters: { ...filters, text }, selected: null, active: index,
+        scroll: list.current?.element()?.scrollTop ?? 0, focus: "list", expanded };
       navigate({ name: "browse", deckId: props.initialDeckId, noteId: id });
       return;
     }
@@ -82,14 +120,15 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
     const narrow = matchMedia("(max-width: 860px)");
     const sync = () => {
       if (narrow.matches && selected !== null && props.initialNoteId === null) {
-        currentPage().browse = { filters, selected: null, active: activeIndex, scroll: list.current?.element()?.scrollTop ?? 0 };
+        entry.browse = { filters: { ...filters, text }, selected: null, active: activeIndex,
+          scroll: list.current?.element()?.scrollTop ?? 0, focus: "list", expanded };
         navigate({ name: "browse", deckId: props.initialDeckId, noteId: selected });
       }
     };
     sync();
     narrow.addEventListener("change", sync);
     return () => narrow.removeEventListener("change", sync);
-  }, [selected, props.initialNoteId, props.initialDeckId, filters, activeIndex]);
+  }, [selected, props.initialNoteId, props.initialDeckId, filters, text, activeIndex, expanded, entry]);
 
   // Debounced text search.
   useEffect(() => {
@@ -107,6 +146,8 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
     return q;
   }, [filters]);
 
+  const selection = useRef(selected);
+  useLayoutEffect(() => { selection.current = selected; }, [selected]);
   const fetchPage = useCallback(
     async (page: number, gen: number) => {
       // The worker runs one request at a time: never queue pages for a query that is no longer shown, and keep at
@@ -114,26 +155,35 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
       if (gen !== generation.current || loading.current.has(page) || loading.current.size >= 2) return;
       loading.current.add(page);
       try {
-        const r = await db.search({ ...query, offset: page * PAGE, limit: PAGE });
+        const checkNoteId = page === 0 ? selection.current ?? undefined : undefined;
+        const r = await db.search({ ...query, checkNoteId, offset: page * PAGE, limit: PAGE });
         if (gen !== generation.current) return;
-        if (page === 0 && r.total <= PAGE) {
-          setSelected((id) => r.rows.some((row) => row.id === id) ? id : null);
+        if (r.noteMatches === false && selection.current === checkNoteId) {
+          setSelected(null);
+          setActiveIndex(-1);
         }
         setTotal(r.total);
         setPages((m) => new Map(m).set(page, r.rows));
       } finally {
-        loading.current.delete(page);
+        if (gen === generation.current) loading.current.delete(page);
       }
     },
     [db, query],
   );
 
-  // New query (or data changed): start over from the first page.
+  // Keep the restored position on mount and data refresh, but reset stale indices on a new search.
+  const previousQuery = useRef(query);
   useEffect(() => {
+    if (previousQuery.current !== query) {
+      previousQuery.current = query;
+      setActiveIndex(-1);
+      list.current?.element()?.scrollTo(0, 0);
+    }
     const gen = ++generation.current;
     loading.current.clear();
     setPages(new Map());
     void fetchPage(0, gen);
+    return () => { generation.current++; };
   }, [fetchPage, version]);
 
   const onRange = useCallback(
@@ -150,10 +200,10 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
 
   const select = (i: number) => {
     if (total === null || i < 0 || i >= total) return;
-    setActiveIndex(i);
     list.current?.scrollToIndex(i);
     const r = rowAt(i);
     if (r) openRow(r.id, i);
+    else setActiveIndex(i);
   };
 
   useEffect(() => {
@@ -267,16 +317,17 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
               const r = rowAt(i);
               if (!r) return <div className="brow brow-skeleton" />;
               const isSel = r.id === selected;
+              const summary = noteSummary(r.sortField);
               return (
                 <div
                   id={`row-${i}`}
                   role="option"
                   aria-selected={isSel}
-                  className={`brow ${isSel ? "is-selected" : ""} ${r.suspended ? "is-suspended" : ""}`}
+                  className={`brow${activeIndex === i ? " is-active" : ""} ${isSel ? "is-selected" : ""} ${r.suspended ? "is-suspended" : ""}`}
                   onClick={() => openRow(r.id, i)}
                   data-testid="browse-row"
                 >
-                  <span className="brow-main">{noteSummary(r.sortField)}</span>
+                  <span className="brow-main" title={summary}>{summary}</span>
                   <span className="brow-sub">
                     <span className="brow-deck">{(deckName.get(r.deckIds[0] ?? -1) ?? "").split("::").pop()}</span>
                     {drafts.notes.has(r.id) && <span className="unsaved">{t("editor.unsaved")}</span>}

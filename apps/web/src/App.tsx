@@ -5,7 +5,7 @@ import { DesktopUpdate } from "./ui/DesktopUpdate.tsx";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Id, WenguClient } from "@wengu/core";
 
-import { AppProvider, currentPage, goBack, navigate, parseRoute, routeHash, useApp, useRoute, type Route, type Toast } from "./lib/app.tsx";
+import { AppProvider, backLabel, currentPage, goBack, navigate, parseRoute, routeHash, useApp, useRoute, type Route, type Toast } from "./lib/app.tsx";
 import { useAgentBridge } from "./lib/agents.ts";
 import { host, useDesktopCommands } from "./lib/desktop.ts";
 import { useT, type MessageKey } from "./lib/i18n.ts";
@@ -140,8 +140,7 @@ function Shell() {
               <button type="button" className={`page-back ${gate ? "start-back" : ""}`} onClick={goBack}
                 title={`${t("common.back")} (Esc)`} data-testid="page-back">
                 <Icon name="arrowLeft" size={20} />
-                {route.name === "browse" && route.noteId !== null && history.state?.from?.startsWith("#/browse")
-                  ? t("browse.back") : t("common.back")}
+                <span>{backLabel(t, first)}</span>
               </button>
             ) : <a className={t("app.name") === "Wengu" ? "brand brand-en" : "brand"} href={routeHash({ name: "decks" })} aria-current={route.name === "decks" ? "page" : undefined} aria-label={t("app.name")}>
               {t("app.name") === "Wengu" ? (

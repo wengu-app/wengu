@@ -8,7 +8,7 @@ import { VisualCard } from "../card/VisualCard.tsx";
 import type { FrameController } from "../card/frameController.ts";
 import { ankiTemplateOf, frameCard, prepareFor, visualOf } from "../card/prepare.ts";
 import type { FrameKey } from "../frame/protocol.ts";
-import { navigate, useApp } from "../lib/app.tsx";
+import { backLabel, navigate, useApp } from "../lib/app.tsx";
 import type { PreparedCard } from "../lib/cardPrep.ts";
 import { formatDuration, formatNumber, formatTime } from "../lib/format.ts";
 import { synchronize } from "../lib/sync.ts";
@@ -506,6 +506,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
   const remaining = counts ? counts.new + counts.learning + counts.review : 0;
   const progress = answered + remaining > 0 ? answered / (answered + remaining) : 0;
   const card = view.kind === "card" ? view.card : null;
+  const destination = backLabel(t);
   const showingVisual = view.kind === "card" && Boolean(view.visual && !view.textFallback);
   const whyOpen = settings.whyOpen && view.kind === "card";
   const n = (v: number) => formatNumber(v, lang);
@@ -521,9 +522,9 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
         <div style={{ transform: `scaleX(${progress})` }} />
       </div>
       <header className="review-bar">
-        <button type="button" className="page-back review-exit" onClick={onExit} aria-label={t(deckId === null ? "review.exit" : "common.back")} title={`${t("common.back")} (Esc)`}>
+        <button type="button" className="page-back review-exit" onClick={onExit} aria-label={destination} title={`${destination} (Esc)`}>
           <Icon name="arrowLeft" size={20} />
-          <span>{t("common.back")}</span>
+          <span>{destination}</span>
         </button>
         <span className="review-deck" title={card?.deckName}>
           {card && <i className="review-deck-dot" aria-hidden="true" />}

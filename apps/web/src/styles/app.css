@@ -456,13 +456,15 @@ kbd {
 .main { overflow: auto; min-width: 0; min-height: 0; }
 .shell-focus .main { overflow: hidden; }
 .page-back {
-  justify-self: start; gap: 8px; padding: 0 8px; margin-inline-start: -8px;
+  justify-self: start; min-width: 0; max-width: 100%; gap: 8px; padding: 0 8px; margin-inline-start: -8px;
   background: none; border: 0; border-radius: var(--r-md); min-height: 44px;
   color: var(--c-ink); font-size: var(--ui); font-weight: 500; cursor: pointer;
 }
+.page-back span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.page-back svg { flex-shrink: 0; }
 .page-back:hover { background: var(--hover); }
 @media (max-width: 760px) {
-  .topbar-in { grid-template-columns: auto 1fr auto; }
+  .topbar-in { grid-template-columns: minmax(0, 1fr) auto auto; }
   .topbar-actions { gap: 6px; }
   .shell-library { padding-bottom: calc(62px + env(safe-area-inset-bottom)); }
   .primary-nav {
@@ -1115,7 +1117,11 @@ kbd {
 .brow:hover { background: var(--hover); }
 .brow.is-selected { background: var(--c-accent-soft); border-radius: var(--r-md); border-color: transparent; }
 .brow.is-suspended .brow-main { color: var(--c-faint); }
-.brow-main { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; font-weight: 550; }
+.brow-main {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; overflow-wrap: anywhere; font-size: 15px; line-height: 1.4; font-weight: 550;
+}
+.brow.is-active:where(:not(.is-selected)) { background: var(--hover); }
 .brow-sub { grid-column: 1; display: flex; gap: 10px; font-size: var(--meta); color: var(--c-faint); white-space: nowrap; overflow: hidden; }
 .brow-tag { color: var(--c-muted); }
 .brow-states { grid-row: 1 / span 2; grid-column: 2; display: flex; gap: 4px; align-items: center; }
@@ -1390,6 +1396,11 @@ dialog .set-section > .set-row:first-child { padding-top: 0; }
 
 .fe-card { background: transparent; border: 0; border-radius: 0; overflow: visible; }
 .fe-card .fe-head { padding: 0 2px 6px; min-height: 26px; }
+/* Reserve the toolbar's space so switching fields never moves the caret or the sheet. */
+.make-sides:has(.fe-card:focus-within) .fe-card:not(:focus-within) .fe-tools,
+.make-sides:not(:has(.fe-card:focus-within)) .fe-card:not([data-first]) .fe-tools,
+.editor-fields:has(.fe:focus-within) .fe:not(:focus-within) .fe-tools,
+.editor-fields:not(:has(.fe:focus-within)) .fe:not(:first-child) .fe-tools { visibility: hidden; }
 
 .tool-wide { width: auto; padding: 0 6px; font-family: var(--font-mono); font-size: var(--meta); }
 .fe-card .fe-rich { min-height: 172px; padding: 16px 2px; border: 0; border-top: 1px solid var(--c-line); font-size: var(--body); line-height: 1.7; color: var(--c-ink); }
@@ -1566,7 +1577,7 @@ dialog .set-section > .set-row:first-child { padding-top: 0; }
 .num-inline.is-zero { color: var(--c-line-strong); }
 .deck-subrow > svg { color: var(--c-faint); flex: none; }
 .deck-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--c-line); }
-.deck-note-row { height: 68px; text-decoration: none; padding: 0 8px; }
+.deck-note-row { min-height: 68px; height: auto; text-decoration: none; padding: 9px 8px; }
 .deck-all { display: block; padding: 14px 0 0; text-align: center; font-size: var(--meta); font-weight: 500; color: var(--c-muted); text-decoration: none; }
 .deck-all:hover { color: var(--c-ink); }
 .deck-danger { display: flex; padding-top: 4px; }
@@ -1649,7 +1660,17 @@ dialog .set-section > .set-row:first-child { padding-top: 0; }
 .voice-stop { width: 10px; height: 10px; border-radius: 2px; background: currentColor; }
 .voice-error { font-size: var(--meta); color: var(--c-accent); margin-top: 8px; }
 @media (pointer: coarse) {
-  .fe-tools .tool { min-height: 40px; min-width: 34px; }
+  .fe-tools { gap: 0; max-width: 100%; }
+  .fe-tools .tool { min-height: 44px; min-width: 44px; flex: none; }
+  .fe-tools .fe-audio-tool span { display: none; }
+  .fe-tools .tool:focus-visible { outline-offset: -3px; }
+  .make-bar .select-btn, .make-pill, .filters .select-btn, .deck-plan-link,
+  .seg button { min-height: 44px; min-width: 44px; }
+  .fe-rich, .fe-html { font-size: 16px; }
+  .fe-card .fe-rich { font-size: 16px; }
+  .fe-sound button { min-height: 44px; min-width: 44px; }
+  .fe-head { padding-inline: 8px; }
+  .fe-card .fe-head { padding-inline: 0; }
 }
 
 /* Deck study plan */
@@ -1692,6 +1713,12 @@ dialog .set-section > .set-row:first-child { padding-top: 0; }
   .deck-section-acts button:not(:first-child) svg { width: 19px; height: 19px; }
   .page-make .fe-rich { scroll-margin-bottom: 100px; }
   .page-make .make-tags { scroll-margin-bottom: 100px; }
+}
+@media (pointer: coarse) and (max-width: 370px) {
+  .make-side { padding-inline: 10px; }
+  .fe-card .fe-head { gap: 0; }
+  .fe-card .fe-tools { margin-inline: auto; }
+  .fe-card .fe-rich { min-height: 80px; padding-block: 10px; }
 }
 @media (max-width: 370px) {
   .deck-section-acts button:not(:first-child) { width: 44px; font-size: 0; gap: 0; }
