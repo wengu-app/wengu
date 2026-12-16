@@ -239,7 +239,7 @@ test("back labels follow the source and restore the search caret, list focus and
   const deck = page.locator(`.deck-link[href="#/deck/${a}"]`);
   await deck.click();
   const back = page.getByTestId("page-back");
-  await expect(back).toHaveText("返回卡组");
+  await expect(back).toHaveAccessibleName("返回卡组");
   await back.click();
   await expect(deck).toBeFocused();
   await page.locator('.primary-nav a[href="#/browse"]').click();
@@ -248,13 +248,13 @@ test("back labels follow the source and restore the search caret, list focus and
   await expect(page.getByTestId("browse-count")).toHaveAttribute("data-total", "1");
   await search.evaluate((el: HTMLInputElement) => el.setSelectionRange(1, 2));
   await page.getByTestId("add-note").click();
-  await expect(back).toHaveText("笔记列表");
+  await expect(back).toHaveAccessibleName("笔记列表");
   await back.click();
   await expect(search).toBeFocused();
   await expect.poll(() => search.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([1, 2]);
   await page.setViewportSize({ width: 320, height: 690 });
   await page.getByTestId("browse-row").click();
-  await expect(back).toHaveText("笔记列表");
+  await expect(back).toHaveAccessibleName("笔记列表");
   expect(await back.locator("span").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.goBack();
   await expect(page.getByRole("listbox")).toBeFocused();
@@ -333,4 +333,110 @@ test("a blocked draft write warns before leaving and keeps edits in memory", asy
   await page.locator(".top-make").click();
   await expect(field).toHaveText("没有空间");
   expect(await page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })))).toBe(true);
+});
+
+test("shortcut hints match navigation and adding cards, without intercepting text input", async ({ page }) => {
+  await library(page);
+  await expect(page.locator(".top-make kbd")).toHaveText("A");
+  await expect(page.locator(".study-queue kbd")).toHaveText("Space");
+  await page.keyboard.press("?");
+  await expect(page.getByRole("dialog")).toContainText("制卡与编辑");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("a");
+  const field = page.getByTestId("add-field-0").locator(".fe-rich");
+  await expect(field).toBeFocused();
+  await expect(page.getByTestId("page-back").locator("kbd")).toHaveText("Esc");
+  await expect(page.getByTestId("add-note-submit").locator("kbd")).toHaveText(/^(⌘ |Ctrl\+)Enter$/);
+  await page.keyboard.type("a/?");
+  await expect(field).toHaveText("a/?");
+  await field.dispatchEvent("keydown", { key: "Escape", isComposing: true });
+  await expect(field).toBeFocused();
+  await page.getByTestId("make-deck").click();
+  await page.keyboard.press("Escape");
+  await expect(field).toBeVisible();
+  await field.click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("study-overview")).toBeVisible();
+  await page.keyboard.press("a");
+  await expect(field).toHaveText("a/?");
+  await field.press("ControlOrMeta+Enter");
+  await expect(field).toBeEmpty();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("study-overview")).toBeVisible();
+  await page.keyboard.press("/");
+  await expect(page.getByTestId("browse-search")).toBeFocused();
+  await page.getByTestId("browse-row").filter({ hasText: "a/?" }).click();
+  await expect(page.getByTestId("save-note").locator("kbd")).toHaveText(/^(⌘ |Ctrl\+)S$/);
+  const answer = page.getByTestId("field-1").locator(".fe-rich");
+  await answer.fill("已填写");
+  await answer.press("ControlOrMeta+s");
+  await expect(page.getByText("已保存", { exact: true })).toBeVisible();
+});
+
+test("ratings share a neutral resting state and only the active choice shows its color", async ({ page }) => {
+  await library(page);
+  await page.keyboard.press("Space");
+  await expect(page.getByTestId("reveal")).toBeVisible();
+  await expect(page.locator(".review-exit kbd")).toHaveText("Esc");
+  await page.mouse.move(0, 0);
+  await page.keyboard.press("Space");
+  const buttons = page.locator(".rate");
+  await expect(buttons).toHaveCount(4);
+  const styles = () => buttons.evaluateAll(nodes => nodes.map(el => {
+    const s = getComputedStyle(el);
+    return [s.color, s.backgroundColor, s.borderColor].join("/");
+  }));
+  const idle = await styles();
+  expect(new Set(idle).size).toBe(1);
+  for (const [i, name] of ["again", "hard", "good", "easy"].entries()) {
+    const control = buttons.nth(i);
+    const color = await control.evaluate((el, name) => {
+      const sample = document.createElement("span");
+      sample.style.color = "var(--c-" + name + ")";
+      el.appendChild(sample);
+      const color = getComputedStyle(sample).color;
+      sample.remove();
+      return color;
+    }, name);
+    await control.hover();
+    await expect(control).toHaveCSS("color", color);
+    await expect.poll(async () => (await styles()).filter((_, j) => j !== i)).toEqual(idle.slice(1));
+  }
+  await page.mouse.move(0, 0);
+  await expect.poll(styles).toEqual(idle);
+  await page.keyboard.press("Tab");
+  await buttons.first().focus();
+  await page.keyboard.press("Tab");
+  await expect(buttons.nth(1)).toBeFocused();
+  await expect.poll(async () => (await styles())[1]).not.toBe(idle[1]);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("reveal")).toBeVisible();
+  await page.keyboard.press("z");
+  await expect(page.getByText(/已撤销.*困难/)).toBeVisible();
+});
+
+test("touch ratings color on contact and reset when a gesture is cancelled", async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL, hasTouch: true, viewport: { width: 390, height: 844 } });
+  try {
+    await library(page);
+    await page.getByRole("button", { name: "开始学习" }).tap();
+    await page.getByTestId("reveal").tap();
+    const buttons = page.locator(".rate");
+    await expect(buttons).toHaveCount(4);
+    await expect(page.locator(".review kbd:visible")).toHaveCount(0);
+    const colors = () => buttons.evaluateAll(nodes => nodes.map(el => getComputedStyle(el).color));
+    const idle = await colors();
+    expect(new Set(idle).size).toBe(1);
+    const client = await page.context().newCDPSession(page);
+    const rect = (await buttons.last().boundingBox())!;
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchStart", touchPoints: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }],
+    });
+    await expect.poll(async () => (await colors())[3]).not.toBe(idle[3]);
+    expect((await colors()).slice(0, 3)).toEqual(idle.slice(0, 3));
+    await client.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+    await expect.poll(colors).toEqual(idle);
+    await buttons.last().tap();
+    await expect(page.getByTestId("reveal")).toBeVisible();
+  } finally { await page.context().close(); }
 });

@@ -11,6 +11,7 @@ import { useLang, useT } from "../lib/i18n.ts";
 import { cardCount, defaultPinnedIds, isBlank, isImageOcclusion, partitionNoteTypes, sides, transferFields } from "../lib/make.ts";
 import { deckColor } from "../lib/theme.ts";
 import { Icon } from "../ui/Icon.tsx";
+import { modKey } from "../ui/Shortcuts.tsx";
 import { PageHead } from "../ui/PageHead.tsx";
 import { deckOptions, Select } from "../ui/Select.tsx";
 import { CreateDeckButton } from "./DeckNameDialog.tsx";
@@ -18,7 +19,6 @@ import { FieldEditor, flattenDecks } from "./Editor.tsx";
 
 const TYPE_COLORS = ["var(--c-accent)", "var(--c-easy)", "var(--c-good)", "var(--c-hard)", "#9b6cf0"];
 const MEMO_KEY = "wengu.make";
-const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
 
 interface MakeMemo {
   nt?: Id;
@@ -293,7 +293,7 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
         <div
           className="make-workspace"
           onKeyDown={(e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+            if (!e.nativeEvent.isComposing && !e.defaultPrevented && (e.ctrlKey || e.metaKey) && e.key === "Enter") {
               e.preventDefault();
               void add();
             }
@@ -423,10 +423,11 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
                     className="btn btn-primary"
                     onClick={() => void add()}
                     disabled={!deck || saving}
+                    aria-keyshortcuts="Control+Enter Meta+Enter"
                     data-testid="add-note-submit"
                   >
                     {t("make.submit")}
-                    <kbd>{IS_MAC ? "⌘ Enter" : "Ctrl Enter"}</kbd>
+                    <kbd aria-hidden="true">{modKey("Enter")}</kbd>
                   </button>
                 </div>
               </>

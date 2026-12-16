@@ -52,7 +52,8 @@ export function Dialog(props: {
           <header className="dialog-head">
             <h2 id={titleId}>{props.title}</h2>
             {!locked && (
-              <button type="button" className="icon-btn" onClick={onClose} aria-label={t("common.close")}>
+              <button type="button" className="icon-btn dialog-close" aria-keyshortcuts="Escape" onClick={onClose} aria-label={t("common.close")}>
+                <kbd aria-hidden="true">Esc</kbd>
                 <Icon name="close" />
               </button>
             )}

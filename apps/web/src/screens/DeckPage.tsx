@@ -158,14 +158,14 @@ export function DeckPage({ deckId }: { deckId: Id }) {
           )}
         </div>
         <div className="deck-acts">
-          <button type="button" className="btn btn-primary" onClick={() => navigate({ name: "review", deckId })} disabled={due === 0} data-return-focus="study" data-testid="deck-study">
+          <button type="button" className="btn btn-primary" onClick={() => navigate({ name: "review", deckId })} disabled={due === 0} aria-keyshortcuts="Space" data-return-focus="study" data-testid="deck-study">
             {t("deck.study")}
-            <Icon name="arrowRight" />
+            <kbd aria-hidden="true">Space</kbd>
           </button>
           {deck.kind === "normal" && (
-            <a className="btn btn-ghost" href={routeHash({ name: "make", deckId })}>
+            <a className="btn btn-ghost" aria-keyshortcuts="A" href={routeHash({ name: "make", deckId })}>
               <Icon name="plus" />
-              {t("deck.make")}
+              {t("deck.make")} <kbd aria-hidden="true">A</kbd>
             </a>
           )}
           <button type="button" className="btn btn-ghost" onClick={() => openExport(deckId)}>

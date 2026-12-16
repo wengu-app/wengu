@@ -19,6 +19,7 @@ import { Review } from "./screens/Review.tsx";
 import { Settings } from "./screens/Settings.tsx";
 import { Stats } from "./screens/Stats.tsx";
 import { Welcome } from "./screens/Welcome.tsx";
+import { ShortcutButton, ShortcutsDialog } from "./ui/Shortcuts.tsx";
 import { BrandMark } from "./ui/BrandMark.tsx";
 import { Icon, type IconName } from "./ui/Icon.tsx";
 
@@ -75,6 +76,7 @@ function Shell() {
   const { info } = useApp();
   const t = useT();
   const empty = info.counts.knowledgePoints === 0 && info.counts.decks === 0;
+  const [helpOpen, setHelpOpen] = useState(false);
   const focus = route.name === "review";
   const { config, restoring } = useSyncState();
   const [chosen, setChosen] = useState(() => localStorage.getItem(startedKey) === "1");
@@ -97,20 +99,25 @@ function Shell() {
     const main = document.getElementById("main");
     if (main && !currentPage().top) main.scrollTop = 0;
   }, [route]);
-  // "/" opens Browse with the search box focused, like the search field in the top bar; "A" opens Make (as in Anki).
+  // Escape also works inside editors. A modal, popover or IME gets first refusal.
   useEffect(() => {
     if (focus) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.keyCode === 229) return;
       const tgt = e.target as HTMLElement | null;
-      if (tgt && (tgt.tagName === "INPUT" || tgt.tagName === "TEXTAREA" || tgt.tagName === "SELECT" || tgt.isContentEditable)) return;
       if (document.querySelector("dialog[open], .select-pop, .menu-list") || e.defaultPrevented) return;
       if (e.key === "Escape" && detail) {
+        if (tgt instanceof HTMLInputElement && tgt.type === "search" && tgt.value) return;
         e.preventDefault();
-        goBack();
+        if (!e.repeat) goBack();
         return;
       }
-      if (gate) return;
+      if (gate || tgt?.matches("input, textarea, select") || tgt?.isContentEditable) return;
+      if (e.key === "?") {
+        e.preventDefault();
+        setHelpOpen(true);
+        return;
+      }
       if (e.key === "a" && route.name !== "make") {
         e.preventDefault();
         // A key can arrive after a link changed the hash but before the new screen mounted.
@@ -138,9 +145,10 @@ function Shell() {
           <nav className="topbar-in" aria-label={t("nav.main")}>
             {detail ? (
               <button type="button" className={`page-back ${gate ? "start-back" : ""}`} onClick={goBack}
-                title={`${t("common.back")} (Esc)`} data-testid="page-back">
+                title={`${backLabel(t, first)} (Esc)`} aria-keyshortcuts="Escape" data-testid="page-back">
                 <Icon name="arrowLeft" size={20} />
                 <span>{backLabel(t, first)}</span>
+                <kbd aria-hidden="true">Esc</kbd>
               </button>
             ) : <a className={t("app.name") === "Wengu" ? "brand brand-en" : "brand"} href={routeHash({ name: "decks" })} aria-current={route.name === "decks" ? "page" : undefined} aria-label={t("app.name")}>
               {t("app.name") === "Wengu" ? (
@@ -162,12 +170,14 @@ function Shell() {
             </div>}
             {!gate && <div className="topbar-actions">
               {route.name !== "make" && route.name !== "deck" && route.name !== "browse" && (
-                <a className="btn btn-ghost top-make" href={make} aria-label={t("nav.make")} title={`${t("nav.make")} (A)`}>
+                <a className="btn btn-ghost top-make" href={make} aria-keyshortcuts="A" aria-label={t("nav.make")} title={`${t("nav.make")} (A)`}>
                   <Icon name="plus" size={16} />
                   <span className="btn-text">{t("nav.make")}</span>
+                  <kbd aria-hidden="true">A</kbd>
                 </a>
               )}
               <DesktopUpdate />
+              <ShortcutButton onOpen={() => setHelpOpen(true)} />
               <a className="icon-btn top-link" aria-current={route.name === "settings" ? "page" : undefined}
                 href="#/settings" aria-label={t("nav.settings")} title={t("nav.settings")}><Icon name="settings" size={20} /></a>
             </div>}
@@ -178,6 +188,7 @@ function Shell() {
         {signIn ? <Account /> : gate ? <Welcome first={first} server={server} chooseLocal={chooseLocal} /> :
           <Screen route={route} empty={empty} />}
       </main>
+      {helpOpen && <ShortcutsDialog open onClose={() => setHelpOpen(false)} />}
     </div>
   );
 }

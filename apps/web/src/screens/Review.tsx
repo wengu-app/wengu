@@ -17,7 +17,7 @@ import { AudioPlayer } from "../lib/media.ts";
 import { updateSettings, useSettings } from "../lib/settings.ts";
 import { compareAnswer } from "../lib/typeans.ts";
 import { deckColor } from "../lib/theme.ts";
-import { Dialog } from "../ui/Dialog.tsx";
+import { modKey, ShortcutButton, ShortcutsDialog } from "../ui/Shortcuts.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Menu } from "../ui/Menu.tsx";
 import { dueOf, visibleRoots } from "./Decks.tsx";
@@ -388,7 +388,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
       if (mod && !e.altKey && /^[1-7]$/.test(k)) return void setFlag(Number(k)), true;
       if (mod && (k === "z" || k === "Z")) return void undo(), true;
       if (mod || e.altKey) return false;
-      if (inFrameInput && k !== "Enter") return false;
+      if (inFrameInput && k !== "Enter" && k !== "Escape") return false;
       switch (k) {
         case " ":
         case "Enter":
@@ -436,10 +436,10 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (document.querySelector("dialog[open]")) return;
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented || document.querySelector("dialog[open]")) return;
       const tgt = e.target as HTMLElement | null;
       if (tgt && (tgt.tagName === "INPUT" || tgt.tagName === "TEXTAREA" || tgt.tagName === "SELECT" || tgt.isContentEditable)) return;
-      if ((e.key === " " || e.key === "Enter") && tgt?.tagName === "BUTTON" && !tgt.closest(".review-actions")) return;
+      if ((e.key === " " || e.key === "Enter") && tgt?.tagName === "BUTTON") return;
       if (onKeyRef.current(e)) e.preventDefault();
     };
     window.addEventListener("keydown", handler);
@@ -522,9 +522,10 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
         <div style={{ transform: `scaleX(${progress})` }} />
       </div>
       <header className="review-bar">
-        <button type="button" className="page-back review-exit" onClick={onExit} aria-label={destination} title={`${destination} (Esc)`}>
+        <button type="button" className="page-back review-exit" aria-keyshortcuts="Escape" onClick={onExit} aria-label={destination} title={`${destination} (Esc)`}>
           <Icon name="arrowLeft" size={20} />
           <span>{destination}</span>
+          <kbd aria-hidden="true">Esc</kbd>
         </button>
         <span className="review-deck" title={card?.deckName}>
           {card && <i className="review-deck-dot" aria-hidden="true" />}
@@ -565,13 +566,14 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
               items={[1, 2, 3, 4, 5, 6, 7, 0].map((f) => ({
                 label: t(`flag.${f}` as MessageKey) + (view.card.item.flag === f && f ? " ✓" : ""),
                 icon: <span className={`flag-dot flag-bg-${f}`} />,
-                hint: f ? `Ctrl+${f}` : undefined,
+                hint: f ? modKey(String(f)) : undefined,
                 onSelect: () => void setFlag(f || view.card.item.flag),
               }))}
             />
             <button
               type="button"
-              className={`icon-btn ${settings.whyOpen ? "is-on" : ""}`}
+              aria-keyshortcuts="I"
+              className={`icon-btn why-shortcut ${settings.whyOpen ? "is-on" : ""}`}
               aria-pressed={settings.whyOpen}
               onClick={(e) => {
                 if (e.detail > 0) e.currentTarget.blur();
@@ -582,6 +584,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
               data-testid="why-toggle"
             >
               <Icon name="info" />
+              <kbd aria-hidden="true">I</kbd>
             </button>
           </>
         )}
@@ -598,6 +601,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
             { label: t("review.shortcuts"), hint: "?", onSelect: () => setHelpOpen(true) },
           ]}
         />
+        <ShortcutButton onOpen={() => setHelpOpen(true)} />
         <DesktopUpdate />
       </header>
 
@@ -634,12 +638,12 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
       {view.kind === "card" && (
         <footer className="review-actions">
           {view.side === "question" ? (
-            <button type="button" className="btn btn-reveal" onClick={reveal} data-testid="reveal">
+            <button type="button" className="btn btn-reveal" aria-keyshortcuts="Space Enter" onClick={reveal} data-testid="reveal">
               {t("review.show")}
-              <kbd>Space</kbd>
+              <kbd aria-hidden="true">Space</kbd>
             </button>
           ) : (
-            <div className="ratings" role="group" aria-label={t("review.why")}>
+            <div className="ratings" role="group" aria-label={t("keys.rate")}>
               {RATINGS.map((r) => {
                 const o = view.card.schedule.outcomes[r.name];
                 return (
@@ -647,15 +651,22 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
                     key={r.name}
                     type="button"
                     className={`rate rate-${r.name}`}
+                    onPointerDown={event => {
+                      // Touch browsers may defer :active until the finger lifts.
+                      if (event.pointerType === "touch" && event.isPrimary) event.currentTarget.dataset.pressed = "";
+                    }}
+                    onPointerUp={event => delete event.currentTarget.dataset.pressed}
+                    onPointerCancel={event => delete event.currentTarget.dataset.pressed}
+                    onLostPointerCapture={event => delete event.currentTarget.dataset.pressed}
                     onClick={() => void rate(r.rating)}
                     data-testid={`rate-${r.name}`}
-                    aria-keyshortcuts={String(r.rating)}
+                    aria-keyshortcuts={r.rating === 3 ? "3 Space Enter" : String(r.rating)}
                   >
                     <span className="rate-ivl" data-testid={`ivl-${r.name}`}>
                       {o.label}
                     </span>
                     <span className="rate-name">{t(r.key)}</span>
-                    <kbd>{r.rating}</kbd>
+                    <kbd aria-hidden="true">{r.rating}</kbd>
                   </button>
                 );
               })}
@@ -665,7 +676,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
       )}
 
       {editing !== null && <EditNoteDialog noteId={editing} onClose={() => setEditing(null)} onSaved={() => void afterEdit()} />}
-      <ShortcutsDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <ShortcutsDialog reviewing open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
   );
 }
@@ -710,37 +721,5 @@ function Done({ view, scoped }: { scoped: boolean; view: Extract<View, { kind: "
         </button>
       ))}
     </div>
-  );
-}
-
-function ShortcutsDialog({ open, onClose }: { open: boolean; onClose(): void }) {
-  const t = useT();
-  const rows: [string, MessageKey][] = [
-    ["Space / Enter", "keys.reveal"],
-    ["1 2 3 4", "keys.rate"],
-    ["Space / Enter", "keys.good"],
-    ["Z · Ctrl+Z", "keys.undo"],
-    ["E", "keys.edit"],
-    ["@", "keys.suspend"],
-    ["-", "keys.bury"],
-    ["Ctrl+1…7", "keys.flag"],
-    ["R", "keys.replay"],
-    ["I", "keys.why"],
-    ["Esc", "keys.exit"],
-    ["?", "keys.help"],
-  ];
-  return (
-    <Dialog open={open} title={t("keys.title")} onClose={onClose} width="sm">
-      <dl className="keys">
-        {rows.map(([k, label], i) => (
-          <div key={i}>
-            <dt>
-              {k.split(" ").map((p, j) => (p === "/" || p === "·" ? ` ${p} ` : <kbd key={j}>{p}</kbd>))}
-            </dt>
-            <dd>{t(label)}</dd>
-          </div>
-        ))}
-      </dl>
-    </Dialog>
   );
 }

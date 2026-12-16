@@ -222,8 +222,8 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
   return (
     <div className={`page page-browse ${selected !== null ? "has-selection" : ""}`}>
       <PageHead title={t("nav.browse")} className="browse-page-head" actions={
-        <button type="button" className="btn btn-ghost" onClick={() => navigate({ name: "make", deckId: filters.deckId })} data-testid="add-note">
-          <Icon name="plus" size={17} /> {t("nav.make")}
+        <button type="button" className="btn btn-ghost" onClick={() => navigate({ name: "make", deckId: filters.deckId })} aria-keyshortcuts="A" data-testid="add-note">
+          <Icon name="plus" size={17} /> {t("nav.make")} <kbd aria-hidden="true">A</kbd>
         </button>
       } />
       <div className="browse-list-pane" aria-busy={text !== filters.text || !pages.has(0)}>
@@ -245,8 +245,10 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
                   select(Math.max(0, activeIndex));
                 }
               }}
+              aria-keyshortcuts="/"
               data-testid="browse-search"
             />
+            <kbd aria-hidden="true">/</kbd>
           </div>
           <button className="btn btn-ghost filter-toggle" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
             <Icon name="filter" />{t("browse.openFilters")}

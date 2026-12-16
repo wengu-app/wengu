@@ -70,7 +70,7 @@ function setup(): void {
 // ------------------------------------------------------------------------------------------ input
 
 function onKey(e: KeyboardEvent): void {
-  if (!e.isTrusted) return;
+  if (!e.isTrusted || e.isComposing || e.keyCode === 229) return;
   if (e.key === "Shift" || e.key === "Control" || e.key === "Alt" || e.key === "Meta") return;
   const t = e.target as HTMLElement | null;
   // Once the answer is being revealed, the type-in box is on its way out: keys typed into it are reviewer keys.

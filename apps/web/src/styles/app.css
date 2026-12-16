@@ -107,6 +107,7 @@ kbd {
   min-width: 19px;
   height: 19px;
   padding: 0 5px;
+  white-space: nowrap;
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
@@ -450,8 +451,19 @@ kbd {
 .nav-link[aria-current], .top-link[aria-current] { color: var(--c-accent); }
 @media (hover: hover) { .nav-link:hover { color: var(--c-accent); } }
 .nav-link[aria-current] { font-weight: 650; }
-.topbar-actions { grid-column: 3; gap: 14px; justify-content: flex-end; }
-.topbar-actions .top-make { height: 34px; padding: 0 13px; gap: 5px; }
+.topbar-actions { grid-column: 3; gap: 10px; justify-content: flex-end; }
+.topbar-actions .top-make { height: 34px; padding: 0 10px; gap: 5px; }
+.top-make kbd { margin-inline-start: 4px; }
+.icon-btn:is(.shortcuts-button, .why-shortcut, .dialog-close) {
+  display: inline-flex; align-items: center; justify-content: center; width: auto; gap: 6px; padding-inline: 6px;
+}
+.page-back kbd { margin-inline-start: 2px; }
+@media (min-width: 761px) and (max-width: 940px) {
+  .topbar-actions { gap: 4px; }
+  .topbar-actions .shortcuts-button kbd { display: none; }
+  .primary-nav { gap: 2px; }
+  .nav-link { padding-inline: 12px; }
+}
 .top-link { color: var(--c-muted); }
 .main { overflow: auto; min-width: 0; min-height: 0; }
 .shell-focus .main { overflow: hidden; }
@@ -960,25 +972,28 @@ kbd {
   height: 52px;
   padding: 0 8px;
   border-radius: var(--r-md);
-  border: 1px solid var(--c-line);
-  background: var(--c-surface);
-  color: var(--c-ink);
+  border: 1px solid color-mix(in srgb, var(--feedback, var(--c-line)) 55%, var(--c-line));
+  background: color-mix(in srgb, var(--feedback, var(--c-surface)) 7%, var(--c-surface));
+  color: var(--feedback, var(--c-ink));
   cursor: pointer;
   transition: border-color var(--fast), color var(--fast), background-color var(--fast);
 }
-.rate:hover { border-color: var(--c-line-strong); color: var(--c-ink); background: var(--hover); }
+.rate-again { --rating: var(--c-again); }
+.rate-hard { --rating: var(--c-hard); }
+.rate-good { --rating: var(--c-good); }
+.rate-easy { --rating: var(--c-easy); }
+@media (hover: hover) {
+  .ratings:not(:has(:focus-visible)) .rate:hover { --feedback: var(--rating); }
+}
+.rate:focus-visible, .rate:active, .rate[data-pressed] { --feedback: var(--rating); }
+.rate[data-pressed] { transition: none; }
+.rate:focus-visible { outline-color: var(--rating); }
 .rate kbd { order: -2; margin: 0; }
 .rate-name { order: -1; font-size: 15px; font-weight: 600; color: inherit; }
 .rate-ivl { font-size: var(--meta); color: var(--c-muted); }
 .review.hide-intervals .rate-ivl { display: none; }
-.rate-good { background: color-mix(in srgb, var(--c-good) 7%, var(--c-surface)); border-color: color-mix(in srgb, var(--c-good) 35%, var(--c-line)); color: var(--c-good); }
-.rate-again:hover { border-color: color-mix(in srgb, var(--c-again) 55%, var(--c-line)); color: var(--c-again); }
-.rate-hard:hover { border-color: color-mix(in srgb, var(--c-hard) 55%, var(--c-line)); color: var(--c-hard); }
-.rate-good:hover { border-color: color-mix(in srgb, var(--c-good) 55%, var(--c-line)); color: var(--c-good); }
-.rate-easy:hover { border-color: color-mix(in srgb, var(--c-easy) 55%, var(--c-line)); color: var(--c-easy); }
-
 @media (max-width: 760px) {
-  .rate kbd, .btn-reveal kbd, .review-exit span, .review-counts { display: none; }
+  .review-exit span, .review-counts { display: none; }
   .review-left { display: block; white-space: nowrap; font-size: var(--meta); color: var(--c-muted); }
   .review-bar { gap: 4px; }
   .review-exit, .review-bar .icon-btn { min-width: 44px; min-height: 44px; justify-content: center; }
@@ -1033,10 +1048,11 @@ kbd {
 .flag-1, .flag-2, .flag-3, .flag-4, .flag-5, .flag-6, .flag-7 { fill: currentColor; fill-opacity: 0.25; }
 
 .keys { display: grid; gap: 0; margin: 0; }
-.keys > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--c-line); font-size: var(--ui); }
+.keys > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--c-line); font-size: var(--ui); }
 .keys > div:last-child { border-bottom: 0; }
 .keys dd { margin: 0; color: var(--c-muted); text-align: end; }
-.keys kbd { margin-inline-end: 3px; }
+.keys dt { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.keys-heading { font-size: var(--ui); font-weight: 600; margin-top: 18px; margin-bottom: 4px; }
 
 /* why panel */
 .why {
@@ -1095,6 +1111,8 @@ kbd {
 
 .search { position: relative; display: flex; align-items: center; color: var(--c-faint); }
 .search svg { position: absolute; left: 11px; }
+.search kbd { position: absolute; right: 10px; pointer-events: none; }
+.search:focus-within kbd, .search-input:not(:placeholder-shown) + kbd { display: none; }
 .search-input { width: 100%; padding-left: 34px; height: 38px; font-size: var(--ui); border-color: var(--c-line-strong); }
 .filters { display: flex; flex-wrap: wrap; gap: 6px; }
 .filters .select-btn { max-width: 170px; }
@@ -1488,7 +1506,6 @@ dialog .set-section > .set-row:first-child { padding-top: 0; }
   .page-make .page-head { gap: 4px; }
   .page-make .page-actions { max-width: 48%; }
   .make-status { flex: 1; }
-  .make-actions kbd { display: none; }
   .make-workspace { gap: 12px; }
   .make-pill { min-height: 38px; }
   .make-side + .make-side { border-inline-start: 0; border-top: 1px solid var(--c-line); }
@@ -1698,7 +1715,6 @@ dialog .set-section > .set-row:first-child { padding-top: 0; }
 }
 
 @media (pointer: coarse) {
-  .btn kbd, .rate kbd { display: none; }
   .btn { min-height: 44px; }
   .menu-list button { min-height: 44px; }
 }
@@ -1722,4 +1738,10 @@ dialog .set-section > .set-row:first-child { padding-top: 0; }
 }
 @media (max-width: 370px) {
   .deck-section-acts button:not(:first-child) { width: 44px; font-size: 0; gap: 0; }
+}
+
+/* Keep key hints available in the help dialog, including on touch devices. */
+@media (pointer: coarse), (max-width: 760px) {
+  .icon-btn.shortcuts-button, .icon-btn kbd, .page-back kbd, .search kbd, .btn kbd, .menu-list kbd, .rate kbd { display: none; }
+  .icon-btn.dialog-close { min-width: 44px; min-height: 44px; }
 }

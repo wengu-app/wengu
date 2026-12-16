@@ -336,10 +336,10 @@
     {
       "name": "评分键",
       "kind": "button",
-      "refersTo": "rating-good",
-      "description": "良好与预计复习间隔。",
-      "html": "<button class=\"ds-rating-good\">良好 <span>10m</span></button>",
-      "css": ".ds-rating-good{box-sizing:border-box;font:500 14px/1.55 var(--font-sans,system-ui,sans-serif);display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:15px;font-weight:600;height:52px;padding:0 8px;border-radius:8px;cursor:pointer;background:color-mix(in srgb,var(--c-good,#276e52) 7%,var(--c-surface,#fffefa));border:1px solid color-mix(in srgb,var(--c-good,#276e52) 35%,var(--c-line,#e4e1d9));color:var(--c-good,#276e52);}.ds-rating-good:hover,.ds-rating-good:active{border-color:color-mix(in srgb,var(--c-good,#276e52) 55%,var(--c-line,#e4e1d9));background:var(--hover,rgba(29,28,25,.038))}.ds-rating-good:focus-visible{outline:2px solid var(--c-focus,#b84222);outline-offset:2px;}.ds-rating-good span{font-size:13px;font-weight:400;color:var(--c-muted,#514f48)}"
+      "refersTo": "rating",
+      "description": "四档默认同色，悬停、键盘聚焦或按下时显色。",
+      "html": "<button class=\"ds-rating\" style=\"--rating:var(--c-again,#b54139)\">重来 <span>1m</span></button> <button class=\"ds-rating\" style=\"--rating:var(--c-hard,#895917)\">困难 <span>5.5m</span></button> <button class=\"ds-rating\" style=\"--rating:var(--c-good,#276e52)\">良好 <span>10m</span></button> <button class=\"ds-rating\" style=\"--rating:var(--c-easy,#3d699e)\">简单 <span>8d</span></button>",
+      "css": ".ds-rating{box-sizing:border-box;font:600 15px/1.55 var(--font-sans,system-ui,sans-serif);display:inline-flex;align-items:center;justify-content:center;gap:8px;height:52px;padding:0 8px;border-radius:8px;cursor:pointer;background:var(--c-surface,#fffefa);border:1px solid var(--c-line,#e4e1d9);color:var(--c-ink,#1d1c19)}.ds-rating:is(:hover,:active,:focus-visible){color:var(--rating);border-color:color-mix(in srgb,var(--rating) 55%,var(--c-line,#e4e1d9));background:color-mix(in srgb,var(--rating) 7%,var(--c-surface,#fffefa))}.ds-rating:focus-visible{outline:2px solid var(--rating);outline-offset:2px}.ds-rating span{font-size:13px;font-weight:400;color:var(--c-muted,#514f48)}"
     }
   ],
   "narrative": {

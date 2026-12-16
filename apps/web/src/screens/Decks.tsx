@@ -215,9 +215,9 @@ export function Decks() {
             <span>{t("decks.review")} <b>{n(sum.review)}</b></span>
           </p>
           {due > 0 && (
-            <button type="button" className="btn btn-primary" data-return-focus="study" title={`${t("decks.studyAll")} (Space)`} onClick={() => navigate({ name: "review", deckId: null })}>
+            <button type="button" className="btn btn-primary" aria-keyshortcuts="Space" data-return-focus="study" title={`${t("decks.studyAll")} (Space)`} onClick={() => navigate({ name: "review", deckId: null })}>
               {t("decks.studyAll")}
-              <Icon name="arrowRight" size={18} />
+              <kbd aria-hidden="true">Space</kbd>
             </button>
           )}
           {limited > 0 && <p className="plan-status">{t("plan.limited", { n: n(limited) })}</p>}

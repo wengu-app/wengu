@@ -103,8 +103,9 @@ components:
     backgroundColor: "{colors.surface}"
     rounded: "{rounded.summary}"
     padding: "{spacing.summary}"
-  rating-good:
-    textColor: "{colors.good}"
+  rating:
+    textColor: "{colors.ink}"
+    backgroundColor: "{colors.surface}"
     rounded: "{rounded.md}"
     height: "52px"
     padding: "0 8px"
@@ -175,10 +176,11 @@ components:
 - **Buttons** 主按钮墨底反白，悬停时不透明度为 88%。次操作用描边或透明底，禁用按钮降至 40%。键盘焦点轮廓宽 2px，外移 2px。
 - **Inputs** 输入框聚焦后边线转为墨色。账号表单无效字段用砖红色描边。
 - **Navigation** 桌面顶栏居中排列卡组、笔记和统计，当前项用朱印色和 2px 底线标记。详情页左上角的返回按钮显示来源，返回后恢复列表位置、键盘焦点或搜索选区。制卡和设置靠右。手机底栏图标在文字上方。
+- **Shortcuts** 桌面按钮旁显示常用键，按 ? 或点击键盘图标查看快捷键。输入时保留文字键，Esc 优先处理输入法、菜单和弹窗。触屏和窄屏隐藏内联键帽。
 - **Editor** 当前字段显示格式工具，切换时保持其他字段的位置。触屏工具按钮至少 44 × 44px，键盘可用 Alt+F10 进入工具栏。草稿提示明确区分本机保存与仅当前标签页可用。
 - **Chips** 视觉卡面切换键用文字描述下一步，视觉模式下显示浅朱底。
 - **Cards** 学习概览展示今日复习次数、新学卡片、学习用时和近 30 天记住率。近 7 天和 30 天用折线展示每日复习次数，28 周用热力图。首次学习前，宽屏用卡片插画占位，窄屏收起插画。
-- **Ratings** 四档等宽，良好用 7% 松绿混入卡面底色。揭晓与评分控件等高，桌面 52px，窄屏 60px。可隐藏间隔预览。
+- **Ratings** 四档等宽，默认使用相同的墨色文字、纸面底和边框。悬停、键盘聚焦或按下时，仅当前评分使用对应的文字色和 7% 浅色底。揭晓与评分控件等高，桌面 52px，窄屏 60px。可隐藏间隔预览。
 
 ## Do's and Don'ts
 

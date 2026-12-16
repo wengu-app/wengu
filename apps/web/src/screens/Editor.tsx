@@ -11,6 +11,7 @@ import { useLang, useT, type MessageKey, type Translate } from "../lib/i18n.ts";
 import { AudioPlayer, type MediaCache } from "../lib/media.ts";
 
 type AvTag = AnkiTemplatePresentation["questionAvTags"][number];
+import { modKey, toolbarKey } from "../ui/Shortcuts.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { AudioDialog, audioFile } from "./AudioDialog.tsx";
@@ -285,7 +286,7 @@ export function FieldEditor(props: {
       }}>
       <div className="fe-head">
         <span className="fe-name">{props.name}</span>
-        <span className="fe-tools" role="toolbar" aria-label={t("editor.tools")} aria-keyshortcuts="Alt+F10"
+        <span className="fe-tools" role="toolbar" aria-label={t("editor.tools")} aria-keyshortcuts="Alt+F10" title={`${t("editor.tools")} (${toolbarKey})`}
           onKeyDown={(e) => {
             if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
             e.preventDefault();
@@ -296,17 +297,17 @@ export function FieldEditor(props: {
           }}>
           {mode === "rich" && (
             <>
-              <button type="button" tabIndex={-1} className="tool" onMouseDown={(e) => e.preventDefault()} onClick={() => exec("bold")} aria-label={t("editor.bold")} title={`${t("editor.bold")} (Ctrl+B)`}>
+              <button type="button" tabIndex={-1} className="tool" onMouseDown={(e) => e.preventDefault()} onClick={() => exec("bold")} aria-label={t("editor.bold")} title={`${t("editor.bold")} (${modKey("B")})`}>
                 <b>B</b>
               </button>
-              <button type="button" tabIndex={-1} className="tool" onMouseDown={(e) => e.preventDefault()} onClick={() => exec("italic")} aria-label={t("editor.italic")} title={`${t("editor.italic")} (Ctrl+I)`}>
+              <button type="button" tabIndex={-1} className="tool" onMouseDown={(e) => e.preventDefault()} onClick={() => exec("italic")} aria-label={t("editor.italic")} title={`${t("editor.italic")} (${modKey("I")})`}>
                 <i>I</i>
               </button>
-              <button type="button" tabIndex={-1} className="tool" onMouseDown={(e) => e.preventDefault()} onClick={() => exec("underline")} aria-label={t("editor.underline")} title={`${t("editor.underline")} (Ctrl+U)`}>
+              <button type="button" tabIndex={-1} className="tool" onMouseDown={(e) => e.preventDefault()} onClick={() => exec("underline")} aria-label={t("editor.underline")} title={`${t("editor.underline")} (${modKey("U")})`}>
                 <u>U</u>
               </button>
               {props.nextCloze && (
-                <button type="button" tabIndex={-1} className="tool tool-wide" onMouseDown={(e) => e.preventDefault()} onClick={cloze} aria-label={t("make.cloze")} title={`${t("make.cloze")} (Ctrl+Shift+C)`}>
+                <button type="button" tabIndex={-1} className="tool tool-wide" onMouseDown={(e) => e.preventDefault()} onClick={cloze} aria-label={t("make.cloze")} title={`${t("make.cloze")} (${modKey("Shift+C")})`}>
                   [...]
                 </button>
               )}
@@ -637,7 +638,7 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
       className="editor"
       data-testid="note-editor"
       onKeyDown={(e) => {
-        if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "Enter")) {
+        if (!e.nativeEvent.isComposing && !e.defaultPrevented && (e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "Enter")) {
           e.preventDefault();
           void save();
         }
@@ -694,8 +695,8 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
           setTags(detail.tags.join(" "));
           setDirty(false);
         }}>{t("editor.discard")}</button>}
-        <button type="button" className="btn btn-primary" disabled={!dirty || saving} onClick={() => void save()} title={t("editor.saveShortcut")} data-testid="save-note">
-          {t("common.save")}
+        <button type="button" className="btn btn-primary" disabled={!dirty || saving} onClick={() => void save()} aria-keyshortcuts="Control+S Meta+S Control+Enter Meta+Enter" title={`${t("common.save")} (${modKey("S")} / ${modKey("Enter")})`} data-testid="save-note">
+          {t("common.save")} <kbd aria-hidden="true">{modKey("S")}</kbd>
         </button>
       </div>
 
