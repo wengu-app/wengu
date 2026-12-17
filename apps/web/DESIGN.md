@@ -13,27 +13,28 @@ colors:
   hard: "#895917"
   good: "#276e52"
   easy: "#3d699e"
+  tea: "#895224"
 typography:
   wordmark:
     fontFamily: '"Allo Friendly", system-ui, sans-serif'
     fontSize: "20px"
     fontWeight: 620
   metric:
-    fontSize: "32px"
-    fontWeight: 600
-    lineHeight: 1.2
-  metric-compact:
-    fontSize: "24px"
-    fontWeight: 600
-    lineHeight: 1.2
-  trend-title:
-    fontSize: "16px"
-    fontWeight: 600
-  trend-label:
-    fontSize: "12px"
-  queue:
-    fontSize: "17px"
+    fontSize: "22px"
     fontWeight: 620
+    lineHeight: 1.3
+  metric-compact:
+    fontSize: "18px"
+    fontWeight: 620
+    lineHeight: 1.3
+  chart-title:
+    fontSize: "18px"
+    fontWeight: 600
+  chart-label:
+    fontSize: "13px"
+  queue:
+    fontSize: "56px"
+    fontWeight: 600
   title:
     fontSize: "26px"
     fontWeight: 650
@@ -59,11 +60,16 @@ rounded:
   sm: "6px"
   md: "8px"
   lg: "14px"
-  summary: "16px"
 spacing:
-  gutter: "clamp(16px, 4vw, 48px)"
+  label: "4px"
   actions: "8px"
-  summary: "clamp(20px, 2.4vw, 32px)"
+  field: "12px"
+  group: "16px"
+  panel: "24px"
+  section: "32px"
+  gutter: "48px"
+  panel-inset: "24px"
+  tree-indent: "24px"
 components:
   button-primary:
     backgroundColor: "{colors.ink}"
@@ -71,25 +77,25 @@ components:
     rounded: "{rounded.md}"
     typography: "{typography.ui}"
     height: "38px"
-    padding: "0 15px"
+    padding: "0 16px"
   button-ghost:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.muted}"
     rounded: "{rounded.md}"
     height: "38px"
-    padding: "0 15px"
+    padding: "0 16px"
   button-quiet:
     backgroundColor: "transparent"
     textColor: "{colors.muted}"
     rounded: "{rounded.md}"
     height: "38px"
-    padding: "0 15px"
+    padding: "0 16px"
   input:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
     rounded: "{rounded.md}"
     height: "36px"
-    padding: "0 11px"
+    padding: "0 12px"
   nav-current:
     textColor: "{colors.accent}"
     height: "56px"
@@ -98,11 +104,10 @@ components:
     textColor: "{colors.muted}"
     rounded: "{rounded.sm}"
     height: "28px"
-    padding: "0 9px"
+    padding: "0 8px"
   summary:
-    backgroundColor: "{colors.surface}"
-    rounded: "{rounded.summary}"
-    padding: "{spacing.summary}"
+    textColor: "{colors.ink}"
+    typography: "{typography.queue}"
   rating:
     textColor: "{colors.ink}"
     backgroundColor: "{colors.surface}"
@@ -115,16 +120,18 @@ components:
 
 ## Overview
 
-**Creative North Star: "案头的卡片盒"**
+**温故 Web 设计系统 · 第一版**
 
-打开卡片盒，先看今天的学习进度和近期复习趋势，再从待学队列开始复习。桌面主导航常驻顶部，手机主导航在底部。按目录查找时，错开的书页标出根卡组，右侧三列对齐各队列的数量。
+参考 [GitHub Primer 的尺寸与布局变量](https://primer.style/product/primitives/size/) 和 [Stack](https://primer.style/product/components/stack/)。沿用温故的组件、颜色和断点。间距、字号及控件尺寸由 [tokens.css](src/styles/tokens.css) 定义，主题运行值由 [theme.ts](src/lib/theme.ts) 提供。[组件实例](design-system.html) 通过 Web 的 Vite 开发环境打开，直接读取应用样式。实例只使用示例数据。
+
+打开首页先看今天一共要学多少张，再看它在新卡、学习中、复习中之间怎么分，按空格开始学习。卡组紧接在任务之后，名称与三列数字按行对齐。点卡组名进入卡组页，和 Anki 桌面版的概览页一样，按空格开始学这个卡组。复习预测和复习历史在统计页分开展示。
 
 进入复习后，主导航退场。题目留在原位，答案在分隔线下展开，手指或视线只需在底部从揭晓移到评分。
 
 **Key Characteristics:**
 
 - 暖纸与雾面炭灰两套底色。
-- 等宽数字对齐，短期看每日折线，长期看复习热力图。
+- 等宽数字对齐，茶褐色横条展示到期卡片数，五级圆点热力图展示复习次数。
 - 朱印标记当前位置，墨色承载主操作。
 
 ## Colors
@@ -137,7 +144,7 @@ components:
 
 ### Secondary
 
-- **砖红、赭黄、松绿、灰蓝**依次对应重来、困难、良好、简单。新卡、学习中、复习分别复用蓝、红、绿。
+- **砖红、赭黄、松绿、灰蓝**依次对应重来、困难、良好、简单。评分色只在交互时显示。首页三类队列沿用 Anki 的习惯，用灰蓝、砖红、松绿（`--c-newc`、`--c-learn`、`--c-review`，混入 20% 纸面色）标在比例条、图例圆点和卡组表头上，数字本身保持墨色。
 
 ### Neutral
 
@@ -145,7 +152,7 @@ components:
 
 ### Named Rules
 
-**The Queue Rule.** 队列用文字与颜色共同标识，热力图用五级明度表示学习量。
+**队列识别。** 颜色圆点、标签顺序、列位置和数字对齐共同说明所属队列，颜色不单独承担含义。热力图用五级明度表示学习量。
 
 ## Typography
 
@@ -154,14 +161,57 @@ components:
 ### Hierarchy
 
 - **Title / Section** 页面标题与卡组分区标题在窄屏分别缩至 24px、17px。
-- **Body / UI / Meta** 正文、控件、补充信息逐级缩小。学习概览的四个数值随屏幕宽度在 24px 到 32px 之间调整。
+- **Body / UI / Meta** 正文、控件、补充信息逐级缩小。应用正文使用 15px，控件 14px，说明 13px。今日待学总数宽屏 56px，中屏 48px，窄屏 44px，"张待学习"与数字基线对齐。三类队列的数字跟正文同大（15px）。
 - **Card** 卡面基准字号随用户设置缩放。普通问答题面为基准的 1.24 倍，短题为 2.05 倍。
 
 ## Layout
 
-常规页面最大宽度 1016px，首页 1140px，卡组详情 900px。首页左侧以两行两列显示进度，右侧显示复习趋势。宽度不超过 1000px 时，四项进度排成一行，趋势移至下方。宽度不超过 580px 时，进度恢复两行两列。
+桌面主导航在顶部，手机主导航在底部。首页最大宽度 920px。宽屏（>760）今日学习放在共同纸面里，分四行：标题和日期；左侧待学总数、右侧开始学习按钮，两者底边齐平；占满宽度的比例条，按三类队列的张数分段，空队列不画；带圆点的图例。图例里为零的队列降到 55% 不透明度。窄屏去掉外框，日期靠右，按钮移到图例下方并占满宽度。卡组列表与今日任务共用左右对齐线。列表内只有名称列随树深度缩进，数字列始终右对齐。空间不足时允许队列移到名称下方，顺序和文字标签不变。
 
-宽度不超过 760px 时，概览内边距缩至 18px。队列带标签移至卡组名下，主导航移到底部并预留安全区。卡片按自身视口排版，正文最宽 40em，视口不超过 560px 时基准字号为 17px。
+统计页把从明天起的七天预测和截至今天的近 28 周复习记录分开。前者按卡片张数，后者按实际作答次数。两者独立处理空状态，支持指针、触屏和方向键查看单日值。卡面正文最宽 40em，视口不超过 560px 时基准字号为 17px。
+
+### 间距与分组
+
+**基础刻度 → 关系 → 组件。** 用 `--space-n` 表示 4 × n CSS 像素。先选关系变量，只有跨组件复用或随断点独立变化时才引入组件变量。例如今日队列间距 `--queue-gap` 引用 `--gap-panel`，宽屏取 `--space-6`，窄屏取 `--space-4`。Primer 的 condensed、normal、spacious 三档间距对应 8、16、24px。温故额外保留 4、12、32px，用于更细的标签、字段和区段关系。
+
+4px 约束用于布局留白、内边距、缩进和同级间距。字号、控件自身高度、线宽、轮廓偏移、字形光学对齐和系统安全区独立处理。容器随宽度增长，弹性剩余空间无需取整。
+
+| 关系 | 变量 | 桌面 | 手机 |
+| --- | --- | ---: | ---: |
+| 标签与数值、标题与说明 | `--gap-label` | 4px | 4px |
+| 图标与文字、同组按钮 | `--gap-inline` | 8px | 8px |
+| 相邻字段 | `--gap-field` | 12px | 12px |
+| 平级内容组 | `--gap-group` | 16px | 12px |
+| 面板内独立分组 | `--gap-panel` | 24px | 16px |
+| 概览与卡组等独立区段 | `--gap-section` | 32px | 24px |
+
+### 格式塔原则与嵌套
+
+- **接近性**。先把属于同一项的内容连成组，再分隔平级组。在同一方向上，组内间距小于组间间距。首页图例里圆点、标签和数字相隔 8px，图例项之间 24px，任务与列表之间 32px。窄屏依次为 8、16、24px。
+- **相似性**。同一类元素共享字号、行高、颜色和位置。三种任务用相同数字样式。评分按钮默认同色，交互反馈限于当前项。
+- **连续性**。标题、内容与操作区沿用同一条边线。列表按列对齐。展开子卡组只移动名称。表单换行后标签仍跟随各自的输入框。
+- **共同区域**。由父容器设置同级 gap，子元素不再叠加外边距。只有新边界才设置 inset。对话框内的字段组继承内容区边线，内部字段不重复加面板内边距。
+- **密度**。窄屏相邻字段和平级组均为 12px。两者发生嵌套时，外层独立分组使用 16px 的 `--gap-panel`，保留层级差。
+
+| 布局角色 | 宽屏 >1100 | 中屏 761–1100 | 窄屏 ≤760 |
+| --- | ---: | ---: | ---: |
+| 页面左右 `--gutter` | 48 | 32 | 16 |
+| 页面上沿 `--page-inset` | 40 | 40 | 20 |
+| 面板内边距 `--panel-inset` | 24 | 20 | 16 |
+| 树每级缩进 `--tree-indent` | 24 | 24 | 16 |
+| 下拉选项缩进 `--option-indent` | 16 | 16 | 16 |
+
+### 组合示例
+
+| 场景 | 内层 | 同级 | 外层 |
+| --- | --- | --- | --- |
+| 今日任务 | 图例圆点、标签和数量用 inline | 图例项用 panel，总数到比例条用 panel | 与卡组用 section |
+| 制卡与设置 | 标签、输入、反馈用 label | 邻接输入用 field，完整字段组用 group | 不同设置主题用 section |
+| 复习 | 评分名与时间同行用 inline，换行用 label | 四个评分键用 inline | 题面和操作区分开，揭晓前后保持高度 |
+| 对话框 | 按钮之间用 inline | 标题与内容用 group | 内容、页脚共用 panel-inset |
+| 统计 | 标题与说明用 label | 图例用 inline | 不同统计问题用 section |
+
+检查嵌套时先隐藏边框和背景。若看不出标签属于哪个数字或输入框，先调组内和组间距离。用实际长卡组名、零值、三位数、空列表、键盘焦点和窄屏验证。
 
 ## Elevation & Depth
 
@@ -169,7 +219,7 @@ components:
 
 ## Shapes
 
-小按钮和切换标签用小圆角，常规按钮、输入框和评分键用中圆角。摘要外框留出更大的圆角。根卡组图标由三张错开的书页构成，悬停或键盘聚焦时展开。
+小按钮和切换标签用小圆角，常规按钮、输入框和评分键用中圆角。大圆角用于独立浮层。首页不放卡片插画或按学科定制的图标。
 
 ## Components
 
@@ -179,7 +229,7 @@ components:
 - **Shortcuts** 桌面按钮旁显示常用键，按 ? 或点击键盘图标查看快捷键。输入时保留文字键，Esc 优先处理输入法、菜单和弹窗。触屏和窄屏隐藏内联键帽。
 - **Editor** 当前字段显示格式工具，切换时保持其他字段的位置。触屏工具按钮至少 44 × 44px，键盘可用 Alt+F10 进入工具栏。草稿提示明确区分本机保存与仅当前标签页可用。
 - **Chips** 视觉卡面切换键用文字描述下一步，视觉模式下显示浅朱底。
-- **Cards** 学习概览展示今日复习次数、新学卡片、学习用时和近 30 天记住率。近 7 天和 30 天用折线展示每日复习次数，28 周用热力图。首次学习前，宽屏用卡片插画占位，窄屏收起插画。
+- **Today** 新卡、学习中、复习中分别映射到 new、learning、review。只汇总根卡组，避免重复计入子卡组。零任务时去掉总数、比例条和主按钮，换成松绿对勾和一句完成提示（全部学完为"今天的卡片都学完了"，被每日上限截住为"今日计划已完成"），下面一行给出明天预计到期的张数。这一数字只在零任务时查询。首页不展示已学量、学习时长或历史图表，比例条只表示今天的队列构成。卡组行不放学习按钮，单独学某个卡组走卡组页或"⋯"菜单。
 - **Ratings** 四档等宽，默认使用相同的墨色文字、纸面底和边框。悬停、键盘聚焦或按下时，仅当前评分使用对应的文字色和 7% 浅色底。揭晓与评分控件等高，桌面 52px，窄屏 60px。可隐藏间隔预览。
 
 ## Do's and Don'ts
@@ -187,7 +237,7 @@ components:
 ### Do:
 
 - **Do** 让触摸设备的常规按钮至少高 44px。
-- **Do** 用 110ms 过渡控件颜色，用 180ms 展开书页和导航底线。开启减少动态效果时停用过渡与动画。
+- **Do** 用 110ms 过渡控件颜色，用 180ms 过渡导航底线。开启减少动态效果时停用过渡与动画。
 
 ### Don't:
 

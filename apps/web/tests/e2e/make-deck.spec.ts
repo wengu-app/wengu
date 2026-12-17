@@ -152,13 +152,38 @@ test("back restores the deck list position, including for a deep row", async ({ 
   await expect.poll(() => main.evaluate(el => el.scrollTop)).toBe(offset);
 });
 
-test("progress and review trends lead the library, with fixed navigation only outside review", async ({ page }) => {
+test("home shows only today’s queues and decks, with history and forecast in statistics", async ({ page }) => {
   await library(page);
   const nav = page.locator(".primary-nav");
   const overview = page.getByTestId("study-overview");
   const action = page.getByRole("button", { name: "开始学习" });
-  await expect(overview).toContainText("首次复习后");
-  await expect(overview.locator("dd")).toHaveText(["0", "0", "0 秒", "—"]);
+  const totals = overview.locator(".queue-totals strong");
+  const labels = ["新卡", "学习中", "复习中"];
+  await expect(overview.locator("dt")).toHaveText(labels);
+  await expect(page.locator(".deck-header .num")).toHaveText(labels);
+  await expect(totals).toHaveText(["3", "0", "0"]);
+  await expect(page.getByTestId("queue-sum")).toHaveText("3张待学习");
+  // The bar only draws queues that have cards.
+  await expect(overview.locator(".queue-bar i")).toHaveCount(1);
+  await expect(page.locator(".review-charts, .deck-stack")).toHaveCount(0);
+  const spacing = () => overview.evaluate(root => ({
+    label: getComputedStyle(root.querySelector(".queue-totals > div")!).gap,
+    section: getComputedStyle(root.parentElement!).rowGap,
+  }));
+  await expect(spacing()).resolves.toEqual({ label: "8px", section: "32px" });
+  const title = await overview.getByRole("heading").boundingBox();
+  const sum = await page.getByTestId("queue-sum").boundingBox();
+  const split = await overview.locator(".queue-bar").boundingBox();
+  const start = await action.boundingBox();
+  const panel = await overview.boundingBox();
+  // Wide screens: the total starts at the title's edge, the button sits at the right edge on the total's row
+  // and the bar spans both.
+  expect(sum!.x).toBeCloseTo(title!.x, 0);
+  expect(start!.x).toBeGreaterThan(sum!.x + sum!.width);
+  expect(panel!.x + panel!.width - start!.x - start!.width).toBeCloseTo(title!.x - panel!.x, 0);
+  expect(sum!.y + sum!.height).toBeCloseTo(start!.y + start!.height, 0);
+  expect(split!.x).toBeCloseTo(sum!.x, 0);
+  expect(split!.x + split!.width).toBeCloseTo(start!.x + start!.width, 0);
   const bar = await nav.boundingBox();
   const body = await overview.boundingBox();
   expect(bar!.y + bar!.height).toBeLessThan(body!.y);
@@ -166,7 +191,14 @@ test("progress and review trends lead the library, with fixed navigation only ou
   const links = await nav.getByRole("link").all();
   expect(links).toHaveLength(3);
   for (const link of links) expect((await link.boundingBox())!.y).toBe(bar!.y);
-  expect(body!.y + body!.height).toBeLessThan((await action.boundingBox())!.y);
+  await expect(page.getByTestId("deck-row").first()).toBeInViewport();
+  await nav.locator('[href="#/stats"]').click();
+  const forecast = page.getByRole("region", { name: "复习预测" });
+  const history = page.getByRole("region", { name: "复习历史" });
+  await expect(forecast).toContainText("未来 7 天暂无卡片到期");
+  await expect(history).toContainText("首次复习后");
+  expect((await forecast.boundingBox())!.y).toBe((await history.boundingBox())!.y);
+  await nav.locator('[href="#/"]').click();
   await action.click();
   await expect(page.getByTestId("reveal")).toBeVisible();
   await expect(nav).toHaveCount(0);
@@ -174,24 +206,45 @@ test("progress and review trends lead the library, with fixed navigation only ou
   await page.getByTestId("rate-easy").click();
   await expect(page.locator(".review-left")).toHaveText("剩余 2 张");
   await page.locator(".review-exit").click();
-  await expect(overview.locator("dd").nth(0)).toHaveText("1");
-  await expect(overview.locator("dd").nth(1)).toHaveText("1");
-  await expect(overview.locator(".trend-day")).toHaveCount(7);
-  const day = overview.getByRole("slider");
+  await expect(totals).toHaveText(["2", "0", "0"]);
+  await expect(overview).not.toContainText(/已复习|用时|预计/);
+  await expect(page.locator(".review-charts")).toHaveCount(0);
+  // Like Anki’s deck overview: anywhere on a row opens the deck page, and Space starts that deck.
+  await expect(page.getByTestId("deck-row").getByRole("button", { name: "学习" })).toHaveCount(0);
+  const cell = (await page.locator('[data-testid="deck-row"]:not(.deck-idle) .num').first().boundingBox())!;
+  await page.mouse.click(cell.x + cell.width / 2, cell.y + cell.height / 2);
+  await expect(page.getByTestId("deck-page")).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(page.locator(".review-left")).toHaveText("剩余 2 张");
+  await page.locator(".review-exit").click();
+  await nav.locator('[href="#/"]').click();
+  await expect(totals).toHaveText(["2", "0", "0"]);
+  await nav.locator('[href="#/stats"]').click();
+  await expect(page.getByTestId("stats-today-reviews")).toHaveText("1");
+  await expect(history).toContainText("今天 · 1 次复习 · 新学 1 张");
+  await expect(history).toContainText("近 28 周");
+  await expect(history.locator(".heatmap i")).toHaveCount(196);
+  await expect(history.locator(".is-today")).toHaveAttribute("data-level", "4");
+  const day = history.getByRole("slider");
   await day.press("Home");
   await expect(day).toHaveAttribute("aria-valuetext", /0 次复习/);
+  await day.press("ArrowRight");
+  await expect(day).toHaveAttribute("aria-valuenow", "7");
+  await expect(history).not.toContainText("新学 1 张");
   await day.press("End");
-  await expect(day).toHaveAttribute("aria-valuetext", /1 次复习/);
-  await overview.getByRole("button", { name: "30 天" }).click();
-  await expect(overview.locator(".trend-day")).toHaveCount(30);
-  await overview.getByRole("button", { name: "28 周" }).click();
-  await expect(overview.locator(".heatmap i")).toHaveCount(196);
-  await expect(overview.locator(".heatmap .is-today")).toHaveAttribute("title", /1 次复习/);
+  await expect(day).toHaveAttribute("aria-valuetext", /今天 · 1 次复习/);
+  await expect(history).toContainText("新学 1 张");
+  await day.press("Space");
+  await expect(page.getByTestId("stats")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
+  expect((await forecast.boundingBox())!.y).toBeLessThan((await history.boundingBox())!.y);
+  await nav.locator('[href="#/"]').click();
+  await expect(totals.first()).toBeInViewport();
+  await expect(action).toBeInViewport();
+  await expect(page.getByTestId("deck-row").first()).toBeInViewport();
+  await expect(spacing()).resolves.toEqual({ label: "8px", section: "24px" });
   await expect(nav).toBeInViewport();
   expect((await nav.boundingBox())!.y).toBeGreaterThan(760);
-  await nav.locator('[href="#/stats"]').click();
-  await expect(page.getByTestId("stats")).toBeVisible();
   await nav.locator('[href="#/browse"]').click();
   await page.getByTestId("browse-row").first().click();
   await expect(page.getByTestId("note-editor")).toBeVisible();
@@ -200,6 +253,31 @@ test("progress and review trends lead the library, with fixed navigation only ou
   await action.click();
   await expect(page.getByTestId("reveal")).toBeVisible();
   await expect(nav).toHaveCount(0);
+});
+
+test("expanding nested decks at 320px keeps totals stable and count columns aligned", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 690 });
+  await library(page);
+  await page.evaluate(async () => {
+    const db = window.__wenguDb!;
+    const deckId = await db.createDeck("网络::计算机网络基础与应用::传输层协议");
+    const noteTypeId = (await db.listNoteTypes())[0]!.id;
+    await db.addKnowledgePoint({ deckId, noteTypeId, fields: ["TCP", "Answer"] });
+  });
+  await page.reload();
+  const totals = page.locator(".queue-totals strong");
+  await expect(totals).toHaveText(["4", "0", "0"]);
+  const root = page.locator('[data-deck="网络"]');
+  const expand = root.locator(".twisty");
+  if (await expand.getAttribute("aria-expanded") === "true") await expand.click();
+  await expect(page.getByTestId("deck-row")).toHaveCount(2);
+  await expand.click();
+  await expect(totals).toHaveText(["4", "0", "0"]);
+  const child = page.locator('[data-deck="网络::计算机网络基础与应用"]');
+  await expect(child).toBeVisible();
+  const x = async (row: typeof root) => (await row.locator(".num").first().boundingBox())!.x;
+  expect(await x(child)).toBe(await x(root));
+  expect(await page.locator("main").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
 test("a selected note is checked against all results at both sides of the 200-row boundary", async ({ page }) => {

@@ -240,7 +240,7 @@ export function Select<V extends string | number>(props: {
                   data-index={i}
                   data-value={String(o.value)}
                   className={`select-opt${i === active ? " is-active" : ""}`}
-                  style={!q && o.depth ? { paddingInlineStart: 10 + o.depth * 16 } : undefined}
+                  style={!q && o.depth ? { paddingInlineStart: `calc(var(--space-2) + ${o.depth} * var(--option-indent))` } : undefined}
                   onPointerMove={() => i !== active && setActive(i)}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => choose(o)}

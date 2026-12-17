@@ -4,23 +4,29 @@ import type { DeckNode, Id, RetentionSample, Stats as StatsData } from "@wengu/c
 import { useApp } from "../lib/app.tsx";
 import { formatDuration, formatNumber, formatPercent } from "../lib/format.ts";
 import { useLang, useT, type MessageKey } from "../lib/i18n.ts";
+import { forecast, reviewDate } from "../lib/reviewDays.ts";
 import { Cuboids, type CuboidCol } from "../ui/Charts.tsx";
 import { PageHead } from "../ui/PageHead.tsx";
 import { deckOptions, Select } from "../ui/Select.tsx";
 import { flattenDecks } from "./Editor.tsx";
+import { HISTORY_DAYS, ReviewCharts } from "./ReviewCharts.tsx";
 
 const DAYS = 30;
 
-function Upcoming({ data, overdue }: { data: number[]; overdue: number }) {
+function Upcoming({ stats }: { stats: StatsData }) {
+  const { upcoming: data, overdue, history } = stats;
   const t = useT();
   const lang = useLang();
   const md = new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en", { month: "numeric", day: "numeric" });
-  const cols: CuboidCol[] = data.map((v, i) => ({
-    label: i === 0 ? t("stats.todayLabel") : i % 7 === 0 ? `+${i}` : "",
-    sub: i === 0 || i % 7 === 0 ? md.format(new Date(Date.now() + i * 86_400_000)) : undefined,
-    faded: i > 0,
-    segs: [{ n: v, color: "var(--c-review)" }],
-  }));
+  const cols: CuboidCol[] = data.map((v, i) => {
+    const date = md.format(reviewDate(history.at(-1)!.dayStartMs, i));
+    return {
+      label: i === 0 ? t("stats.todayLabel") : i % 7 === 0 ? `+${i}` : "",
+      sub: i % 7 === 0 ? date : undefined,
+      title: t("home.forecastDay", { date, n: formatNumber(v, lang) }),
+      segs: [{ n: v, color: i ? "var(--forecast-bar)" : "var(--c-ink)" }],
+    };
+  });
   return (
     <figure className="chart">
       <Cuboids cols={cols} ariaLabel={t("stats.upcoming")} />
@@ -61,13 +67,22 @@ export function Stats() {
   const [decks, setDecks] = useState<DeckNode[]>([]);
   const [deckId, setDeckId] = useState<Id | null>(null);
   const [stats, setStats] = useState<StatsData | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     void db.deckTree().then((tree) => setDecks(flattenDecks(tree)));
   }, [db, version]);
   useEffect(() => {
-    void db.stats(deckId !== null ? { deckId, days: DAYS } : { days: DAYS }).then(setStats);
-  }, [db, deckId, version]);
+    let active = true;
+    setFailed(false);
+    setStats(null);
+    void db.stats({ ...(deckId !== null && { deckId }), days: DAYS + 1, historyDays: HISTORY_DAYS }).then(
+      data => { if (active) setStats(data); },
+      () => { if (active) setFailed(true); },
+    );
+    return () => { active = false; };
+  }, [db, deckId, version, retry]);
 
   const n = (v: number) => formatNumber(v, lang);
   const ratings: { key: MessageKey; cls: string }[] = [
@@ -77,7 +92,6 @@ export function Stats() {
     { key: "review.easy", cls: "easy" },
   ];
   const answers = stats ? stats.today.byRating.reduce((a, b) => a + b, 0) : 0;
-  const sum = (from: number, to: number) => (stats ? stats.upcoming.slice(from, to).reduce((a, b) => a + b, 0) : 0);
 
   return (
     <div className="page page-stats" data-testid="stats">
@@ -89,6 +103,12 @@ export function Stats() {
             onChange={(v) => setDeckId(v || null)} />
         }
       />
+      {failed && (
+        <div className="overview-error" role="alert">
+          {t("home.historyError")}
+          <button type="button" className="btn btn-ghost" onClick={() => setRetry(n => n + 1)}>{t("common.retry")}</button>
+        </div>
+      )}
       {stats && (
         <>
           <section className="stats-section">
@@ -126,6 +146,7 @@ export function Stats() {
               </div>
             )}
           </section>
+          <ReviewCharts stats={stats} />
           <section className="stats-section">
             <h2 className="section-title">{t("stats.retention")}</h2>
             <p className="muted small">{t("stats.retentionHelp")}</p>
@@ -139,15 +160,19 @@ export function Stats() {
             <h2 className="section-title">{t("stats.upcoming")}</h2>
             <div className="tiles tiles-inline">
               <div className="tile">
+                <span className="tile-label">{t("stats.todayLabel")}</span>
+                <span className="tile-value">{t("home.cardCount", { n: n(stats.upcoming[0]!) })}</span>
+              </div>
+              <div className="tile">
                 <span className="tile-label">{t("stats.next7")}</span>
-                <span className="tile-value">{n(sum(0, 7))}</span>
+                <span className="tile-value">{t("home.cardCount", { n: n(forecast(stats.upcoming, 7).total) })}</span>
               </div>
               <div className="tile">
                 <span className="tile-label">{t("stats.next30")}</span>
-                <span className="tile-value">{n(sum(0, 30))}</span>
+                <span className="tile-value">{t("home.cardCount", { n: n(forecast(stats.upcoming, DAYS).total) })}</span>
               </div>
             </div>
-            <Upcoming data={stats.upcoming.slice(0, DAYS)} overdue={stats.overdue} />
+            <Upcoming stats={stats} />
           </section>
           <section className="stats-section">
             <h2 className="section-title">{t("stats.collection")}</h2>

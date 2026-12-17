@@ -1,0 +1,129 @@
+/* Shared by the application and design-system.html. theme.ts supplies runtime palette and font overrides. */
+:root {
+  --c-bg: #f7f6f2;
+  --c-surface: #fffefa;
+  --c-sunken: #ece9e1;
+  --c-raised: #fffefa;
+  --c-ink: #1d1c19;
+  --c-muted: #514f48;
+  --c-faint: #6c685f;
+  --c-line: #e4e1d9;
+  --c-line-strong: #cdc9bf;
+  --c-accent: #b84222;
+  --c-accent-ink: #fffefa;
+  --c-accent-soft: rgba(184, 66, 34, 0.09);
+  --c-again: #b54139;
+  --c-hard: #895917;
+  --c-good: #276e52;
+  --c-easy: #3d699e;
+  --c-newc: #3d699e;
+  --c-learn: #b54139;
+  --c-review: #276e52;
+  --c-focus: #b84222;
+  --c-shadow: 0 0 0 1px #e4e1d9, 0 14px 36px rgba(29, 28, 25, 0.1);
+  --c-scrim: rgba(24, 22, 18, 0.32);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-serif: Georgia, "Noto Serif CJK SC", "Songti SC", serif;
+  --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --title: 26px;
+  --section: 18px;
+  --body: 16px;
+  --text: 15px;
+  --ui: 14px;
+  --meta: 13px;
+  /* One 4px scale for layout. Use the relationship tokens inside repeating groups. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-9: 36px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-14: 56px;
+  --space-16: 64px;
+
+  /* Relationships. Each parent owns its gap. */
+  --gap-label: var(--space-1);
+  --gap-inline: var(--space-2);
+  --gap-field: var(--space-3);
+  --gap-group: var(--space-4);
+  --gap-panel: var(--space-6);
+  --gap-section: var(--space-8);
+
+  /* Shared container edges and indentation. */
+  --panel-inset: var(--space-6);
+  --tree-indent: var(--space-6);
+  --option-indent: var(--space-4);
+  --page-inset: var(--space-10);
+  --gutter: var(--space-12);
+  --bottom-nav-height: var(--space-16);
+
+  /* Component roles. Values intentionally independent of the spacing grid for control heights. */
+  --button-inset: var(--space-4);
+  --input-inset: var(--space-3);
+  --button-height: 38px;
+  --input-height: 36px;
+  --touch-min: 44px;
+  --rating-height: 52px;
+  --queue-size: 56px;
+  --queue-gap: var(--gap-panel);
+  --queue-action-gap: var(--gap-panel);
+
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 14px;
+  --ease: cubic-bezier(0.22, 0.8, 0.18, 1);
+  --fast: 110ms;
+  --base: 180ms;
+  /* Top bar and review bar height. Desktop centres macOS traffic lights on TITLEBAR_HEIGHT in main.ts. */
+  --titlebar-h: 56px;
+  --hover: color-mix(in srgb, var(--c-ink) 3.8%, transparent);
+  --c-tea: #895224;
+  --forecast-bar: #b18d6b;
+  --h0: #eae4d8;
+  --h1: #e7cd9f;
+  --h2: #cc9c56;
+  --h3: #a67234;
+  --h4: #744217;
+}
+[data-theme="dark"] {
+  --c-tea: #edbd86;
+  --forecast-bar: #b48d65;
+  --h0: #3c3835;
+  --h1: #624b36;
+  --h2: #946b42;
+  --h3: #c9955c;
+  --h4: #ffd59a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --c-bg: #18191c;
+    --c-surface: #1f2024;
+    --c-ink: #e4e2dc;
+  }
+}
+
+@media (max-width: 1100px) {
+  :root { --gutter: var(--space-8); --panel-inset: var(--space-5); --queue-size: 48px; }
+}
+@media (max-width: 760px) {
+  :root {
+    --gutter: var(--space-4);
+    --panel-inset: var(--space-4);
+    --page-inset: var(--space-5);
+    --tree-indent: var(--space-4);
+    --gap-group: var(--space-3);
+    --gap-panel: var(--space-4);
+    --gap-section: var(--space-6);
+    --rating-height: 60px;
+    --queue-size: 44px;
+    --title: 24px;
+    --section: 17px;
+  }
+}

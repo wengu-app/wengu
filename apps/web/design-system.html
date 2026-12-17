@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>温故 · Web 设计系统</title>
+  <link rel="stylesheet" href="./src/styles/app.css">
+  <style>
+    html, body { height: auto; background: transparent; }
+    .guide { max-width: 840px; margin: auto; color: var(--c-ink); font-size: var(--ui); }
+    .sheet {
+      background: var(--c-bg); padding: var(--panel-inset); border-radius: var(--r-lg);
+      --measure: color-mix(in srgb, var(--c-accent) 22%, var(--c-surface));
+    }
+    .guide header, .guide nav, .lineup, .tools, .strip { display: flex; align-items: center; gap: var(--gap-inline); }
+    .guide header, .lineup { justify-content: space-between; flex-wrap: wrap; }
+    .guide h1 { font-size: var(--section); }
+    .guide .btn:focus-visible { outline-color: var(--c-focus); }
+    .guide h1 span { color: var(--c-accent); margin-right: var(--gap-inline); }
+    .guide h2 { font-size: var(--body); }
+    .guide nav { gap: var(--gap-group); border-bottom: 1px solid var(--c-line-strong); margin-block: var(--gap-inline) var(--gap-panel); }
+    .guide nav button { min-height: var(--touch-min); background: none; border: 0; color: var(--c-muted); padding: var(--gap-field) 0; cursor: pointer; }
+    .guide nav [aria-pressed=true] { color: var(--c-ink); font-weight: 600; box-shadow: inset 0 -2px var(--c-accent); }
+    .guide section:not([hidden]), .group { display: grid; gap: var(--gap-panel); }
+    .guide .group { gap: var(--gap-field); }
+    .guide p, .guide code, .guide output { color: var(--c-muted); font-size: var(--meta); }
+    .guide code { font: 12px var(--font-mono); }
+    .guide .check { font-size: var(--meta); min-height: var(--touch-min); align-items: center; }
+    .guide .check input { margin: 0; }
+    .example { border: 1px solid var(--c-line); border-radius: var(--r-md); overflow: hidden; }
+    .stage { padding: var(--panel-inset); display: grid; gap: var(--gap-section); background: var(--c-surface); }
+    .strip { flex-direction: column; align-items: stretch; gap: var(--queue-action-gap); }
+    .strip dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; gap: var(--queue-gap); flex: 1; }
+    .strip dl div { text-align: center; display: grid; gap: var(--gap-label); }
+    .strip dd { margin: 0; line-height: 1.2; }
+    .strip strong { font-size: var(--queue-size); font-weight: 600; }
+    .strip dt, .strip small { font-size: var(--meta); color: var(--c-muted); }
+    .strip .btn { align-self: center; width: min(100%, 272px); min-height: var(--space-12); }
+    .sample-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--gap-group); }
+    .sample-row b { font-size: var(--text); }
+    .guide:has(#measure:checked) :is(.stage,.strip,.strip dl,.strip dl div) { background: var(--measure); }
+    .guide:has(#measure:checked) :is(.strip dt,.strip dd,.sample-row) { background: var(--c-surface); }
+    .ruler { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: var(--gap-field); }
+    .ruler > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+    .ruler output { min-width: 5ch; text-align: right; }
+    .ruler i { display: inline-block; vertical-align: middle; height: 12px; background: var(--c-accent); }
+    .ruler span { display: grid; align-items: center; grid-template-columns: var(--space-14) 1fr; }
+    .palette { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 116px), 1fr)); gap: var(--gap-group); }
+    .palette i { display: block; height: var(--space-12); border: 1px solid var(--c-line); border-radius: var(--r-sm); margin-bottom: var(--gap-inline); }
+    .type-row { padding-bottom: var(--gap-inline); border-bottom: 1px solid var(--c-line); }
+    .tools { flex-wrap: wrap; }
+    .guide .ratings { width: 100%; }
+    @media (max-width: 760px) {
+      .strip .btn { width: 100%; min-height: var(--touch-min); }
+    }
+    @media (max-width: 560px) {
+
+      .guide nav { justify-content: space-between; gap: var(--gap-label); }
+      .guide nav button { font-size: var(--meta); }
+      .ruler { gap: var(--gap-inline); }
+      .ruler code { font-size: 11px; }
+      .ruler span { font-size: var(--meta); grid-template-columns: var(--space-8) 1fr; }
+      .guide h1 { font-size: var(--body); }
+    }
+  </style>
+</head>
+<body>
+<main class="guide">
+  <div class="sheet">
+    <header>
+      <h1><span>温故</span>Web 设计系统</h1>
+      <button class="btn btn-small" id="theme">切换深色</button>
+    </header>
+    <nav aria-label="设计规范">
+      <button aria-controls="spacing" aria-pressed="true">间距与嵌套</button>
+      <button aria-controls="style" aria-pressed="false">文字与颜色</button>
+      <button aria-controls="controls" aria-pressed="false">控件与状态</button>
+    </nav>
+    <section id="spacing">
+      <div class="group">
+        <div class="lineup">
+          <h2>今日任务</h2>
+          <label class="check"><input id="measure" type="checkbox" checked>标出间距</label>
+        </div>
+        <div class="example">
+          <div class="stage">
+            <div class="strip">
+              <dl aria-label="示例待学队列">
+                <div><dt>新卡</dt><dd><strong>81</strong> <small>张</small></dd></div>
+                <div><dt>学习中</dt><dd><strong>22</strong> <small>张</small></dd></div>
+                <div><dt>复习中</dt><dd><strong>9</strong> <small>张</small></dd></div>
+              </dl>
+              <button class="btn btn-primary" id="demo" title="查看评分控件">开始学习</button>
+            </div>
+            <div class="sample-row"><b>卡组</b><small class="muted">示例数据</small></div>
+          </div>
+        </div>
+        <p id="reading"></p>
+      </div>
+      <div class="group">
+        <div class="lineup"><h2>按关系选择间距</h2><code id="mode"></code></div>
+        <div class="ruler" id="scale"></div>
+      </div>
+      <div class="group">
+        <h2>容器边界</h2>
+        <p>同一层由父容器统一设置 gap。子元素沿用父级的对齐线，只有新的独立区域才增加内边距。</p>
+        <div class="ruler" id="edges"></div>
+      </div>
+    </section>
+    <section id="style" hidden>
+      <div class="group">
+        <h2>系统字体</h2>
+        <div class="group" id="type"></div>
+        <p>中文与英文界面共用系统字体。数量用等宽数字，单位跟随数字基线。卡面字号由学习者控制。</p>
+      </div>
+      <div class="group">
+        <h2>主题色</h2>
+        <div class="palette" id="colors"></div>
+        <p>品牌、当前位置与键盘焦点用朱印色。首页三类队列共用墨色，靠列名和位置识别。</p>
+      </div>
+    </section>
+    <section id="controls" hidden>
+      <div class="group">
+        <h2>操作与输入</h2>
+        <label class="field" for="name">
+          <span class="field-label">卡组名称</span>
+          <input class="input" id="name" value="世界地理">
+        </label>
+        <div class="tools">
+          <button class="btn btn-primary" id="save" disabled>保存</button>
+          <button class="btn" id="cancel">还原</button>
+          <output id="status">修改名称后可保存示例</output>
+        </div>
+      </div>
+      <div class="group">
+        <h2>复习评分</h2>
+        <div class="ratings"></div>
+        <output id="result">用鼠标、触屏或 Tab 键试用。仅当前交互项显色。</output>
+      </div>
+    </section>
+  </div>
+</main>
+<script type="module">
+  import { appVars, dark, light } from "./src/lib/theme.ts";
+
+  const root = document.documentElement;
+  const find = (selector) => document.querySelector(selector);
+  const value = (name) => getComputedStyle(root).getPropertyValue('--' + name).trim();
+  const gaps = [
+    ['标签与数字', 'gap-label'], ['同组操作', 'gap-inline'], ['相邻字段', 'gap-field'],
+    ['平级内容组', 'gap-group'], ['队列之间', 'gap-panel'], ['任务与卡组', 'gap-section'],
+  ];
+  const edges = [['页面左右', 'gutter'], ['面板内边距', 'panel-inset'], ['卡组缩进', 'tree-indent']];
+  function ruler(selector, entries) {
+    find(selector).innerHTML = entries.map(([label, name]) =>
+      `<div><span><i style="width:var(--${name})"></i>${label}</span><code>--${name}</code><output>${value(name)}</output></div>`
+    ).join('');
+  }
+  function refresh() {
+    ruler('#scale', gaps);
+    ruler('#edges', edges);
+    find('#mode').textContent = '4px × n  ·  ' + (innerWidth <= 760 ? '窄屏' : innerWidth <= 1100 ? '中屏' : '宽屏');
+    find('#reading').textContent = `标签与数字相隔 ${value('gap-label')}，三组任务之间留 ${value('queue-gap')}。任务与卡组相隔 ${value('gap-section')}。`;
+    find('#type').innerHTML = [['页面标题','title'],['分区标题','section'],['正文与卡组名','text'],['操作按钮','ui'],['说明与单位','meta']].map(([label,name]) =>
+      `<div class="lineup type-row"><span style="font-size:var(--${name});font-weight:${['title','section'].includes(name)?600:400}">${label}</span><code>--${name} · ${value(name)}</code></div>`
+    ).join('');
+  }
+  function theme(isDark) {
+    root.dataset.theme = isDark ? 'dark' : 'light';
+    for (const [name, color] of Object.entries(appVars(isDark ? dark : light))) root.style.setProperty(name, color);
+    find('#theme').textContent = isDark ? '切换浅色' : '切换深色';
+    find('#colors').innerHTML = [['页面','bg'],['表面','surface'],['正文','ink'],['次要文字','muted'],['分隔线','line'],['强调','accent'],['数据','tea']].map(([label,name]) =>
+      `<div><i style="background:var(--c-${name})"></i>${label}<br><code>${value('c-'+name)}</code></div>`
+    ).join('');
+  }
+  for (const button of document.querySelectorAll('.guide nav button')) {
+    button.onclick = () => {
+      for (const other of document.querySelectorAll('.guide nav button')) {
+        other.setAttribute('aria-pressed', String(button === other));
+        document.getElementById(other.getAttribute('aria-controls')).hidden = button !== other;
+      }
+    };
+  }
+  find('#theme').onclick = () => theme(root.dataset.theme !== 'dark');
+  find('#demo').onclick = () => {
+    find('[aria-controls=controls]').click();
+    find('.rate').focus();
+  };
+  const input = find('#name');
+  let saved = input.value;
+  input.oninput = () => {
+    find('#save').disabled = !input.value.trim() || input.value.trim() === saved;
+    find('#status').textContent = input.value.trim() ? '' : '请填写卡组名称';
+  };
+  find('#save').onclick = () => {
+    saved = input.value = input.value.trim();
+    input.oninput();
+    find('#status').textContent = '示例已保存至本页';
+  };
+  find('#cancel').onclick = () => { input.value = saved; input.oninput(); };
+  for (const [label, name] of [['重来','again'], ['困难','hard'], ['良好','good'], ['简单','easy']]) {
+    const button = document.createElement('button');
+    button.className = 'rate rate-' + name;
+    button.innerHTML = `<span class="rate-name">${label}</span>`;
+    button.onclick = () => { find('#result').textContent = '本次演示选择了「' + label + '」'; };
+    find('.ratings').append(button);
+  }
+  theme(false);
+  refresh();
+  window.addEventListener('resize', refresh);
+</script>
+</body>
+</html>

@@ -11,8 +11,7 @@ export interface CuboidCol {
   label: string;
   sub?: string;
   segs: CuboidSeg[];
-  /** Lighter/muted tone for upcoming days. */
-  faded?: boolean;
+  title: string;
 }
 
 /**
@@ -59,7 +58,7 @@ export function Cuboids({ cols, unitLabel, ariaLabel }: { cols: CuboidCol[]; uni
                 width={w}
                 height={Math.max(1, h)}
                 rx={isTop ? 2.5 : 0}
-                style={{ fill: col.faded ? "var(--c-line-strong)" : seg.color }}
+                style={{ fill: seg.color }}
               />,
             );
             y = yt;
@@ -90,7 +89,7 @@ export function Cuboids({ cols, unitLabel, ariaLabel }: { cols: CuboidCol[]; uni
 
         return (
           <g key={i} className="cb-col">
-            <title>{`${col.label || col.sub || ""} · ${tot}`}</title>
+            <title>{col.title}</title>
             {parts}
           </g>
         );
