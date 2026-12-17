@@ -163,7 +163,7 @@ test("visual card: two-phase in-place reveal, forwarded shortcuts, text fallback
   await vFrame.locator(".wg-card").click({ position: { x: 12, y: 12 } });
   await page.keyboard.press("Digit3");
   await waitSide(page, "question");
-  await expect(page.getByTestId("review-counts").locator(".c-learn")).toHaveText("Learning 1");
+  await expect(page.getByTestId("review-counts").locator('[data-queue="learning"]')).toHaveText("Learning 1");
   await expect(vFrame.locator(".wg-card")).toHaveAttribute("data-phase", "question");
   expect(await vFrame.locator("html").getAttribute("data-mount-token")).not.toBe(initialToken);
 

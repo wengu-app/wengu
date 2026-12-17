@@ -24,7 +24,7 @@ function Upcoming({ stats }: { stats: StatsData }) {
       label: i === 0 ? t("stats.todayLabel") : i % 7 === 0 ? `+${i}` : "",
       sub: i % 7 === 0 ? date : undefined,
       title: t("home.forecastDay", { date, n: formatNumber(v, lang) }),
-      segs: [{ n: v, color: i ? "var(--forecast-bar)" : "var(--c-ink)" }],
+      segs: [{ n: v, color: i ? "var(--forecast-bar)" : "var(--c-tea)" }],
     };
   });
   return (
@@ -113,7 +113,9 @@ export function Stats() {
         <>
           <section className="stats-section">
             <h2 className="section-title">{t("stats.today")}</h2>
-            <div className="tiles">
+            {stats.today.reviews === 0 && stats.today.newItems === 0 ? (
+              <p className="stats-empty" data-testid="stats-today-empty">{t("home.noReviewsToday")}</p>
+            ) : <div className="tiles">
               <div className="tile">
                 <span className="tile-label">{t("stats.reviews")}</span>
                 <span className="tile-value" data-testid="stats-today-reviews">
@@ -128,7 +130,7 @@ export function Stats() {
                 <span className="tile-label">{t("stats.time")}</span>
                 <span className="tile-value">{formatDuration(stats.today.timeMs, t)}</span>
               </div>
-            </div>
+            </div>}
             {answers > 0 && (
               <div className="answers">
                 <span className="tile-label">{t("stats.answers")}</span>
@@ -158,14 +160,10 @@ export function Stats() {
           </section>
           <section className="stats-section">
             <h2 className="section-title">{t("stats.upcoming")}</h2>
-            <div className="tiles tiles-inline">
+            <div className="tiles tiles-inline tiles-2">
               <div className="tile">
                 <span className="tile-label">{t("stats.todayLabel")}</span>
                 <span className="tile-value">{t("home.cardCount", { n: n(stats.upcoming[0]!) })}</span>
-              </div>
-              <div className="tile">
-                <span className="tile-label">{t("stats.next7")}</span>
-                <span className="tile-value">{t("home.cardCount", { n: n(forecast(stats.upcoming, 7).total) })}</span>
               </div>
               <div className="tile">
                 <span className="tile-label">{t("stats.next30")}</span>
@@ -182,15 +180,15 @@ export function Stats() {
                 <dd>{n(stats.totals.knowledgePoints)}</dd>
               </div>
               <div>
-                <dt className="c-new">{t("decks.new")}</dt>
+                <dt data-queue="new">{t("decks.new")}</dt>
                 <dd>{n(stats.totals.new)}</dd>
               </div>
               <div>
-                <dt className="c-learn">{t("decks.learning")}</dt>
+                <dt data-queue="learning">{t("decks.learning")}</dt>
                 <dd>{n(stats.totals.learning)}</dd>
               </div>
               <div>
-                <dt className="c-review">{t("decks.review")}</dt>
+                <dt data-queue="review">{t("decks.review")}</dt>
                 <dd>{n(stats.totals.review)}</dd>
               </div>
               <div>

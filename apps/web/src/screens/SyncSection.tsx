@@ -59,7 +59,7 @@ export function SyncSection({ welcome = false }: { welcome?: boolean }) {
           <span className="set-hint">{t(host.shell ? "start.stored" : "start.storedWeb")}</span>
         </div>
         <div className="set-control">
-          {localCount > 0 && <button className="btn btn-quiet btn-small" onClick={() => openExport()}>{t("start.localExport")}</button>}
+          {localCount > 0 && <button className="btn btn-ghost btn-small" onClick={() => openExport()}>{t("start.localExport")}</button>}
           {accounts && <a className="btn btn-primary btn-small" href="#/login">{t("start.login")}</a>}
         </div>
       </div>}

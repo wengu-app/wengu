@@ -5,7 +5,7 @@ import { DesktopUpdate } from "./ui/DesktopUpdate.tsx";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Id, WenguClient } from "@wengu/core";
 
-import { AppProvider, backLabel, currentPage, goBack, navigate, parseRoute, routeHash, useApp, useRoute, type Route, type Toast } from "./lib/app.tsx";
+import { AppProvider, backLabel, currentPage, goBack, makeTarget, navigate, parseRoute, routeHash, useApp, useRoute, type Route, type Toast } from "./lib/app.tsx";
 import { useAgentBridge } from "./lib/agents.ts";
 import { host, useDesktopCommands } from "./lib/desktop.ts";
 import { useT, type MessageKey } from "./lib/i18n.ts";
@@ -94,7 +94,12 @@ function Shell() {
 
   const detail = signIn || server || route.name === "deck" || route.name === "settings" ||
     route.name === "make" || (route.name === "browse" && (route.noteId !== null || route.deckId !== null));
-  const make = routeHash({ name: "make", deckId: null });
+  // Add cards starts in the deck in view: the open deck, or the deck a screen reports (the notes filter).
+  const makeRoute = (): Route => {
+    const current = parseRoute(location.hash);
+    return { name: "make", deckId: current.name === "deck" ? current.deckId : makeTarget.deckId };
+  };
+  const make = routeHash(makeRoute());
   useLayoutEffect(() => {
     const main = document.getElementById("main");
     if (main && !currentPage().top) main.scrollTop = 0;
@@ -121,12 +126,7 @@ function Shell() {
       if (e.key === "a" && route.name !== "make") {
         e.preventDefault();
         // A key can arrive after a link changed the hash but before the new screen mounted.
-        const current = parseRoute(location.hash);
-        if (current.name === "browse") {
-          const add = document.querySelector<HTMLButtonElement>('[data-testid="add-note"]');
-          if (add) { add.click(); return; }
-        }
-        navigate({ name: "make", deckId: current.name === "deck" || current.name === "browse" ? current.deckId : null });
+        navigate(makeRoute());
         return;
       }
       if (e.key !== "/") return;
@@ -169,8 +169,9 @@ function Shell() {
               <NavLink route={{ name: "stats" }} icon="stats" label="nav.stats" active={route.name === "stats"} />
             </div>}
             {!gate && <div className="topbar-actions">
-              {route.name !== "make" && route.name !== "deck" && route.name !== "browse" && (
-                <a className="btn btn-ghost top-make" href={make} aria-keyshortcuts="A" aria-label={t("nav.make")} title={`${t("nav.make")} (A)`}>
+              {route.name !== "make" && (
+                <a className="btn btn-ghost top-make" href={make} aria-keyshortcuts="A" aria-label={t("nav.make")} title={`${t("nav.make")} (A)`}
+                  data-testid="add-note" onClick={(e) => { e.preventDefault(); navigate(makeRoute()); }}>
                   <Icon name="plus" size={16} />
                   <span className="btn-text">{t("nav.make")}</span>
                   <kbd aria-hidden="true">A</kbd>

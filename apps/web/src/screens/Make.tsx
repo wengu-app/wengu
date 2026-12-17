@@ -9,7 +9,6 @@ import { navigate, useApp } from "../lib/app.tsx";
 import { formatNumber } from "../lib/format.ts";
 import { useLang, useT } from "../lib/i18n.ts";
 import { cardCount, defaultPinnedIds, isBlank, isImageOcclusion, partitionNoteTypes, sides, transferFields } from "../lib/make.ts";
-import { deckColor } from "../lib/theme.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { modKey } from "../ui/Shortcuts.tsx";
 import { PageHead } from "../ui/PageHead.tsx";
@@ -166,7 +165,6 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
   const count = nt && !unsupported ? cardCount(nt, fields) : 0;
   const colorOf = (id: Id) => TYPE_COLORS[Math.max(0, noteTypes.findIndex((x) => x.id === id)) % TYPE_COLORS.length]!;
   const ntColor = nt ? colorOf(nt.id) : TYPE_COLORS[0]!;
-  const deckTint = deck ? deckColor(deck.name)[0] : "var(--c-accent)";
 
   const nextCloze = () => {
     let max = 0;
@@ -244,7 +242,6 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
       <div className="make-control-val">
         {decks.length > 0 && (
           <div className="make-select-wrap">
-            <span className="make-dot" style={{ background: deckTint }} aria-hidden="true" />
             <Select
               size="sm"
               className="make-select"
@@ -315,7 +312,6 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
                     style={{ "--tc": colorOf(x.id) } as React.CSSProperties}
                     onClick={() => setNtId(x.id)}
                   >
-                    <span className="make-pill-dot" aria-hidden="true" />
                     <span>{x.name}</span>
                   </button>
                 );
@@ -556,7 +552,6 @@ function MoreTypesMenu(props: {
                       close(true);
                     }}
                   >
-                    <span className="make-pill-dot" style={{ background: colorOf(x.id) }} aria-hidden="true" />
                     <span className="make-more-name">{x.name}</span>
                     {isIo && <span className="make-more-badge">{t("make.unsupportedBadge")}</span>}
                     {selected && <Icon name="check" size={14} className="make-more-check" />}

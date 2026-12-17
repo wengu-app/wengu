@@ -1,5 +1,5 @@
 /** Minimal, flat 2D charts for the home page and statistics: quiet bar chart with crisp hairline grid. */
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 export interface CuboidSeg {
   n: number;
@@ -19,7 +19,16 @@ export interface CuboidCol {
  * suitable for long daily study sessions.
  */
 export function Cuboids({ cols, unitLabel, ariaLabel }: { cols: CuboidCol[]; unitLabel?: (n: number) => string; ariaLabel: string }) {
-  const W = 640;
+  // Draw in CSS pixels so labels keep their font size at any chart width.
+  const svg = useRef<SVGSVGElement>(null);
+  const [W, setW] = useState(640);
+  useLayoutEffect(() => {
+    const box = svg.current?.parentElement;
+    if (!box) return;
+    const ro = new ResizeObserver(([e]) => { if (e) setW(Math.max(280, Math.round(e.contentRect.width))); });
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, []);
   const H = 188;
   const topPad = 24;
   const base = 142;
@@ -31,7 +40,7 @@ export function Cuboids({ cols, unitLabel, ariaLabel }: { cols: CuboidCol[]; uni
   const fmt = unitLabel ?? ((n: number) => String(n));
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="cuboids" role="img" aria-label={ariaLabel}>
+    <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="cuboids" role="img" aria-label={ariaLabel}>
       <line x1={0} y1={base} x2={W} y2={base} className="cb-axis" />
       <line x1={0} y1={topPad + maxH / 2} x2={W} y2={topPad + maxH / 2} className="cb-grid" />
       {cols.map((col, i) => {

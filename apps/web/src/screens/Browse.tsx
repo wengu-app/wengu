@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { BrowseQuery, BrowseRow, DeckNode, Id, ItemFilter } from "@wengu/core";
 
-import { currentPage, navigate, useApp } from "../lib/app.tsx";
+import { currentPage, makeTarget, navigate, useApp } from "../lib/app.tsx";
 import { formatNumber, noteSummary } from "../lib/format.ts";
 import { useLang, useT, type MessageKey } from "../lib/i18n.ts";
 import { deckOptions, Select } from "../ui/Select.tsx";
@@ -217,15 +217,16 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // Add cards (A or the top bar) starts in the deck this list is filtered to.
+  useEffect(() => {
+    makeTarget.deckId = filters.deckId;
+    return () => { makeTarget.deckId = null; };
+  }, [filters.deckId]);
   const hasFilters = filters.deckId !== null || filters.tag || filters.state || filters.noteTypeId !== null || filters.text;
 
   return (
     <div className={`page page-browse ${selected !== null ? "has-selection" : ""}`}>
-      <PageHead title={t("nav.browse")} className="browse-page-head" actions={
-        <button type="button" className="btn btn-ghost" onClick={() => navigate({ name: "make", deckId: filters.deckId })} aria-keyshortcuts="A" data-testid="add-note">
-          <Icon name="plus" size={17} /> {t("nav.make")} <kbd aria-hidden="true">A</kbd>
-        </button>
-      } />
+      <PageHead title={t("nav.browse")} className="browse-page-head" />
       <div className="browse-list-pane" aria-busy={text !== filters.text || !pages.has(0)}>
         <header className="browse-head">
           <div className="search">

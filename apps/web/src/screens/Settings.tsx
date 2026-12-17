@@ -105,7 +105,8 @@ export function Settings() {
         </Row>
       </section>
 
-      <AgentSection />
+      {/* Agents connect through the desktop app; the web build has nothing to set here. */}
+      {host.shell?.agent && <AgentSection />}
 
       <section className="set-section">
         <h2 className="section-title">{t("settings.data")}</h2>

@@ -38,7 +38,7 @@ test("both forecast views in statistics count the same seven future days, exclud
   await region.locator(".forecast-bars > div").nth(5).tap();
   await expect(slider).toHaveAttribute("aria-valuenow", "5");
   await expect(page.locator(".tiles-inline .tile-value")).toHaveText(
-    [upcoming[0], sum(week), sum(upcoming.slice(1))].map(n => n + " cards"),
+    [upcoming[0], sum(upcoming.slice(1))].map(n => n + " cards"),
   );
   await expect(page.locator(".cb-col")).toHaveCount(31);
 });

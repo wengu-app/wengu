@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { DeckNode, Id } from "@wengu/core";
 
 import { StudyPlan } from "./StudyPlan.tsx";
@@ -57,16 +57,6 @@ export function Decks() {
   const due = totals.new + totals.learning + totals.review;
   usePageScroll(tree !== null);
 
-  // Only when today is finished: how many reviews come due tomorrow.
-  const [tomorrow, setTomorrow] = useState<number | null>(null);
-  const finished = tree !== null && roots.length > 0 && due === 0;
-  useEffect(() => {
-    if (!finished) return setTomorrow(null);
-    let live = true;
-    void db.stats({ days: 2, historyDays: 1 }).then(s => { if (live) setTomorrow(s.upcoming[1] ?? 0); }, () => {});
-    return () => { live = false; };
-  }, [db, finished, version]);
-
   // Space starts studying all decks, like the primary button.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -93,76 +83,30 @@ export function Decks() {
   return (
     <div className="page page-home">
       {planning && <StudyPlan deck={planning} close={() => setPlanning(null)} />}
-      <section className="study-overview" data-testid="study-overview" aria-labelledby="today-title">
-        <div className="study-queue">
+      <QueueSummary
+        counts={totals}
+        limited={limited}
+        deckId={null}
+        studyLabel={t("decks.studyAll")}
+        testId="study-overview"
+        labelledBy="today-title"
+        head={
           <header className="day-head">
             <h1 id="today-title">{t("home.session")}</h1>
             <span>{today}</span>
           </header>
-          {due > 0 ? (
-            <>
-              <p className="queue-sum" data-testid="queue-sum">
-                <strong>{n(due)}</strong>
-                <span>{t(due === 1 ? "home.one" : "home.toLearn")}</span>
-              </p>
-              <button type="button" className="btn btn-primary" aria-keyshortcuts="Space" data-return-focus="study" title={`${t("decks.studyAll")} (Space)`} onClick={() => navigate({ name: "review", deckId: null })}>
-                {t("decks.studyAll")}
-                <kbd aria-hidden="true">Space</kbd>
-              </button>
-              <div className="queue-bar" aria-hidden="true">
-                {queues.map(queue => totals[queue] > 0 && (
-                  <i key={queue} data-queue={queue} style={{ flexGrow: totals[queue] }} />
-                ))}
-              </div>
-              <dl className="queue-totals">
-                {queues.map(queue => (
-                  <div key={queue} data-queue={queue} data-zero={totals[queue] === 0 || undefined}>
-                    <dt>{t(queueLabels[queue])}</dt>
-                    <dd><strong>{n(totals[queue])}</strong></dd>
-                  </div>
-                ))}
-              </dl>
-            </>
-          ) : (
-            <div className="queue-clear" data-testid="queue-clear">
-              <span className="queue-clear-mark" aria-hidden="true"><Icon name="check" size={20} /></span>
-              <div>
-                <p className="queue-clear-title">{t(limited ? "plan.finished" : "home.clear")}</p>
-                {tomorrow !== null && (
-                  <p className="queue-clear-next">{tomorrow > 0 ? t("home.nextDue", { n: n(tomorrow) }) : t("home.nextNone")}</p>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-        {limited > 0 && <p className="plan-status">{t("plan.limited", { n: n(limited) })}</p>}
-      </section>
+        }
+      />
 
       <section className="deck-section">
-        <div className="deck-table" role="table" aria-label={t("decks.title")}>
-          <div className="deck-row deck-header" role="row">
-            <div role="columnheader" className="deck-name-col"><h2>{t("decks.title")}</h2></div>
-            {queues.map(queue => (
-              <span role="columnheader" className="num" key={queue} data-queue={queue}>
-                {t(queueLabels[queue])}
-              </span>
-            ))}
-            <span role="columnheader" className="deck-actions-col">
-              <span className="sr-only">{t("common.more")}</span>
-            </span>
-          </div>
-          {roots.length === 0 && <p className="empty-line">{t("decks.empty")}</p>}
-          {roots.map((d) => (
-            <DeckRows
-              key={d.id}
-              deck={d}
-              depth={0}
-              onPlan={setPlanning}
-              onRename={(deck) => setDialog({ kind: "rename", deck })}
-              onExport={(id) => openExport(id)}
-            />
-          ))}
-        </div>
+        <DeckTable
+          title={t("decks.title")}
+          decks={roots}
+          empty={t("decks.empty")}
+          onPlan={setPlanning}
+          onRename={(deck) => setDialog({ kind: "rename", deck })}
+          onExport={(id) => openExport(id)}
+        />
         <div className="deck-section-acts">
           <button type="button" className="btn btn-ghost btn-small" onClick={() => setDialog({ kind: "create" })}>
             <Icon name="plus" size={15} /> {t("decks.create")}
@@ -187,6 +131,113 @@ export function Decks() {
           await changed();
         }}
       />
+    </div>
+  );
+}
+
+export type QueueCounts = { new: number; learning: number; review: number };
+
+/**
+ * Today's queue for every deck (home) or one deck: the total with the start action, its split across queues as a bar
+ * and a legend, or a finished line with tomorrow's due count.
+ */
+export function QueueSummary(props: {
+  counts: QueueCounts; limited: number; deckId: Id | null; studyLabel: string;
+  /** Today's plan was cut below the daily limits, so finishing it is not the same as finishing the deck. */
+  planCut?: boolean;
+  head?: ReactNode; footer?: ReactNode; testId?: string; labelledBy?: string; studyTestId?: string;
+}) {
+  const { db, version } = useApp();
+  const t = useT();
+  const lang = useLang();
+  const n = (v: number) => formatNumber(v, lang);
+  const { counts, limited, deckId } = props;
+  const due = counts.new + counts.learning + counts.review;
+  // Only once today is finished: how many reviews come due tomorrow.
+  const [tomorrow, setTomorrow] = useState<number | null>(null);
+  const finished = due === 0;
+  useEffect(() => {
+    if (!finished) return setTomorrow(null);
+    let live = true;
+    void db.stats({ ...(deckId !== null && { deckId }), days: 2, historyDays: 1 })
+      .then(s => { if (live) setTomorrow(s.upcoming[1] ?? 0); }, () => {});
+    return () => { live = false; };
+  }, [db, finished, version, deckId]);
+  const study = () => navigate({ name: "review", deckId });
+  return (
+    <section className="study-overview" data-testid={props.testId} aria-labelledby={props.labelledBy}>
+      <div className="study-queue">
+        {props.head}
+        {due > 0 ? (
+          <>
+            <p className="queue-sum" data-testid="queue-sum">
+              <strong>{n(due)}</strong>
+              <span>{t(due === 1 ? "home.one" : "home.toLearn")}</span>
+            </p>
+            <button type="button" className="btn btn-primary" aria-keyshortcuts="Space" data-return-focus="study"
+              data-testid={props.studyTestId} title={`${props.studyLabel} (Space)`} onClick={study}>
+              {props.studyLabel}
+              <kbd aria-hidden="true">Space</kbd>
+            </button>
+            <div className="queue-bar" aria-hidden="true">
+              {queues.map(queue => counts[queue] > 0 && (
+                <i key={queue} data-queue={queue} style={{ flexGrow: counts[queue] }} />
+              ))}
+            </div>
+            <dl className="queue-totals">
+              {queues.map(queue => (
+                <div key={queue} data-queue={queue} data-zero={counts[queue] === 0 || undefined}>
+                  <dt>{t(queueLabels[queue])}</dt>
+                  <dd><strong>{n(counts[queue])}</strong></dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        ) : (
+          <div className="queue-clear" data-testid="queue-clear">
+            <span className="queue-clear-mark" aria-hidden="true"><Icon name="check" size={20} /></span>
+            <div>
+              <p className="queue-clear-title">{t(limited || props.planCut ? "plan.finished" : "home.clear")}</p>
+              {tomorrow !== null && (
+                <p className="queue-clear-next">{tomorrow > 0 ? t("home.nextDue", { n: n(tomorrow) }) : t("home.nextNone")}</p>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+      {(limited > 0 || props.footer) && (
+        <div className="study-foot">
+          {limited > 0 && <p className="plan-status">{t("plan.limited", { n: n(limited) })}</p>}
+          {props.footer}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Decks with their three queue columns; the home page lists the roots, a deck page its subdecks. */
+export function DeckTable(props: {
+  title: ReactNode; label?: string; decks: DeckNode[]; empty?: string;
+  onPlan(d: DeckNode): void; onRename(d: DeckNode): void; onExport(id: Id): void;
+}) {
+  const t = useT();
+  return (
+    <div className="deck-table" role="table" aria-label={props.label ?? t("decks.title")}>
+      <div className="deck-row deck-header" role="row">
+        <div role="columnheader" className="deck-name-col"><h2>{props.title}</h2></div>
+        {queues.map(queue => (
+          <span role="columnheader" className="num" key={queue} data-queue={queue}>
+            {t(queueLabels[queue])}
+          </span>
+        ))}
+        <span role="columnheader" className="deck-actions-col">
+          <span className="sr-only">{t("common.more")}</span>
+        </span>
+      </div>
+      {props.decks.length === 0 && props.empty && <p className="empty-line">{props.empty}</p>}
+      {props.decks.map((d) => (
+        <DeckRows key={d.id} deck={d} depth={0} onPlan={props.onPlan} onRename={props.onRename} onExport={props.onExport} />
+      ))}
     </div>
   );
 }

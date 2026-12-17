@@ -16,7 +16,6 @@ import { undoLabelText, useLang, useT, type MessageKey } from "../lib/i18n.ts";
 import { AudioPlayer } from "../lib/media.ts";
 import { updateSettings, useSettings } from "../lib/settings.ts";
 import { compareAnswer } from "../lib/typeans.ts";
-import { deckColor } from "../lib/theme.ts";
 import { modKey, ShortcutButton, ShortcutsDialog } from "../ui/Shortcuts.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Menu } from "../ui/Menu.tsx";
@@ -516,7 +515,6 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
       className={`review ${whyOpen ? "review-why" : ""} ${settings.showIntervals ? "" : "hide-intervals"}`}
       data-testid="review"
       data-phase={view.kind === "card" ? view.side : view.kind}
-      style={card ? ({ "--pc": deckColor(card.deckName)[0] } as React.CSSProperties) : undefined}
     >
       <div className="session-progress" aria-hidden="true">
         <div style={{ transform: `scaleX(${progress})` }} />
@@ -528,7 +526,6 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
           <kbd aria-hidden="true">Esc</kbd>
         </button>
         <span className="review-deck" title={card?.deckName}>
-          {card && <i className="review-deck-dot" aria-hidden="true" />}
           <span>{card?.deckName.split("::").pop()}</span>
         </span>
         <span className="spacer" />
@@ -537,8 +534,8 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
             <span className="review-left">{t("review.rest", { n: n(remaining) })}</span>
             <span className="review-counts" aria-label={t("review.remaining", { new: counts.new, learning: counts.learning, review: counts.review })} data-testid="review-counts">
               {(["new", "learning", "review"] as const).map((q) => (
-                <span key={q} className={`count c-${q === "learning" ? "learn" : q} ${card && queueOf(card) === q ? "count-current" : ""}`}>
-                  {t(q === "new" ? "decks.new" : q === "learning" ? "decks.learning" : "decks.review")} {n(counts[q])}
+                <span key={q} data-queue={q} className={`count ${card && queueOf(card) === q ? "count-current" : ""}`}>
+                  <span className="count-label">{t(q === "new" ? "decks.new" : q === "learning" ? "decks.learning" : "decks.review")}</span> {n(counts[q])}
                 </span>
               ))}
             </span>

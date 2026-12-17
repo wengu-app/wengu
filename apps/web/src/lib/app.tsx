@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { CollectionInfo, Id, NoteType, WenguClient } from "@wengu/core";
 
-import type { Translate } from "./i18n.ts";
+import type { MessageKey, Translate } from "./i18n.ts";
 import { profile } from "./account.ts";
 import { createDrafts } from "./drafts.ts";
 import { MediaCache } from "./media.ts";
@@ -217,23 +217,31 @@ window.addEventListener("hashchange", () => {
   previousHash = location.hash || "#/";
 });
 
+/** The deck that "Add cards" (A or the top bar) starts in. Screens with a deck in view set it; null is the default. */
+export const makeTarget: { deckId: Id | null } = { deckId: null };
+
 /** Use the same history source as goBack, including the fallback for a deep link. */
 export function backLabel(t: Translate, welcome = false): string {
   const from: string = history.state?.from ?? "#/";
-  if (from === "#/login") return t("back.signin");
-  if (from === "#/register") return t("back.register");
-  if (from === "#/server") return t("back.server");
+  // "Back to statistics" in English, "返回统计" in Chinese.
+  const latin = /^[A-Za-z]/.test(t("back.to", { name: "" }));
+  const to = (key: MessageKey) => t("back.to", { name: latin ? lowerFirst(t(key)) : t(key) });
+  if (from === "#/login") return to("back.signin");
+  if (from === "#/register") return to("back.register");
+  if (from === "#/server") return to("back.server");
   const source = parseRoute(from);
   switch (source.name) {
-    case "decks": return t(welcome ? "back.start" : "review.exit");
-    case "deck": return t("back.deck");
-    case "browse": return t(source.noteId === null ? "browse.back" : "back.note");
-    case "make": return t("nav.make");
-    case "stats": return t("nav.stats");
-    case "settings": return t("nav.settings");
-    case "review": return t("back.review");
+    case "decks": return welcome ? to("back.start") : t("review.exit");
+    case "deck": return to("back.deck");
+    case "browse": return to(source.noteId === null ? "browse.back" : "back.note");
+    case "make": return to("nav.make");
+    case "stats": return to("nav.stats");
+    case "settings": return to("nav.settings");
+    case "review": return to("back.review");
   }
 }
+
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 export function goBack(): void {
   if (history.state?.from) history.back();

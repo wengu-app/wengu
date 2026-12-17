@@ -16,7 +16,8 @@ test("study plan persists, adjusts today's allowance and can restore daily limit
   await page.goto("./#/deck/" + id);
   const open = page.getByTestId("deck-plan");
   const save = page.getByTestId("save-plan");
-  const count = page.locator(".hero-num b");
+  const count = page.getByTestId("queue-sum").locator("strong");
+  const done = page.getByTestId("queue-clear");
   await expect(count).toHaveText("20");
   await open.click();
   await page.getByTestId("plan-new").fill("5");
@@ -27,7 +28,7 @@ test("study plan persists, adjusts today's allowance and can restore daily limit
   await page.getByTestId("plan-retention").fill("94");
   await page.getByTestId("plan-only").check();
   await save.click();
-  await expect(count).toHaveText("0");
+  await expect(done).toContainText("Daily plan complete");
   await page.reload();
   await open.click();
   await expect(page.getByTestId("plan-only")).toBeChecked();

@@ -49,7 +49,7 @@ test("review: clicking the question reveals without rating or interfering with c
 test("review: reveal, rate with keys, labels from core, undo", async ({ page }) => {
   await openApp(page);
   await importFixture(page, "full-latest.apkg", false);
-  await page.getByRole("button", { name: "Start reviewing" }).click();
+  await page.getByRole("button", { name: "Start studying" }).click();
   await page.getByRole("button", { name: "Study all decks" }).click();
 
   const before = await revlog(page);

@@ -9,11 +9,11 @@ import { StudyPlan } from "./StudyPlan.tsx";
 import { navigate, routeHash, useApp, usePageScroll } from "../lib/app.tsx";
 import { formatNumber, noteSummary } from "../lib/format.ts";
 import { useLang, useT, type MessageKey } from "../lib/i18n.ts";
-import { deckColor } from "../lib/theme.ts";
 import { Dialog } from "../ui/Dialog.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { PageHead } from "../ui/PageHead.tsx";
-import { dueOf } from "./Decks.tsx";
+import { DeckNameDialog } from "./DeckNameDialog.tsx";
+import { DeckTable, dueOf, QueueSummary } from "./Decks.tsx";
 
 /** How many notes the page lists before handing over to Browse. */
 const SHOWN = 100;
@@ -40,6 +40,7 @@ export function DeckPage({ deckId }: { deckId: Id }) {
   const [notes, setNotes] = useState<{ total: number; rows: BrowseRow[] } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [renaming, setRenaming] = useState<DeckNode | null>(null);
 
   const load = useCallback(async () => {
     const tree = await db.deckTree();
@@ -86,7 +87,6 @@ export function DeckPage({ deckId }: { deckId: Id }) {
     );
 
   const parents = deck.name.split("::").slice(0, -1);
-  const minutes = Math.max(1, Math.round((deck.counts.new * 25 + deck.counts.learning * 10 + deck.counts.review * 9) / 60));
   const subdeckCount = countSubdecks(deck);
   const deletePrompt =
     deck.kind === "filtered"
@@ -132,71 +132,38 @@ export function DeckPage({ deckId }: { deckId: Id }) {
         ].join(" · ")}
       />
 
-      <section className={`blk deck-summary ${due ? "" : "is-clear"}`}>
-        <div className="deck-summary-left">
-          <p className="hero-num">
-            <b>{n(due)}</b>
-            <span>{due ? t(due === 1 ? "home.one" : "home.toLearn") : t(limited ? "plan.left" : "home.doneSub")}</span>
-            {due > 0 && <span className="estimate">{t("home.estimate", { min: n(minutes) })}</span>}
-          </p>
-          {limited > 0 && <p className="plan-status">{t("plan.limited", { n: n(limited) })}</p>}
-          <p className="hero-breakdown">
-            <span className={deck.counts.new ? "" : "is-zero"}>
-              {t("decks.new")} <b className="mono">{n(deck.counts.new)}</b>
-            </span>
-            <span className={deck.counts.learning ? "" : "is-zero"}>
-              {t("decks.learning")} <b className="mono">{n(deck.counts.learning)}</b>
-            </span>
-            <span className={deck.counts.review ? "" : "is-zero"}>
-              {t("decks.review")} <b className="mono">{n(deck.counts.review)}</b>
-            </span>
-          </p>
-          {deck.plan && (
-            <button type="button" className="deck-plan-link" onClick={() => setPlanning(deck)} data-testid="deck-plan">
-              <Icon name="settings" size={15} />{t("plan.title")} · {t("plan.summary", { n: deck.plan.newToday, r: deck.plan.reviewsToday })}
+      <QueueSummary
+        counts={deck.counts}
+        limited={limited}
+        deckId={deckId}
+        studyLabel={t("deck.study")}
+        studyTestId="deck-study"
+        planCut={!!deck.plan && (deck.plan.newToday < deck.plan.newPerDay || deck.plan.reviewsToday < deck.plan.reviewsPerDay)}
+        footer={
+          <div className="study-foot-acts">
+            {deck.plan && (
+              <button type="button" className="deck-plan-link" onClick={() => setPlanning(deck)} data-testid="deck-plan">
+                <Icon name="settings" size={15} />{t("plan.title")} · {t("plan.summary", { n: deck.plan.newToday, r: deck.plan.reviewsToday })}
+              </button>
+            )}
+            <button type="button" className="btn btn-quiet btn-small" onClick={() => openExport(deckId)}>
+              <Icon name="export" size={15} />
+              {t("decks.export")}
             </button>
-          )}
-        </div>
-        <div className="deck-acts">
-          <button type="button" className="btn btn-primary" onClick={() => navigate({ name: "review", deckId })} disabled={due === 0} aria-keyshortcuts="Space" data-return-focus="study" data-testid="deck-study">
-            {t("deck.study")}
-            <kbd aria-hidden="true">Space</kbd>
-          </button>
-          {deck.kind === "normal" && (
-            <a className="btn btn-ghost" aria-keyshortcuts="A" href={routeHash({ name: "make", deckId })}>
-              <Icon name="plus" />
-              {t("deck.make")} <kbd aria-hidden="true">A</kbd>
-            </a>
-          )}
-          <button type="button" className="btn btn-ghost" onClick={() => openExport(deckId)}>
-            <Icon name="export" />
-            {t("nav.export")}
-          </button>
-        </div>
-      </section>
+          </div>
+        }
+      />
 
       {deck.children.length > 0 && (
-        <section className="blk deck-sub">
-          <header className="blk-head">
-            <h2>
-              {t("deck.subdecks")} <small>{n(deck.children.length)}</small>
-            </h2>
-          </header>
-          <ul className="deck-subs">
-            {deck.children.map((c) => (
-              <li key={c.id}>
-                <a className="deck-subrow" href={routeHash({ name: "deck", deckId: c.id })}>
-                  <i style={{ background: deckColor(c.name)[0] }} />
-                  <span className="deck-subname">{c.shortName}</span>
-                  <span className="deck-subcards">{t("decks.cards", { n: n(c.totalItems) })}</span>
-                  <span className={`num-inline c-new ${c.counts.new ? "" : "is-zero"}`}>{n(c.counts.new)}</span>
-                  <span className={`num-inline c-learn ${c.counts.learning ? "" : "is-zero"}`}>{n(c.counts.learning)}</span>
-                  <span className={`num-inline c-review ${c.counts.review ? "" : "is-zero"}`}>{n(c.counts.review)}</span>
-                  <Icon name="chevronRight" size={15} />
-                </a>
-              </li>
-            ))}
-          </ul>
+        <section className="deck-section">
+          <DeckTable
+            title={<>{t("deck.subdecks")} <small>{n(deck.children.length)}</small></>}
+            label={t("deck.subdecks")}
+            decks={deck.children}
+            onPlan={setPlanning}
+            onRename={setRenaming}
+            onExport={(id) => openExport(id)}
+          />
         </section>
       )}
 
@@ -242,6 +209,16 @@ export function DeckPage({ deckId }: { deckId: Id }) {
         )}
       </section>
 
+      <DeckNameDialog
+        state={renaming ? { kind: "rename", deck: renaming } : null}
+        onClose={() => setRenaming(null)}
+        onSubmit={async (name) => {
+          if (!renaming) return;
+          await db.renameDeck(renaming.id, name);
+          setRenaming(null);
+          await changed();
+        }}
+      />
       {deck.id !== 1 && (
         <>
           <section className="deck-danger">

@@ -326,13 +326,13 @@ test("back labels follow the source and restore the search caret, list focus and
   await expect(page.getByTestId("browse-count")).toHaveAttribute("data-total", "1");
   await search.evaluate((el: HTMLInputElement) => el.setSelectionRange(1, 2));
   await page.getByTestId("add-note").click();
-  await expect(back).toHaveAccessibleName("笔记列表");
+  await expect(back).toHaveAccessibleName("返回笔记列表");
   await back.click();
   await expect(search).toBeFocused();
   await expect.poll(() => search.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([1, 2]);
   await page.setViewportSize({ width: 320, height: 690 });
   await page.getByTestId("browse-row").click();
-  await expect(back).toHaveAccessibleName("笔记列表");
+  await expect(back).toHaveAccessibleName("返回笔记列表");
   expect(await back.locator("span").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.goBack();
   await expect(page.getByRole("listbox")).toBeFocused();
