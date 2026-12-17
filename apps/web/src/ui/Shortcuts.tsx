@@ -1,6 +1,5 @@
 import { useT, type MessageKey } from "../lib/i18n.ts";
 import { Dialog } from "./Dialog.tsx";
-import { Icon } from "./Icon.tsx";
 
 const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
 export const modKey = (key: string) => mac ? "⌘ " + key : "Ctrl+" + key;
@@ -35,17 +34,6 @@ const editing: Row[] = [
   [[modKey("B"), modKey("I"), modKey("U")], "keys.format"],
   [[mac ? "⌘ ⇧ C" : "Ctrl+Shift+C"], "make.cloze"],
 ];
-
-export function ShortcutButton({ onOpen }: { onOpen(): void }) {
-  const t = useT();
-  return (
-    <button type="button" className="icon-btn shortcuts-button" title={t("keys.title") + " (?)"}
-      aria-label={t("keys.title")} aria-keyshortcuts="?" aria-haspopup="dialog" onClick={onOpen}>
-      <Icon name="keyboard" size={20} />
-      <kbd aria-hidden="true">?</kbd>
-    </button>
-  );
-}
 
 export function ShortcutsDialog({ open, onClose, reviewing = false }: {
   open: boolean; onClose(): void; reviewing?: boolean;

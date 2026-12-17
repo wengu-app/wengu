@@ -8,6 +8,7 @@ import { formatDateTime, formatNumber } from "../lib/format.ts";
 import { useLang, useT } from "../lib/i18n.ts";
 import { updateSettings, useSettings, type LangPref, type ThemePref } from "../lib/settings.ts";
 import { Icon } from "../ui/Icon.tsx";
+import { ShortcutsDialog } from "../ui/Shortcuts.tsx";
 import { PageHead } from "../ui/PageHead.tsx";
 
 function Segmented<T extends string>(props: { label: string; value: T; options: { value: T; label: string }[]; onChange(v: T): void; testId?: string }) {
@@ -49,9 +50,11 @@ export function Settings() {
   const lang = useLang();
   const { info, openImport, openExport } = useApp();
   const n = (v: number) => formatNumber(v, lang);
+  const [keysOpen, setKeysOpen] = useState(false);
 
   return (
     <div className="page page-settings">
+      {keysOpen && <ShortcutsDialog open onClose={() => setKeysOpen(false)} />}
       <PageHead title={t("settings.title")} />
 
       <SyncSection />
@@ -102,6 +105,11 @@ export function Settings() {
         </Row>
         <Row label={t("settings.showIntervals")} hint={t("settings.showIntervalsHint")}>
           <Switch label={t("settings.showIntervals")} checked={s.showIntervals} testId="intervals-setting" onChange={(showIntervals) => updateSettings({ showIntervals })} />
+        </Row>
+        <Row label={t("keys.title")} hint={t("settings.keysHint")} testId="keys-setting">
+          <button type="button" className="btn btn-ghost btn-small" aria-haspopup="dialog" onClick={() => setKeysOpen(true)}>
+            {t("settings.keysOpen")}
+          </button>
         </Row>
       </section>
 

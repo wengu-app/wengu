@@ -385,13 +385,12 @@ kbd {
 .topbar-actions { grid-column: 3; gap: var(--gap-inline); justify-content: flex-end; }
 .topbar-actions .top-make { height: 34px; padding: 0 var(--space-3); gap: var(--gap-label); }
 .top-make kbd { margin-inline-start: var(--gap-label); }
-.icon-btn:is(.shortcuts-button, .why-shortcut, .dialog-close) {
+.icon-btn:is(.why-shortcut, .dialog-close) {
   display: inline-flex; align-items: center; justify-content: center; width: auto; gap: var(--gap-inline); padding-inline: var(--space-2);
 }
 
 @media (min-width: 761px) and (max-width: 940px) {
   .topbar-actions { gap: var(--gap-label); }
-  .topbar-actions .shortcuts-button kbd { display: none; }
   .primary-nav { gap: var(--gap-label); }
   .nav-link { padding-inline: var(--space-3); }
 }
@@ -1660,6 +1659,6 @@ dialog .set-section > .set-row:first-child { padding-top: 0; }
 
 /* Keep key hints available in the help dialog, including on touch devices. */
 @media (pointer: coarse), (max-width: 760px) {
-  .icon-btn.shortcuts-button, .icon-btn kbd, .page-back kbd, .search kbd, .btn kbd, .menu-list kbd, .rate kbd { display: none; }
+  .icon-btn kbd, .page-back kbd, .search kbd, .btn kbd, .menu-list kbd, .rate kbd { display: none; }
   .icon-btn.dialog-close { min-width: 44px; min-height: 44px; }
 }

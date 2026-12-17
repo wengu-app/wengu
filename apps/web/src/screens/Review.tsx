@@ -16,7 +16,7 @@ import { undoLabelText, useLang, useT, type MessageKey } from "../lib/i18n.ts";
 import { AudioPlayer } from "../lib/media.ts";
 import { updateSettings, useSettings } from "../lib/settings.ts";
 import { compareAnswer } from "../lib/typeans.ts";
-import { modKey, ShortcutButton, ShortcutsDialog } from "../ui/Shortcuts.tsx";
+import { modKey, ShortcutsDialog } from "../ui/Shortcuts.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Menu } from "../ui/Menu.tsx";
 import { dueOf, visibleRoots } from "./Decks.tsx";
@@ -522,7 +522,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
       <header className="review-bar">
         <button type="button" className="page-back review-exit" aria-keyshortcuts="Escape" onClick={onExit} aria-label={destination} title={`${destination} (Esc)`}>
           <Icon name="arrowLeft" size={20} />
-          <span>{destination}</span>
+          <span>{t("common.back")}</span>
           <kbd aria-hidden="true">Esc</kbd>
         </button>
         <span className="review-deck" title={card?.deckName}>
@@ -598,7 +598,6 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
             { label: t("review.shortcuts"), hint: "?", onSelect: () => setHelpOpen(true) },
           ]}
         />
-        <ShortcutButton onOpen={() => setHelpOpen(true)} />
         <DesktopUpdate />
       </header>
 

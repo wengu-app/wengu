@@ -395,6 +395,8 @@ const en = {
   "flag.7": "Purple",
 
   "keys.title": "Keyboard shortcuts",
+  "settings.keysHint": "Press ? anywhere outside a text field to open the list.",
+  "settings.keysOpen": "Show",
   "keys.reveal": "Show answer",
   "keys.rate": "Again / Hard / Good / Easy",
   "keys.good": "Good (when the answer is shown)",
@@ -1030,6 +1032,8 @@ const zh: Record<MessageKey, string> = {
   "flag.7": "紫",
 
   "keys.title": "键盘快捷键",
+  "settings.keysHint": "在输入框外按 ? 也能打开。",
+  "settings.keysOpen": "查看",
   "keys.reveal": "显示答案",
   "keys.rate": "重来 / 困难 / 良好 / 简单",
   "keys.good": "良好（答案显示时）",

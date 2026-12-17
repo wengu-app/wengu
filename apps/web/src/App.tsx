@@ -19,7 +19,7 @@ import { Review } from "./screens/Review.tsx";
 import { Settings } from "./screens/Settings.tsx";
 import { Stats } from "./screens/Stats.tsx";
 import { Welcome } from "./screens/Welcome.tsx";
-import { ShortcutButton, ShortcutsDialog } from "./ui/Shortcuts.tsx";
+import { ShortcutsDialog } from "./ui/Shortcuts.tsx";
 import { BrandMark } from "./ui/BrandMark.tsx";
 import { Icon, type IconName } from "./ui/Icon.tsx";
 
@@ -145,9 +145,10 @@ function Shell() {
           <nav className="topbar-in" aria-label={t("nav.main")}>
             {detail ? (
               <button type="button" className={`page-back ${gate ? "start-back" : ""}`} onClick={goBack}
-                title={`${backLabel(t, first)} (Esc)`} aria-keyshortcuts="Escape" data-testid="page-back">
+                title={`${backLabel(t, first)} (Esc)`} aria-label={backLabel(t, first)} aria-keyshortcuts="Escape" data-testid="page-back">
                 <Icon name="arrowLeft" size={20} />
-                <span>{backLabel(t, first)}</span>
+                {/* The text stays short; the destination is in the name and tooltip. */}
+                <span>{t("common.back")}</span>
                 <kbd aria-hidden="true">Esc</kbd>
               </button>
             ) : <a className={t("app.name") === "Wengu" ? "brand brand-en" : "brand"} href={routeHash({ name: "decks" })} aria-current={route.name === "decks" ? "page" : undefined} aria-label={t("app.name")}>
@@ -178,7 +179,6 @@ function Shell() {
                 </a>
               )}
               <DesktopUpdate />
-              <ShortcutButton onOpen={() => setHelpOpen(true)} />
               <a className="icon-btn top-link" aria-current={route.name === "settings" ? "page" : undefined}
                 href="#/settings" aria-label={t("nav.settings")} title={t("nav.settings")}><Icon name="settings" size={20} /></a>
             </div>}
