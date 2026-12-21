@@ -19,15 +19,17 @@ struct WenguApp: App {
         WindowGroup {
             Group {
                 if store.revision > 0 {
-                    tabs
+                    if store.showStart { StartView().id(store.connection?.head.space) }
+                    else { tabs }
                 } else {
                     if store.error != nil {
                         ContentUnavailableView("资料库未打开", systemImage: "externaldrive.badge.exclamationmark")
                     } else {
-                        ProgressView("正在打开资料库").task { await store.refresh() }
+                        ProgressView("正在打开资料库")
                     }
                 }
             }
+            .task(id: store.error == nil) { if store.revision == 0 && store.error == nil { await store.refresh() } }
             .environment(store)
             .tint(.seal)
             .preferredColorScheme(appearance == "system" ? nil : (appearance == "dark" ? .dark : .light))
@@ -149,7 +151,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 3) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(counts.total > 0 || store.library.total == 0 ? "今日待复习" : "已完成当前复习")
+                    Text(counts.total > 0 || store.library.total == 0 ? "今日待复习" : store.library.limitedReviews > 0 ? "今日计划已完成" : "已完成当前复习")
                         .font(.title3.weight(.medium))
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         total(counts, expanded: fanWidth > 240)
@@ -165,6 +167,10 @@ struct HomeView: View {
             }
             .padding(.top, 8)
             Breakdown(counts: counts).padding(.vertical, 16)
+            if store.library.limitedReviews > 0 {
+                Text("还有 \(store.library.limitedReviews) 张到期卡超出今日上限。")
+                    .font(.subheadline).foregroundStyle(Color.muted).padding(.bottom, 12)
+            }
             if counts.total > 0 {
                 PrimaryButton("开始复习", icon: "arrow.right") { reviewing = true }
                     .accessibilityIdentifier("studyAll")

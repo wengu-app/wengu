@@ -44,6 +44,42 @@ class Store(app: Application) : AndroidViewModel(app) {
     lateinit var engine: MobileEngine
         private set
 
+    var localCount by mutableIntStateOf(preferences.getInt("localCardCount", 0))
+        private set
+    var firstRun by mutableStateOf(!preferences.getBoolean("started", false))
+        private set
+    var restoring by mutableStateOf(false)
+        private set
+    var startRoute by mutableStateOf(false)
+        private set
+    val showStart get() = firstRun || restoring || (library?.total == 0 && library?.decks?.all { it.id == 0L } == true)
+    val canCopy get() = localCount > 0 && connection?.email != null && connection?.head?.rev == 0L && !restoring && library?.total == 0
+
+    fun fromStart(destination: Page) {
+        startRoute = true
+        page = destination
+    }
+
+    fun useLocal() {
+        firstRun = false
+        preferences.edit().putBoolean("started", true).apply()
+    }
+
+    fun copyLocal() = update {
+        if (!canCopy) return@update
+        val source = MobileEngine(application, application.filesDir.resolve("library.sqlite").path)
+        val archive = try {
+            source.request(JSONObject().put("op", "open"))
+            JSONObject(source.request(JSONObject().put("op", "export").put("media", true).put("scheduling", true)))
+        } finally { source.close() }
+        check(archive.getJSONArray("warnings").length() == 0) { "部分内容无法复制，请从设置中导出并检查。" }
+        if (!synchronizeNow(checkNotNull(connection)) || !canCopy) return@update
+        val report = JSONObject(engine.request(JSONObject().put("op", "import").put("body", archive.getString("body"))))
+        imported()
+        synchronizeNow(checkNotNull(connection))
+        if (report.getJSONArray("warnings").length() > 0) error = report.getJSONArray("warnings").join("\n")
+    }
+
     private suspend fun activate(next: Connection?, persist: Boolean = false) {
         val file = application.filesDir.resolve(next?.database ?: "library.sqlite")
         val candidate = MobileEngine(application, file.path)
@@ -51,6 +87,17 @@ class Store(app: Application) : AndroidViewModel(app) {
             val opened: Library = decode(candidate.request(JSONObject().put("op", "open")))
             if (persist && next != null) withContext(Dispatchers.IO) { vault.save(next) }
             if (::engine.isInitialized) engine.close()
+            if (persist && next?.email != null && connection == null) {
+                localCount = library?.total ?: 0
+                preferences.edit().putInt("localCardCount", localCount).apply()
+            }
+            if (next != null || opened.total > 0 || opened.decks.any { it.id != 0L }) useLocal()
+            restoring = next?.takeIf { it.enabled }?.let {
+                val key = "restored." + it.head.space
+                val pending = (persist && opened.total == 0) || !preferences.getBoolean(key, opened.total > 0)
+                if (pending) preferences.edit().putBoolean(key, false).apply()
+                pending
+            } ?: false
             engine = candidate
             library = opened
             connection = next
@@ -74,19 +121,30 @@ class Store(app: Application) : AndroidViewModel(app) {
         activate(next, persist = next != null)
         syncStatus = ""
         if (next?.enabled == true) synchronizeNow(next)
+        if (next == null || next.enabled) {
+            startRoute = false
+            restoreHome()
+        }
     }
 
-    private suspend fun synchronizeNow(config: Connection) {
+    private suspend fun synchronizeNow(config: Connection): Boolean {
         syncStatus = "正在同步…"
+        var completed = false
         try {
             val result = engine.synchronize(config)
             withContext(Dispatchers.IO) { vault.save(result) }
             connection = result
-            syncStatus = "已同步 · 版本 ${result.head.rev}"
+            completed = true
+            syncStatus = "已同步"
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { syncStatus = e.message ?: "未能同步，已保留本地修改" }
         library = request("home")
+        if (completed) {
+            restoring = false
+            preferences.edit().putBoolean("restored." + config.head.space, true).apply()
+        }
         revision++
+        return completed
     }
 
     fun sync() {
@@ -202,7 +260,10 @@ class Store(app: Application) : AndroidViewModel(app) {
                 if (deck == null) Page.Today else Page.Deck
             }
             Page.Editor -> editorOrigin
-            Page.Server, Page.Account, Page.Transfer -> Page.Settings
+            Page.Server, Page.Account, Page.Transfer -> if (startRoute) {
+                startRoute = false
+                Page.Today
+            } else Page.Settings
             else -> {
                 deck = null
                 query = ""

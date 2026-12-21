@@ -95,7 +95,7 @@ private fun Today(store: Store, queue: Counts, library: Library) {
     Column {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(if (queue.total == 0 && library.total > 0) "本轮已完成" else "今日待复习", fontSize = 20.sp, fontWeight = FontWeight.Medium)
+                Text(if (queue.total > 0 || library.total == 0) "今日待复习" else if (library.limitedReviews > 0) "今日计划已完成" else "本轮已完成", fontSize = 20.sp, fontWeight = FontWeight.Medium)
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text("${queue.total}", fontSize = 66.sp, lineHeight = 76.sp, fontFamily = FontFamily.Serif)
                     Caption(" 张", Modifier.padding(bottom = 10.dp))
@@ -113,6 +113,7 @@ private fun Today(store: Store, queue: Counts, library: Library) {
             }
         }
         Breakdown(queue)
+        if (library.limitedReviews > 0) Caption("还有 ${library.limitedReviews} 张到期卡超出今日上限。")
         if (queue.total > 0) Primary("开始复习", true) { store.start() }
         else if (library.total == 0) Primary("添加第一张卡片", true) { store.editor() }
         else DueHint(library.nextDue)

@@ -7,6 +7,7 @@ struct Browser: View {
     @Environment(\.dismiss) private var dismiss
     @State private var filter = SearchFilter()
     @State private var filtering = false
+    @State private var planning: Deck?
     @State private var rename = false
     @State private var deleting = false
     @State private var name = ""
@@ -42,6 +43,19 @@ struct Browser: View {
                 let counts = store.library.decks.first { $0.id == deck.id }?.counts ?? deck.counts
                 VStack(alignment: .leading, spacing: 15) {
                     Breakdown(counts: counts).padding(.horizontal, 12).padding(.top, 16)
+                    if deck.limitedReviews > 0 {
+                        Text("还有 \(deck.limitedReviews) 张到期卡超出今日上限。").font(.subheadline).foregroundStyle(Color.muted)
+                    }
+                    if let plan = deck.plan {
+                        Button { planning = deck } label: {
+                            HStack {
+                                Label("学习计划", systemImage: "slider.horizontal.3")
+                                Spacer()
+                                Text("今天新卡 \(plan.newToday) · 复习 \(plan.reviewsToday)").foregroundStyle(Color.muted)
+                                Image(systemName: "chevron.right").font(.caption)
+                            }.font(.subheadline).padding(.horizontal, 12).frame(minHeight: 40).contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityIdentifier("deckPlan")
+                    }
                     if counts.total > 0 {
                         PrimaryButton("复习 \(counts.total) 张", icon: "arrow.right") { reviewing = true }
                             .accessibilityIdentifier("studyDeck")
@@ -140,6 +154,9 @@ struct Browser: View {
         }
         .confirmationDialog("删除此卡组和子卡组中的卡片？", isPresented: $deleting, titleVisibility: .visible) {
             Button("删除", role: .destructive) { Task { _ = await store.save(Command(op: "deleteDeck", deckId: current?.id)) } }
+        }
+        .sheet(item: $planning) { group in
+            if let plan = group.plan { StudyPlanView(deck: group, plan: plan) }
         }
         .sheet(isPresented: $filtering) { FilterView(value: filter, scoped: deck != nil) { filter = $0 } }
         .sheet(item: $selected) { CardEditor(card: $0) }

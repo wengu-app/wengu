@@ -90,9 +90,22 @@ final class WenguUITests: XCTestCase {
         capture("cards")
     }
 
+    func testFirstLaunchSources() {
+        let app = launch(empty: true)
+        XCTAssertTrue(app.buttons["登录或注册"].waitForExistence(timeout: 6))
+        capture("start")
+        app.buttons["登录或注册"].tap()
+        XCTAssertTrue(app.secureTextFields.firstMatch.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["连接自部署服务器"].tap()
+        XCTAssertTrue(app.buttons["verify"].waitForExistence(timeout: 5))
+    }
+
     func testFirstCardFromEmptyLibrary() {
         let app = launch(empty: true)
-        let add = app.buttons["添加第一张卡片"]
+        XCTAssertTrue(app.buttons["仅在本机使用"].waitForExistence(timeout: 6))
+        app.buttons["仅在本机使用"].tap()
+        let add = app.buttons["firstCard"]
         XCTAssertTrue(add.waitForExistence(timeout: 5))
         capture("empty")
         add.tap()
@@ -115,6 +128,29 @@ final class WenguUITests: XCTestCase {
         app.buttons["undo"].tap()
         XCTAssertTrue(app.staticTexts["answer"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts["question"].label, "Water")
+    }
+
+    func testStudyPlan() {
+        let app = launch()
+        app.buttons["deck-英语词汇"].tap()
+        let plan = app.buttons["deckPlan"]
+        XCTAssertTrue(plan.waitForExistence(timeout: 5))
+        capture("deck")
+        plan.tap()
+        let only = app.switches["reviewOnly"]
+        XCTAssertTrue(only.waitForExistence(timeout: 5))
+        capture("plan")
+        only.coordinate(withNormalizedOffset: CGVector(dx: 0.91, dy: 0.5)).tap()
+        XCTAssertEqual(only.value as? String, "1")
+        app.buttons["savePlan"].tap()
+        XCTAssertTrue(only.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["studyDeck"].exists)
+        plan.tap()
+        XCTAssertTrue(only.waitForExistence(timeout: 5))
+        XCTAssertEqual(only.value as? String, "1")
+        only.coordinate(withNormalizedOffset: CGVector(dx: 0.91, dy: 0.5)).tap()
+        app.buttons["savePlan"].tap()
+        XCTAssertTrue(app.buttons["studyDeck"].waitForExistence(timeout: 5))
     }
 
     func testDeckAndNewCard() {
@@ -141,7 +177,9 @@ final class WenguUITests: XCTestCase {
 
     func testReversedCardAndExplanation() {
         let app = launch(empty: true)
-        app.buttons["添加第一张卡片"].tap()
+        XCTAssertTrue(app.buttons["仅在本机使用"].waitForExistence(timeout: 6))
+        app.buttons["仅在本机使用"].tap()
+        app.buttons["firstCard"].tap()
         app.buttons["type"].tap()
         app.buttons["双向"].tap()
         let front = app.descendants(matching: .any)["front"].firstMatch

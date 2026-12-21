@@ -85,6 +85,9 @@ fun Transfer(store: Store, library: Library) {
             result = report.getString("message") + "\n" + report.getJSONArray("warnings").join("\n")
         }
     }
+    LaunchedEffect(Unit) {
+        if (store.startRoute) pick.launch(arrayOf("*/*"))
+    }
     val save = rememberLauncherForActivityResult(CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) store.update {
             val report = JSONObject(store.engine.request(JSONObject().put("op", "export")
@@ -137,7 +140,8 @@ fun Account(store: Store) {
                 Text(if (config.email != null) "退出登录" else "断开自部署连接")
             }
         } else {
-            Caption("每个账号单独保存一个离线资料库。登录后不会自动上传本机独立资料库。")
+            Caption(if ((store.library?.total ?: 0) > 0) "登录会切换到账号资料库。本机卡片会保留，不会自动上传。若两边已有卡组，请先导出再手动导入。"
+                else "登录后自动同步卡组和复习进度，每个账号有 100 MB 免费附件空间。")
             OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("邮箱") }, singleLine = true)
             OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("密码（至少 10 个字符）") },
                 singleLine = true, visualTransformation = PasswordVisualTransformation())
@@ -147,12 +151,13 @@ fun Account(store: Store) {
                     try {
                         val next = authenticate(email, password, register)
                         password = ""
-                        store.connect(next)
+                        if (store.page == Page.Account) store.connect(next)
                     } catch (e: CancellationException) { throw e }
                     catch (e: Exception) { store.error = e.message }
                     finally { connecting = false }
                 }
             }
+            if (store.startRoute) TextButton({ store.fromStart(Page.Server) }) { Text("连接自部署服务器") }
             TextButton({ register = !register }) { Text(if (register) "已有账号，登录" else "注册账号") }
         }
     }

@@ -41,18 +41,21 @@ fun Settings(store: Store) {
                 Switch(store.intervals, store::showIntervals, Modifier.testTag("intervals"))
             }
         }
-        Caption("资料库")
-        Surface({ store.page = Page.Server }, shape = RoundedCornerShape(18.dp)) {
-            Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Dns, null, tint = seal)
-                Text("自部署服务器", Modifier.weight(1f).padding(start = 12.dp))
-                Icon(Icons.Outlined.ChevronRight, null, tint = muted)
-            }
+        Caption("账号与同步")
+        val active = store.connection
+        Caption(active?.email ?: active?.address ?: "仅在本机 · ${store.library?.total ?: 0} 张卡片")
+        if (active?.email != null) {
+            Caption(active.head.mediaBytes?.let { "附件已用 %.1f / 100 MB".format(it / 1048576.0) } ?: "附件空间 100 MB")
         }
-        listOf(Page.Account to "温故账号", Page.Transfer to "导入与导出").forEach { (page, title) ->
+        val actions = buildList {
+            if (active == null || active.email != null) add(Triple(Page.Account, "温故账号", Icons.Outlined.Person))
+            if (active?.email == null) add(Triple(Page.Server, "自部署服务器", Icons.Outlined.Dns))
+            add(Triple(Page.Transfer, "导入与导出", Icons.Outlined.SwapVert))
+        }
+        actions.forEach { (page, title, icon) ->
             Surface({ store.page = page }, shape = RoundedCornerShape(18.dp)) {
                 Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (page == Page.Account) Icons.Outlined.Person else Icons.Outlined.SwapVert, null, tint = seal)
+                    Icon(icon, null, tint = seal)
                     Text(title, Modifier.weight(1f).padding(start = 12.dp))
                     Icon(Icons.Outlined.ChevronRight, null, tint = muted)
                 }
@@ -103,8 +106,8 @@ fun ServerSettings(store: Store) {
             Text(connection.address)
             Text("资料库版本  ${connection.head.rev}")
         }
-        Caption("验证后密钥加密保存。首次同步要求至少一端为空，之后自动同步卡片、媒体与复习记录。")
-        Primary(if (busy) "请稍候…" else if (connection == null) "验证并保存" else "重新验证",
+        Caption(if (store.startRoute) "连接后自动同步卡组和复习进度。" else "首次同步时请确保一端为空。本机已有的卡组会上传至空服务器。")
+        Primary(if (busy) "请稍候…" else if (store.startRoute) "连接并同步" else if (connection == null) "验证并保存" else "重新验证",
             enabled = !busy && !store.saving && (connection != null || (address.isNotBlank() && key.isNotBlank()))) {
             busy = true
             message = ""
@@ -113,7 +116,8 @@ fun ServerSettings(store: Store) {
                     val next = withContext(Dispatchers.IO) {
                         store.engine.verify(connection?.address ?: address, connection?.token ?: key, connection?.head)
                     }
-                    store.connect(next.copy(enabled = connection?.enabled == true))
+                    if (store.startRoute && store.page != Page.Server) return@launch
+                    store.connect(next.copy(enabled = store.startRoute || connection?.enabled == true))
                     key = ""
                     message = "连接成功"
                 } catch (e: ProbeError) {
@@ -125,7 +129,7 @@ fun ServerSettings(store: Store) {
         }
         if (message.isNotBlank()) Text(message, color = if (message == "连接成功") palette.tertiary else seal)
         if (connection != null) {
-            Primary(if (connection.enabled) "立即同步" else "开启自动同步", enabled = !busy && !store.saving) { store.sync() }
+            Primary(if (connection.enabled) "立即同步" else if ((store.library?.total ?: 0) > 0) "上传本机卡组并开启同步" else "开启自动同步", enabled = !busy && !store.saving) { store.sync() }
             Caption(store.syncStatus)
             TextButton({ store.connect(null); message = ""; address = "" }, enabled = !busy && !store.saving) {
                 Text("移除此设备上的连接")

@@ -36,6 +36,9 @@ fun Browser(store: Store, library: Library) {
         catch (e: Exception) { store.error = e.message }
     }
     var dialog by remember { mutableStateOf("") }
+    if (dialog == "plan" && deck?.plan != null) {
+        PlanDialog(store, deck, deck.plan) { dialog = "" }
+    }
     if (dialog == "filter") FilterDialog(store, library) { dialog = "" }
     if (deck != null && dialog in listOf("rename", "deleteDeck")) {
         val rename = dialog == "rename"
@@ -80,6 +83,16 @@ fun Browser(store: Store, library: Library) {
             LazyColumn(Modifier.fillMaxWidth()) {
                 if (deck != null && query.isEmpty()) item {
                     Breakdown(deck.counts)
+                    if (deck.limitedReviews > 0) Caption("还有 ${deck.limitedReviews} 张到期卡超出今日上限。")
+                    deck.plan?.let { plan ->
+                        Row(Modifier.fillMaxWidth().testTag("deck-plan").clickable { dialog = "plan" }
+                            .padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Tune, null, Modifier.size(18.dp))
+                            Text("学习计划", Modifier.padding(start = 6.dp).weight(1f))
+                            Caption("今天新卡 ${plan.newToday} · 复习 ${plan.reviewsToday}")
+                            Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = muted)
+                        }
+                    }
                     if (deck.counts.total > 0) Primary("复习 ${deck.counts.total} 张", true) { store.start() }
                     else DueHint(result?.nextDue)
                 }

@@ -201,7 +201,7 @@ private fun Wengu(store: Store) {
                                     translationY = (1f - fade.value) * 10.dp.toPx()
                                 }) {
                                     when (store.page) {
-                                        Page.Today -> Home(store, library, now, wide)
+                                        Page.Today -> if (store.showStart) Start(store) else Home(store, library, now, wide)
                                         Page.Cards, Page.Deck -> Browser(store, library)
                                         Page.Stats -> Stats(store, now, wide)
                                         Page.Study -> Study(store, library)
@@ -215,7 +215,7 @@ private fun Wengu(store: Store) {
                             }
                         }
                     }
-                    if (tabs.any { it.first == store.page }) {
+                    if (!store.showStart && tabs.any { it.first == store.page }) {
                         Box(Modifier.padding(vertical = 8.dp)) { Tabs(store) }
                     }
                 }

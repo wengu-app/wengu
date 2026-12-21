@@ -2,6 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct AccountSettings: View {
+    var starting = false
     @Environment(LibraryStore.self) private var store
     @State private var email = ""
     @State private var password = ""
@@ -30,7 +31,10 @@ struct AccountSettings: View {
                         .disabled(email.isEmpty || password.isEmpty)
                     Button(register ? "已有账号，登录" : "注册账号") { register.toggle(); issue = "" }
                 } footer: {
-                    Text("每个账号有独立的离线资料库和 100 MB 附件空间。登录不会上传本机独立资料库。暂不支持找回密码。")
+                    Text(store.library.total > 0 ? "登录会切换到账号资料库。本机卡片会保留，不会自动上传。若两边已有卡组，请先导出再手动导入。" : "登录后自动同步卡组和复习进度，每个账号有 100 MB 免费附件空间。")
+                }
+                if starting {
+                    NavigationLink("连接自部署服务器") { ServerSettings(starting: true) }
                 }
             }
             if busy || store.saving { ProgressView() }

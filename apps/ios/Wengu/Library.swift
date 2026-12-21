@@ -26,6 +26,7 @@ struct Command: Encodable {
     var media: Bool?
     var scheduling: Bool?
     var filter: SearchFilter?
+    var plan: DeckPlan?
 }
 
 struct SearchFilter: Encodable, Hashable {
@@ -54,11 +55,25 @@ struct Template: Decodable, Identifiable {
     let cloze: Bool
 }
 
+struct DeckPlan: Codable, Hashable {
+    let day: Int
+    var newPerDay: Int
+    var reviewsPerDay: Int
+    var retentionPercent: Int
+    var newToday: Int
+    var reviewsToday: Int
+    let newStudied: Int
+    let reviewStudied: Int
+}
+
 struct Deck: Identifiable, Decodable, Hashable {
     let id: Int
     let name: String
     let symbol: String
     let cover: Int
+    let plan: DeckPlan?
+    let limitedReviews: Int
+    let hasChildren: Bool
     let counts: QueueCounts
     let total: Int
 }
@@ -91,6 +106,7 @@ struct QueueCounts: Decodable, Hashable {
 }
 
 struct Library: Decodable {
+    var limitedReviews = 0
     var decks: [Deck] = []
     var counts = QueueCounts()
     var total = 0
@@ -109,6 +125,7 @@ struct Page: Decodable {
 }
 
 struct Session: Decodable {
+    let limitedReviews: Int
     let why: [String]
     let rich: Bool
     let typeId: Int
@@ -153,6 +170,36 @@ final class LibraryStore {
     private(set) var syncStatus = ""
     var studying = false
     private let testing: Bool
+    private(set) var firstRun = true
+    private(set) var restoring = false
+    private(set) var localCount = UserDefaults.standard.integer(forKey: "localCardCount")
+    var showStart: Bool { firstRun || restoring || (library.total == 0 && library.decks.allSatisfy { $0.id == 0 }) }
+    var canCopy: Bool { localCount > 0 && connection?.email != nil && connection?.head.rev == 0 && !restoring && library.total == 0 }
+
+    func useLocal() {
+        firstRun = false
+        if localFile != nil { UserDefaults.standard.set(true, forKey: "started") }
+    }
+
+    func copyLocal() async {
+        guard !saving, canCopy, let localFile, let current = connection else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            let source = MobileEngine(file: localFile)
+            let _: Library = try await source.call(Command(op: "open"))
+            let archive: ArchiveReply = try await source.call(Command(op: "export", media: true, scheduling: true))
+            guard archive.warnings?.isEmpty != false, let body = archive.body else {
+                error = "部分内容无法复制，请从设置中导出并检查。"
+                return
+            }
+            // Another device may have added cards while the confirmation was open.
+            guard await transfer(current), canCopy else { return }
+            let report: ArchiveReply = try await engine.call(Command(op: "import", body: body))
+            await transfer(current)
+            if let issues = report.warnings, !issues.isEmpty { error = issues.joined(separator: "\n") }
+        } catch { self.error = error.localizedDescription }
+    }
 
     func settingKey(_ type: Int) -> String {
         (connection?.email == nil ? "device" : connection?.head.space ?? "device") + ".type.\(type)"
@@ -164,6 +211,7 @@ final class LibraryStore {
 
     init(file: URL?, testing: Bool = false) {
         localFile = file
+        firstRun = file == nil ? !testing : !UserDefaults.standard.bool(forKey: "started")
         engine = MobileEngine(file: file)
         self.testing = testing && file == nil
     }
@@ -180,6 +228,17 @@ final class LibraryStore {
             if let next { try next.save() }
             else { try Connection.forget() }
         }
+        if persist, next?.email != nil, connection == nil {
+            localCount = library.total
+            if localFile != nil { UserDefaults.standard.set(localCount, forKey: "localCardCount") }
+        }
+        if next != nil || result.total > 0 || result.decks.contains(where: { $0.id != 0 }) { useLocal() }
+        if let next, next.enabled {
+            let key = "restored." + next.head.space
+            let saved = UserDefaults.standard.object(forKey: key) as? Bool
+            restoring = saved == false || ((persist || saved == nil) && result.total == 0)
+            if restoring { UserDefaults.standard.set(false, forKey: key) }
+        } else { restoring = false }
         engine = candidate
         library = result
         connection = next
@@ -196,18 +255,29 @@ final class LibraryStore {
         if let next, next.enabled { await transfer(next) }
     }
 
-    private func transfer(_ current: Connection) async {
+    @discardableResult
+    private func transfer(_ current: Connection) async -> Bool {
         syncStatus = "正在同步…"
+        var completed = false
         do {
             let next = try await current.synchronize(engine: engine)
             try next.save()
             connection = next
-            syncStatus = "已同步 · 版本 \(next.head.rev)"
+            completed = true
+            syncStatus = "已同步"
         } catch { syncStatus = error.localizedDescription }
         do {
             library = try await engine.call(Command(op: "home"))
+            if completed {
+                restoring = false
+                UserDefaults.standard.set(true, forKey: "restored." + current.head.space)
+            }
             revision += 1
-        } catch { self.error = error.localizedDescription }
+            return completed
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
     }
 
     func sync() async {

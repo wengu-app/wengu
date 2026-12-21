@@ -5,6 +5,7 @@ struct SyncHead: Codable, Equatable {
     let space: String
     let rev: Int
     let tip: String
+    var mediaBytes: Int? = nil
 }
 
 enum ServerError: LocalizedError {

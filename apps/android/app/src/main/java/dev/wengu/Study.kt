@@ -59,7 +59,8 @@ fun Study(store: Store, library: Library) {
         if (card == null) {
             Spacer(Modifier.weight(1f))
             Icon(Icons.Outlined.CheckCircle, null, Modifier.size(54.dp), tint = seal)
-            Text("本轮复习完成", Modifier.padding(vertical = 14.dp), fontSize = 27.sp, fontWeight = FontWeight.Bold)
+            Text(if (session.limitedReviews > 0) "今日计划已完成" else "本轮复习完成", Modifier.padding(vertical = 14.dp), fontSize = 27.sp, fontWeight = FontWeight.Bold)
+            Caption(if (session.limitedReviews > 0) "还有 ${session.limitedReviews} 张到期卡超出今日上限。" else "当前到期卡已全部复习")
             Caption("已评分 $done 次")
             Spacer(Modifier.height(12.dp))
             DueHint(session.nextDue)

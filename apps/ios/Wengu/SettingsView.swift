@@ -23,18 +23,28 @@ struct SettingsView: View {
                 } header: { Text("复习") }
                 .listRowBackground(Color.sheet)
                 Section {
-                    NavigationLink {
-                        ServerSettings()
-                    } label: {
-                        Label("自部署服务器", systemImage: "server.rack")
-                    }.accessibilityIdentifier("server").disabled(store.connection?.email != nil)
-                    NavigationLink { AccountSettings() } label: {
-                        Label("温故账号", systemImage: "person.crop.circle")
+                    if let active = store.connection {
+                        Text(active.email ?? active.server.origin.absoluteString)
+                        if active.email != nil {
+                            if let used = active.head.mediaBytes {
+                                Text(String(format: "附件已用 %.1f / 100 MB", Double(used) / 1048576)).font(.footnote)
+                            } else { Text("附件空间 100 MB").font(.footnote) }
+                        }
+                    } else { Text("仅在本机 · \(store.library.total) 张卡片").foregroundStyle(Color.muted) }
+                    if store.connection == nil || store.connection?.email != nil {
+                        NavigationLink { AccountSettings() } label: {
+                            Label("温故账号", systemImage: "person.crop.circle")
+                        }
+                    }
+                    if store.connection?.email == nil {
+                        NavigationLink { ServerSettings() } label: {
+                            Label("自部署服务器", systemImage: "server.rack")
+                        }.accessibilityIdentifier("server")
                     }
                     NavigationLink { TransferView() } label: {
                         Label("导入与导出", systemImage: "arrow.up.arrow.down")
                     }
-                } header: { Text("资料库") } footer: {
+                } header: { Text("账号与同步") } footer: {
                     Text(store.syncStatus.isEmpty ? "卡片和复习进度保存在此设备上。评分间隔由 FSRS 计算。" : store.syncStatus)
                 }
                 .listRowBackground(Color.sheet)
@@ -55,6 +65,7 @@ struct SettingsView: View {
 }
 
 struct ServerSettings: View {
+    var starting = false
     @Environment(LibraryStore.self) private var store
     @State private var address = ""
     @State private var token = ""
@@ -78,7 +89,7 @@ struct ServerSettings: View {
                         .autocorrectionDisabled().accessibilityIdentifier("key")
                 }
             } header: { Text(connection == nil ? "服务器地址与密钥" : "已保存的服务器") } footer: {
-                Text("验证后密钥存入此设备的钥匙串。首次同步要求至少一端为空，之后自动同步卡片、媒体和复习记录。")
+                Text(starting ? "连接后自动同步卡组和复习进度。" : "首次同步时请确保一端为空。本机已有的卡组会上传至空服务器。")
             }
             .disabled(checking)
             .listRowBackground(Color.sheet)
@@ -87,7 +98,7 @@ struct ServerSettings: View {
                     task = Task { await verify() }
                 } label: {
                     HStack {
-                        Text(connection == nil ? "验证并保存" : "重新验证")
+                        Text(starting ? "连接并同步" : connection == nil ? "验证并保存" : "重新验证")
                         Spacer()
                         if checking { ProgressView() }
                     }
@@ -102,7 +113,7 @@ struct ServerSettings: View {
                 }
             }.listRowBackground(Color.sheet)
             if connection != nil {
-                Button(connection?.enabled == true ? "立即同步" : "开启自动同步") {
+                Button(connection?.enabled == true ? "立即同步" : store.library.total > 0 ? "上传本机卡组并开启同步" : "开启自动同步") {
                     Task { await store.sync() }
                 }.disabled(checking || store.saving)
                 Text(store.syncStatus)
@@ -132,7 +143,7 @@ struct ServerSettings: View {
             let server = try connection?.server ?? Server(address: address, token: token)
             let head = try await server.check(engine: store.engine, previous: connection?.head)
             try Task.checkCancellation()
-            let saved = Connection(server: server, head: head, enabled: connection?.enabled == true)
+            let saved = Connection(server: server, head: head, enabled: starting || connection?.enabled == true)
             try await store.connect(saved)
             token = ""
             verified = true

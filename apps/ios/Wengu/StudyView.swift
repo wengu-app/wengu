@@ -194,7 +194,13 @@ struct StudyView: View {
         VStack(spacing: 14) {
             Spacer()
             Image(systemName: "checkmark.circle").font(.system(size: 44, weight: .light)).foregroundStyle(Color.seal)
-            Text("本轮复习完成").font(.title.bold())
+            if let session, session.limitedReviews > 0 {
+                Text("今日计划已完成").font(.title.bold())
+                Text("还有 \(session.limitedReviews) 张到期卡超出今日上限。").foregroundStyle(Color.muted)
+            } else {
+                Text("本轮复习完成").font(.title.bold())
+                Text("当前到期卡已全部复习").foregroundStyle(Color.muted)
+            }
             Text("已评分 \(done) 次").foregroundStyle(Color.muted)
             TimelineView(.periodic(from: .now, by: 5)) { time in
                 if let ms = session?.nextDue, Date(milliseconds: ms) <= time.date {

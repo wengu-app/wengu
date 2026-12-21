@@ -25,7 +25,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 @Serializable
-data class Head(val space: String, val rev: Long, val tip: String)
+data class Head(val space: String, val rev: Long, val tip: String, val mediaBytes: Long? = null)
 
 suspend fun MobileEngine.checkHead(body: String, previous: Head?): Head {
     val command = org.json.JSONObject().put("op", "head").put("body", body)
