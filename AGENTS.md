@@ -154,7 +154,7 @@ gh run watch <run-id> --exit-status
   # 仅本地验证打包公证不发布：加 --no-publish
   ```
 - 仅在 `main` 分支或推送 `v*` tag（需与 `apps/desktop/package.json` 版本一致）时才会触发自动发布；若目标版本 Release 已存在于 `wengu-app/wengu`，`release` job 会直接报错退出，避免覆盖已发布的版本。
-- 应用启动 15 秒后检查一次，之后每 6 小时一次，"帮助 → 检查更新…"立即检查。
+- 应用启动 15 秒后检查一次，之后每 6 小时一次，"帮助 → 检查更新…"和"设置 → 更新"立即检查（设置里的入口走 `wengu:update-check`，结果直接显示在设置行里）。
 - 本机验证（只能测 Linux）：本机没有 FUSE 2，AppImage 用 `APPIMAGE_EXTRACT_AND_RUN=1` 运行，再加 `DISPLAY=:1 --no-sandbox`；更新后重启的进程不会带上原来的命令行参数（包括 `--user-data-dir`），会用默认数据目录 `~/.config/Wengu`。
 
 ### 数据安全

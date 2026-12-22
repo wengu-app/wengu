@@ -32,9 +32,11 @@ if (window.top === window && allowed && location.origin === allowed) {
         if (id === subscription) ipcRenderer.send("wengu:watch", id, null);
       };
     },
+    version: (process.argv.find((a) => a.startsWith("--wengu-version=")) ?? "").slice("--wengu-version=".length),
     update(action: "download" | "install") {
       ipcRenderer.send("wengu:update-action", action);
     },
+    checkForUpdates: () => ipcRenderer.invoke("wengu:update-check"),
     onCommand(cb: (command: DesktopCommand) => void): () => void {
       if (typeof cb !== "function") throw new TypeError("onCommand needs a function");
       const listener = (_e: IpcRendererEvent, command: DesktopCommand) => cb(command);

@@ -1,5 +1,5 @@
 import { app, dialog, type BrowserWindow } from "electron";
-import type { UpdateState } from "../../web/src/lib/desktop.ts";
+import type { UpdateCheck, UpdateState } from "../../web/src/lib/desktop.ts";
 import { autoUpdater } from "electron-updater";
 import { configureRequestOptionsFromUrl, HttpExecutor, type DownloadOptions } from "builder-util-runtime";
 import type { ClientRequest, IncomingMessage, RequestOptions } from "node:http";
@@ -46,23 +46,40 @@ export function startUpdates(getWindow: () => BrowserWindow | null, notify: (sta
     if (state.phase === "installing") failed(state.version, error);
   });
 
-  async function check(manual = false) {
-    if (checking || !["idle", "available", "error"].includes(state.phase)) return;
+  // A check already under way (the startup or periodic one) is shared with whoever asks next.
+  let pending: Promise<UpdateCheck> | null = null;
+  function check(): Promise<UpdateCheck> {
+    if (pending) return pending;
+    if (state.phase === "downloading" || state.phase === "ready" || state.phase === "installing") return Promise.resolve({ status: "busy" });
     checking = true;
-    const win = getWindow();
-    const zh = app.getLocale().startsWith("zh");
-    try {
-      const result = await autoUpdater.checkForUpdates();
-      if (result?.isUpdateAvailable) set({ phase: "available", version: result.updateInfo.version });
-      else {
+    pending = (async (): Promise<UpdateCheck> => {
+      try {
+        const result = await autoUpdater.checkForUpdates();
+        if (result?.isUpdateAvailable) {
+          const version = result.updateInfo.version;
+          set({ phase: "available", version });
+          return { status: "available", version };
+        }
         set({ phase: "idle" });
-        if (manual && win && !win.isDestroyed()) await dialog.showMessageBox(win, { message: zh ? "当前已是最新版本。" : "Wengu is up to date." });
+        return { status: "latest" };
+      } catch (error) {
+        return { status: "failed", message: error instanceof Error ? error.message : String(error) };
+      } finally {
+        checking = false;
+        pending = null;
       }
-    } catch (error) {
-      if (manual && win && !win.isDestroyed()) await dialog.showMessageBox(win, { type: "error", message: zh ? "检查更新失败" : "Update check failed", detail: String(error) });
-    } finally {
-      checking = false;
-    }
+    })();
+    return pending;
+  }
+
+  /** Help → Check for Updates: the same check, answered with a native dialog. */
+  async function checkFromMenu() {
+    const result = await check();
+    const win = getWindow();
+    if (!win || win.isDestroyed()) return;
+    const zh = app.getLocale().startsWith("zh");
+    if (result.status === "latest") await dialog.showMessageBox(win, { message: zh ? "当前已是最新版本。" : "Wengu is up to date." });
+    else if (result.status === "failed") await dialog.showMessageBox(win, { type: "error", message: zh ? "检查更新失败" : "Update check failed", detail: result.message });
   }
 
   async function download() {
@@ -98,5 +115,5 @@ export function startUpdates(getWindow: () => BrowserWindow | null, notify: (sta
   const startup = setTimeout(() => void check(), 15_000);
   const interval = setInterval(() => void check(), 6 * 60 * 60_000);
   app.once("will-quit", () => { clearTimeout(startup); clearInterval(interval); });
-  return { check, download, install, get state() { return state; } };
+  return { check, checkFromMenu, download, install, get state() { return state; } };
 }

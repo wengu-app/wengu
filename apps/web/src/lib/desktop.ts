@@ -16,6 +16,12 @@ export type UpdateState =
   | { phase: "downloading"; version: string; percent: number }
   | { phase: "error"; version: string; message: string };
 
+/** Answer to a check started from Settings. "busy": a download or restart is already under way; "unavailable": no updater (unpackaged build). */
+export type UpdateCheck =
+  | { status: "latest" | "busy" | "unavailable" }
+  | { status: "available"; version: string }
+  | { status: "failed"; message: string };
+
 export type DesktopCommand = { type: "update"; state: UpdateState } | { type: "import"; file?: { name: string; bytes: Uint8Array } } | { type: "export" } | { type: "agent-call"; call: AgentCall };
 
 export interface WenguDesktop {
@@ -24,7 +30,10 @@ export interface WenguDesktop {
   readonly account: (input: AccountRequest) => Promise<{ status: number; profile?: { email: string; space: string } }>;
   readonly sync: (request: SyncRequest) => ReturnType<typeof syncRequest>;
   readonly watchRevisions: typeof watchRevisions;
+  /** The desktop app's version, e.g. "0.2.1". */
+  readonly version?: string;
   readonly update?: (action: "download" | "install") => void;
+  readonly checkForUpdates?: () => Promise<UpdateCheck>;
   /** Subscribes to shell commands (and tells the shell the app is ready for them); returns an unsubscribe function. */
   onCommand(cb: (command: DesktopCommand) => void): () => void;
   /** Local agent access (MCP); absent in older shells. */

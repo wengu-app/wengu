@@ -1,4 +1,4 @@
-import { host } from "../lib/desktop.ts";
+import { host, type UpdateCheck, type UpdateState } from "../lib/desktop.ts";
 import { useEffect, useRef, useState } from "react";
 import { SyncSection } from "./SyncSection.tsx";
 import { agentTag } from "../agent/run.ts";
@@ -132,11 +132,86 @@ export function Settings() {
         />
       </section>
 
+      {/* Only the desktop app updates itself; a browser always loads the latest web build. */}
+      {host.shell?.checkForUpdates && <UpdateSection />}
+
       <details className="set-foot">
         <summary>{t("settings.details")}</summary>
         {t("settings.version", { sqlite: info.sqliteVersion, schema: info.schemaVersion, storage: info.storage })}
       </details>
     </div>
+  );
+}
+
+/**
+ * Settings → Updates: checks on request and then drives the same download and restart as the top-bar update button,
+ * following the shell's update state.
+ */
+function UpdateSection() {
+  const t = useT();
+  const desktop = host.shell!;
+  const [state, setState] = useState<UpdateState>({ phase: "idle" });
+  const [checking, setChecking] = useState(false);
+  const [result, setResult] = useState<UpdateCheck | null>(null);
+  useEffect(() => desktop.onCommand((c) => {
+    if (c.type === "update") setState(c.state);
+  }), [desktop]);
+
+  async function check() {
+    setChecking(true);
+    setResult(null);
+    try {
+      setResult(await desktop.checkForUpdates!());
+    } catch (error) {
+      setResult({ status: "failed", message: error instanceof Error ? error.message : String(error) });
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  const phase = state.phase;
+  const version = state.phase === "idle" ? "" : state.version;
+  const status =
+    phase === "available" ? t("settings.updates.available", { version })
+    : phase === "downloading" ? t("settings.updates.downloading", { version })
+    : phase === "ready" || phase === "installing" ? t("settings.updates.ready", { version })
+    : phase === "error" ? t("settings.updates.downloadFailed", { version })
+    : result?.status === "latest" ? t("settings.updates.latest")
+    : result?.status === "unavailable" ? t("settings.updates.unavailable")
+    : result?.status === "failed" ? t("settings.updates.failed", { message: result.message })
+    : "";
+  const hint = status || t("settings.updates.auto");
+
+  let button: React.ReactNode;
+  if (phase === "idle") {
+    button = (
+      <button type="button" className="btn btn-ghost btn-small" disabled={checking} aria-busy={checking || undefined} onClick={() => void check()}>
+        <Icon name="refresh" /> {t(checking ? "settings.updates.checking" : "settings.updates.check")}
+      </button>
+    );
+  } else {
+    const solid = phase === "ready" || phase === "installing";
+    const busy = phase === "downloading" || phase === "installing";
+    const label = phase === "downloading" ? `${t("update.downloading")} ${Math.max(0, Math.min(100, Math.round(state.percent)))}%` : t(`update.${phase}`);
+    button = (
+      <button type="button" className={`btn btn-small ${solid ? "btn-primary" : "btn-ghost"}`} disabled={busy} aria-busy={busy || undefined}
+        onClick={() => desktop.update?.(solid ? "install" : "download")}>
+        <Icon name={solid ? "refresh" : phase === "error" ? "warning" : "update"} /> {label}
+      </button>
+    );
+  }
+
+  return (
+    <section className="set-section">
+      <h2 className="section-title">{t("settings.updates")}</h2>
+      <div className="set-row" data-testid="update-setting">
+        <div className="set-text">
+          <span className="set-name">{desktop.version ? t("settings.updates.current", { version: desktop.version }) : t("settings.updates.app")}</span>
+          <span className="set-hint" role="status">{hint}</span>
+        </div>
+        <div className="set-control">{button}</div>
+      </div>
+    </section>
   );
 }
 

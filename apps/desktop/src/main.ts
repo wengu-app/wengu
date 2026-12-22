@@ -20,6 +20,7 @@ import { accountCookie, accountRequest } from "./account.ts";
 import type { AccountRequest } from "../../web/src/lib/syncTransport.ts";
 import { AgentBridge } from "./agentBridge.ts";
 import type { AgentAnswer, AgentCall, AgentReply } from "../../web/src/agent/tools.ts";
+import type { UpdateCheck } from "../../web/src/lib/desktop.ts";
 import { applyCommandLineHardening, hardenSession, hardenWebContents, isAppUrl, requestVoiceCapture, type AppOrigins } from "./security.ts";
 import { watchCardFrames } from "./frameWatchdog.ts";
 import { initialBounds, loadWindowState, MIN_SIZE, trackWindowState } from "./windowState.ts";
@@ -211,6 +212,11 @@ function main(): void {
     if (action === "download") void updates?.download();
     if (action === "install") updates?.install();
   });
+  // Settings → Check for updates. Unpackaged and MCP processes have no updater.
+  ipcMain.handle("wengu:update-check", (e): Promise<UpdateCheck> | UpdateCheck => {
+    if (!fromApp(e)) throw new Error("Only the application can check for updates");
+    return updates ? updates.check() : { status: "unavailable" };
+  });
 
   ipcMain.on("wengu:ready", (e) => {
     debug(`ready from ${e.senderFrame?.url} accepted=${fromApp(e)}`);
@@ -268,7 +274,7 @@ function main(): void {
       {
         role: "help",
         submenu: [
-          ...(updates ? [{ label: app.getLocale().startsWith("zh") ? "检查更新…" : "Check for Updates…", click: () => void updates?.check(true) }] : []),
+          ...(updates ? [{ label: app.getLocale().startsWith("zh") ? "检查更新…" : "Check for Updates…", click: () => void updates?.checkFromMenu() }] : []),
           { label: "wengu.dev", click: () => void shell.openExternal(WEBSITE) },
           ...(isMac ? [] : [{ role: "about" as const }]),
         ],
@@ -312,7 +318,7 @@ function main(): void {
       ...(process.platform === "linux" ? { icon: path.join(__dirname, "../resources/icons/512x512.png") } : {}),
       webPreferences: {
         preload: path.join(__dirname, "preload.cjs"),
-        additionalArguments: [`--wengu-app-origin=${devUrl ? devUrl.origin : APP_ORIGIN}`],
+        additionalArguments: [`--wengu-app-origin=${devUrl ? devUrl.origin : APP_ORIGIN}`, `--wengu-version=${app.getVersion()}`],
         contextIsolation: true,
         sandbox: true,
         nodeIntegration: false,
