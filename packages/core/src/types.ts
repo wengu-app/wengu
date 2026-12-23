@@ -501,6 +501,8 @@ export interface AddKnowledgePointInput {
   /** Field HTML in note-type field order (missing fields are empty). */
   fields: string[];
   tags?: string[];
+  /** Add the review items suspended (e.g. agent notes waiting for the user's review). Same undo step as the add. */
+  suspended?: boolean;
 }
 
 export interface UpdateKnowledgePointInput {

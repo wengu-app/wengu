@@ -35,7 +35,8 @@ export type AgentDb = Pick<
 
 /** What a call changed, for the app to refresh and tell the user. */
 export type AgentChange =
-  | { kind: "add"; count: number; deck: string; undoStepId: number }
+  /** `pending`: the notes were added suspended and wait for the user's review (their ids). */
+  | { kind: "add"; count: number; deck: string; undoStepId: number; pending?: Id[] }
   | { kind: "update"; id: Id }
   | { kind: "deck"; name: string; created: boolean }
   | { kind: "visual-set"; noteId: Id; title: string; replaced: boolean; undoStepId: number | null }
@@ -43,6 +44,8 @@ export type AgentChange =
 
 export interface AgentRunOptions {
   verifyVisual?: VisualVerifier;
+  /** The user reviews new notes first: add_notes adds them suspended until the user accepts each one. */
+  review?: boolean;
 }
 
 export interface AgentOutcome {
@@ -343,7 +346,8 @@ export async function runAgentTool(
         const tags = [...new Set([...tagList(note["tags"], `${where}tags`), tag])];
         return { fields, tags };
       });
-      // the deck is created only once the notes are known to be valid
+      // The deck is created only once the notes are known to be valid. It is created right away even when the
+      // notes wait for review, so the agent can keep using it.
       let deck: DeckNode;
       const ref = args["deck"];
       try {
@@ -353,21 +357,31 @@ export async function runAgentTool(
         const id = await db.createDeck(str(ref, "deck"));
         deck = flatDecks(await db.deckTree()).find((d) => d.id === id)!;
       }
+      const review = options.review === true;
       let batch;
       try {
-        batch = await db.addKnowledgePoints(inputs.map((x) => ({ noteTypeId: nt.id, deckId: deck.id, fields: x.fields, tags: x.tags })));
+        batch = await db.addKnowledgePoints(
+          inputs.map((x) => ({ noteTypeId: nt.id, deckId: deck.id, fields: x.fields, tags: x.tags, ...(review ? { suspended: true } : {}) })),
+        );
       } catch (e) {
         // the engine's message names the note (e.g. "knowledge point 2: … no review items")
         throw new AgentInputError(e instanceof Error ? e.message : String(e));
       }
+      const ids = batch.added.map((r) => r.id);
       return {
         result: {
           deck: { id: deck.id, name: deck.name },
           noteType: nt.name,
           tag,
           added: batch.added.map((r) => ({ id: r.id, cards: r.itemIds.length })),
+          review: review ? "pending" : "accepted",
+          ...(review
+            ? {
+                note: "The user reviews these notes in Wengu before studying them: they stay suspended until accepted, and rejected ones are deleted. You can still update them or attach visual cards meanwhile.",
+              }
+            : {}),
         },
-        change: { kind: "add", count: batch.added.length, deck: deck.name, undoStepId: batch.undoStepId! },
+        change: { kind: "add", count: batch.added.length, deck: deck.name, undoStepId: batch.undoStepId!, ...(review ? { pending: ids } : {}) },
         structure: created,
       };
     }

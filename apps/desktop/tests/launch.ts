@@ -130,7 +130,7 @@ export async function useTestSettings(page: Page): Promise<void> {
   await page.waitForLoadState("domcontentloaded");
   await page.evaluate(() => {
     localStorage.setItem("wengu.debug", "1");
-    if (!localStorage.getItem("wengu.settings.v1")) localStorage.setItem("wengu.settings.v1", JSON.stringify({ lang: "en", theme: "light" }));
+    if (!localStorage.getItem("wengu.settings.v1")) localStorage.setItem("wengu.settings.v1", JSON.stringify({ lang: "en", theme: "light", agentReview: "auto" }));
   });
   await page.reload();
 }

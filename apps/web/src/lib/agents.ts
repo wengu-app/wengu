@@ -8,7 +8,8 @@ import { useEffect, useSyncExternalStore } from "react";
 import { AgentInputError, runAgentTool } from "../agent/run.ts";
 import type { AgentCall, AgentClient } from "../agent/tools.ts";
 import { verifyVisualCard } from "../card/verifyVisual.ts";
-import { useApp } from "./app.tsx";
+import { addPending, getPending, reconcilePending, useKeepAll } from "./agentReview.ts";
+import { navigate, useApp } from "./app.tsx";
 import { useT } from "./i18n.ts";
 import { getSettings, useSettings } from "./settings.ts";
 
@@ -87,12 +88,20 @@ export function useAgentBridge(): void {
   const desktop = host.shell;
   const bridge = desktop?.agent;
   const { agentAccess } = useSettings();
-  const { db, changed, toast } = useApp();
+  const { db, changed, toast, version } = useApp();
   const t = useT();
+  const keepAll = useKeepAll();
 
   useEffect(() => {
     bridge?.setAccess(agentAccess);
   }, [bridge, agentAccess]);
+
+  // Keep the review queue in step with the collection (notes deleted or unsuspended elsewhere).
+  useEffect(() => {
+    if (!bridge || !getPending().length) return;
+    const timer = setTimeout(() => void reconcilePending(db).catch(() => {}), 800);
+    return () => clearTimeout(timer);
+  }, [bridge, db, version]);
 
   useEffect(() => {
     if (!desktop || !bridge) return;
@@ -104,7 +113,10 @@ export function useAgentBridge(): void {
         return;
       }
       try {
-        const out = await runAgentTool(db, call.tool, call.args, call.client, { verifyVisual: verifyVisualCard });
+        const out = await runAgentTool(db, call.tool, call.args, call.client, {
+          verifyVisual: verifyVisualCard,
+          review: getSettings().agentReview !== "auto",
+        });
         bridge.reply({ id: call.id, ok: true, result: out.result });
         const c = out.change;
         record(call.client, {
@@ -114,7 +126,15 @@ export function useAgentBridge(): void {
         if (!c) return;
         await changed(out.structure ?? false);
         const who = agentName(call.client);
-        if (c.kind === "add") {
+        if (c.kind === "add" && c.pending) {
+          const at = Date.now();
+          addPending(c.pending.map((id) => ({ id, agent: who, deck: c.deck, at })));
+          toast(
+            t("agent.pending", { agent: who, n: c.count, deck: c.deck }),
+            { label: t("agentReview.open"), run: () => navigate({ name: "agent-review" }) },
+            { label: t("agentReview.keepAll"), run: () => void keepAll() },
+          );
+        } else if (c.kind === "add") {
           toast(t("agent.added", { agent: who, n: c.count, deck: c.deck }), {
             label: t("common.undo"),
             run: () =>
@@ -152,5 +172,5 @@ export function useAgentBridge(): void {
       if (cmd.type !== "agent-call") return;
       queue = queue.then(() => handle(cmd.call));
     });
-  }, [desktop, bridge, db, changed, toast, t]);
+  }, [desktop, bridge, db, changed, toast, t, keepAll]);
 }

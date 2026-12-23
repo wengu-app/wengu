@@ -809,6 +809,7 @@ kbd {
   pointer-events: auto;
   animation: fade-in 120ms ease-out;
 }
+.toast-action + .toast-action { margin-inline-start: calc(var(--gap-inline) - var(--gap-field)); }
 .toast-action {
   border: 0;
   background: color-mix(in srgb, var(--c-bg) 16%, transparent);
@@ -1259,6 +1260,49 @@ dialog .set-section > .set-row:first-child { padding-top: 0; }
 .agent-row { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-field); padding: var(--space-3) 0; border-bottom: 1px solid var(--c-line); flex-wrap: wrap; }
 .agent-row:last-child { border-bottom: 0; }
 .agent-row code { font-family: var(--font-mono); color: var(--c-muted); }
+
+/* ---------------------------------------------------------------- picking agent cards (挑卡) */
+.top-review { height: 34px; padding: 0 var(--space-3); gap: var(--gap-label); }
+.top-review-count {
+  min-width: 20px; height: 20px; padding: 0 var(--space-1); margin-inline-start: var(--gap-label);
+  display: inline-grid; place-items: center; border-radius: 999px;
+  background: var(--c-accent); color: var(--c-accent-ink); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.ar-notice {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-field) var(--gap-group); padding: var(--space-3) var(--space-4);
+  border-radius: var(--r-md); border: 1px solid var(--c-line); background: var(--c-surface); color: var(--c-ink);
+}
+.ar-notice .top-review-count { margin: 0; }
+.ar-notice-text { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--gap-label) var(--gap-inline); }
+.ar-notice-text strong { font-size: var(--ui); font-weight: 600; }
+.ar-notice-text span { color: var(--c-muted); font-size: var(--meta); }
+.ar-notice-acts { display: flex; align-items: center; gap: var(--gap-inline); }
+.ar-notice-acts .btn-ghost { gap: var(--gap-label); padding-inline-end: var(--space-2); }
+.ar-notice + .study-overview { margin-top: calc(var(--gap-field) - var(--gap-section)); }
+.page-agent-review .page-head { margin-bottom: var(--gap-panel); }
+.ar-panel {
+  display: grid; gap: var(--gap-group); padding: var(--space-6) var(--space-7);
+  border-radius: var(--r-lg); border: 1px solid var(--c-line); background: var(--c-surface);
+}
+.ar-progress { display: flex; align-items: center; gap: var(--gap-group); }
+.ar-count { flex: none; font-size: var(--ui); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ar-bar { flex: 1; height: 4px; border-radius: 999px; background: var(--c-line); overflow: hidden; }
+.ar-bar i { display: block; height: 100%; background: var(--c-ink); transition: width var(--fast); }
+.ar-source { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-label) var(--gap-group); color: var(--c-muted); font-size: var(--meta); }
+.ar-deck { display: inline-flex; align-items: center; gap: var(--gap-label); color: var(--c-ink); font-weight: 500; }
+.ar-preview .preview-frame { height: 340px; background: var(--c-bg); }
+.ar-loading { height: 380px; border-radius: var(--r-md); background: var(--c-bg); }
+.ar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-inline); }
+.ar-gap { flex: 1; }
+.ar-actions .btn-lg { min-width: 128px; }
+.ar-reject:not(:disabled):hover { color: var(--c-again); border-color: color-mix(in srgb, var(--c-again) 45%, var(--c-line)); }
+.ar-finished { gap: var(--gap-panel); }
+@media (max-width: 760px) {
+  .ar-panel { padding: var(--panel-inset); }
+  .ar-preview .preview-frame { height: 280px; }
+  .ar-actions .btn-lg { flex: 1; min-width: 0; }
+  .ar-gap { display: none; }
+}
 
 /* ---------------------------------------------------------------- make (制卡) */
 .page-make .page-head { min-height: 60px; margin-bottom: var(--gap-group); }

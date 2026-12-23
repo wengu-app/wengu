@@ -166,6 +166,7 @@ gh run watch <run-id> --exit-status
 
 - 工具定义在 `apps/web/src/agent/tools.ts`（构建时由 `apps/desktop/scripts/build-mcp.mjs` 嵌入独立 Go 二进制 `wengu-mcp`），执行在 `apps/web/src/agent/run.ts`。加工具时两处都改，并更新 `apps/desktop/tests/agent.spec.ts` 里的工具列表。
 - `wengu-mcp`（`apps/desktop/mcp/`）的 stdout 只能输出 MCP JSON-RPC 消息，不要往 stdout 打日志。
+- Agent 添加的笔记默认待挑选（挑卡）：以暂停状态写入（`AddKnowledgePointInput.suspended`），待挑选列表在 `apps/web/src/lib/agentReview.ts`，挑卡页是 `screens/AgentReview.tsx`。桌面测试在 `useTestSettings` 里设了 `agentReview: "auto"`，测挑卡流程时要显式改回 `"ask"`。
 
 ### 真实卡组对照
 

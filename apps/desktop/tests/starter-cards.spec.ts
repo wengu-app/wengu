@@ -47,7 +47,7 @@ test("starter visual cards pass MCP self-check and complete full two-phase revie
   await page.waitForLoadState("domcontentloaded");
   await page.evaluate(() => {
     localStorage.setItem("wengu.debug", "1");
-    localStorage.setItem("wengu.settings.v1", JSON.stringify({ lang: "zh", theme: "light" }));
+    localStorage.setItem("wengu.settings.v1", JSON.stringify({ lang: "zh", theme: "light", agentReview: "auto" }));
   });
   await page.reload();
 

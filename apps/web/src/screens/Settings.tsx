@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { SyncSection } from "./SyncSection.tsx";
 import { agentTag } from "../agent/run.ts";
 import { agentName, forgetAgents, useAgents } from "../lib/agents.ts";
-import { useApp, usePageScroll } from "../lib/app.tsx";
+import { useKeepAll, usePending } from "../lib/agentReview.ts";
+import { routeHash, useApp, usePageScroll } from "../lib/app.tsx";
 import { formatDateTime, formatNumber } from "../lib/format.ts";
 import { useLang, useT } from "../lib/i18n.ts";
 import { updateSettings, useSettings, type LangPref, type ThemePref } from "../lib/settings.ts";
@@ -257,6 +258,8 @@ export function AgentSection({ compact = false }: { compact?: boolean }) {
   const lang = useLang();
   const s = useSettings();
   const agents = useAgents();
+  const pending = usePending();
+  const keepAll = useKeepAll();
   const bridge = host.shell?.agent;
 
   return (
@@ -269,6 +272,23 @@ export function AgentSection({ compact = false }: { compact?: boolean }) {
           <Row label={t("settings.agents.allow")} hint={t("settings.agents.allowHint")}>
             <Switch label={t("settings.agents.allow")} checked={s.agentAccess} testId="agent-access" onChange={(agentAccess) => updateSettings({ agentAccess })} />
           </Row>
+          <Row label={t("settings.agents.review")} hint={t(s.agentReview === "auto" ? "settings.agents.reviewAutoHint" : "settings.agents.reviewAskHint")} testId="agent-review-setting">
+            <Segmented<"ask" | "auto">
+              label={t("settings.agents.review")}
+              value={s.agentReview}
+              onChange={(agentReview) => updateSettings({ agentReview })}
+              options={[
+                { value: "ask", label: t("settings.agents.reviewAsk") },
+                { value: "auto", label: t("settings.agents.reviewAuto") },
+              ]}
+            />
+          </Row>
+          {pending.length > 0 && (
+            <Row label={t("agentReview.badgeTitle", { n: pending.length })} hint={t("settings.agents.pendingHint")}>
+              <button type="button" className="btn btn-quiet btn-small" onClick={() => void keepAll()}>{t("agentReview.keepAll")}</button>
+              <a className="btn btn-ghost btn-small" href={routeHash({ name: "agent-review" })}>{t("agentReview.open")}</a>
+            </Row>
+          )}
           {s.agentAccess && <AgentSetup />}
           {agents.length > 0 && (
             <div className="agent-list">

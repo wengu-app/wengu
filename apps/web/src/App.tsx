@@ -9,6 +9,8 @@ import { AppProvider, backLabel, currentPage, goBack, makeTarget, navigate, pars
 import { useAgentBridge } from "./lib/agents.ts";
 import { host, useDesktopCommands } from "./lib/desktop.ts";
 import { useT, type MessageKey } from "./lib/i18n.ts";
+import { usePending } from "./lib/agentReview.ts";
+import { AgentReview } from "./screens/AgentReview.tsx";
 import { Browse } from "./screens/Browse.tsx";
 import { DeckPage } from "./screens/DeckPage.tsx";
 import { Decks } from "./screens/Decks.tsx";
@@ -92,7 +94,7 @@ function Shell() {
   const first = !chosen && !config && empty;
   const gate = signIn || server || (route.name === "decks" && first) || (restoring && route.name !== "settings");
 
-  const detail = signIn || server || route.name === "deck" || route.name === "settings" ||
+  const detail = signIn || server || route.name === "deck" || route.name === "settings" || route.name === "agent-review" ||
     route.name === "make" || (route.name === "browse" && (route.noteId !== null || route.deckId !== null));
   // Add cards starts in the deck in view: the open deck, or the deck a screen reports (the notes filter).
   const makeRoute = (): Route => {
@@ -178,6 +180,7 @@ function Shell() {
                   <kbd aria-hidden="true">A</kbd>
                 </a>
               )}
+              {route.name !== "agent-review" && <ReviewBadge />}
               <DesktopUpdate />
               <a className="icon-btn top-link" aria-current={route.name === "settings" ? "page" : undefined}
                 href="#/settings" aria-label={t("nav.settings")} title={t("nav.settings")}><Icon name="settings" size={20} /></a>
@@ -219,7 +222,24 @@ function Screen({ route, empty }: { route: Route; empty: boolean }) {
       return <Stats />;
     case "settings":
       return <Settings />;
+    case "agent-review":
+      return <AgentReview />;
   }
+}
+
+/** Agent cards waiting for review: a count in the top bar that opens the review page. */
+function ReviewBadge() {
+  const t = useT();
+  const count = usePending().length;
+  if (!count) return null;
+  return (
+    <a className="btn btn-ghost top-review" href={routeHash({ name: "agent-review" })} data-testid="review-badge"
+      title={t("agentReview.badgeTitle", { n: count })} aria-label={t("agentReview.badgeTitle", { n: count })}>
+      <Icon name="check" size={16} />
+      <span className="btn-text">{t("agentReview.badge")}</span>
+      <span className="top-review-count">{count}</span>
+    </a>
+  );
 }
 
 function DropZone({ onFile }: { onFile(f: File): void }) {
@@ -277,6 +297,11 @@ function Toasts({ toasts }: { toasts: Toast[] }) {
       {toasts.map((t) => (
         <div key={t.id} className="toast">
           <span>{t.message}</span>
+          {t.secondary && (
+            <button type="button" className="toast-action" onClick={t.secondary.run}>
+              {t.secondary.label}
+            </button>
+          )}
           {t.action && (
             <button type="button" className="toast-action" onClick={t.action.run}>
               {t.action.label}

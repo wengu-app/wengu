@@ -93,7 +93,9 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     title: "Add notes",
     description:
       "Adds notes to a deck; Wengu makes their review cards and schedules them with FSRS. All notes are added in one step (the user can undo the whole batch), and nothing is added if one is invalid. " +
-      "Fields are HTML. The app is offline: images or scripts from the web do not load. Every note also gets a tag naming the agent (agent::<name>) so the user can find what agents made.",
+      "Fields are HTML. The app is offline: images or scripts from the web do not load. Every note also gets a tag naming the agent (agent::<name>) so the user can find what agents made. " +
+      'By default the user reviews agent notes before studying them: the result says review "pending", the notes stay suspended until the user accepts each one, and rejected ones are deleted. A missing deck is still created at once. ' +
+      'The user can choose in Wengu\'s settings to accept agent notes directly (review "accepted").',
     inputSchema: {
       type: "object",
       properties: {
@@ -219,6 +221,7 @@ export const AGENT_INSTRUCTIONS =
   "Wengu (温故) is the user's spaced-repetition app (compatible with Anki). These tools read and write the collection in the running desktop app. " +
   "Before adding, call list_note_types to see the fields, and search_notes to avoid duplicates. Keep each note to one fact; prefer short, precise fronts. " +
   "Use Cloze ({{c1::…}}) for facts embedded in a sentence. " +
+  "Notes you add usually wait for the user's review in Wengu before they are studied; tell the user to review them there. " +
   "Use list_weak_notes to spot leeches and hard cards, and set_visual_card to attach interactive 3D/2D memory cards with two-phase in-place reveal (validated locally before saving).";
 
 /** Who is calling: the agent's MCP clientInfo. */

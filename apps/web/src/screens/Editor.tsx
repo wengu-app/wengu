@@ -504,11 +504,11 @@ function ItemRow({ item, detail, decks, onChanged }: { item: ReviewItem; detail:
 
 // ------------------------------------------------------------------------------------------ preview
 
-function Preview({ detail, item }: { detail: KnowledgePointDetail; item: ReviewItem }) {
+export function Preview({ detail, item, initialSide = "question", className }: { detail: KnowledgePointDetail; item: ReviewItem; initialSide?: "question" | "answer"; className?: string }) {
   const app = useApp();
   const t = useT();
   const [ctl, setCtl] = useState<FrameController | null>(null);
-  const [side, setSide] = useState<"question" | "answer">("question");
+  const [side, setSide] = useState<"question" | "answer">(initialSide);
   const audio = useMemo(() => new AudioPlayer(app.media), [app.media]);
   const av = useRef<{ q: AvTag[]; a: AvTag[] }>({ q: [], a: [] });
   const onController = useCallback(
@@ -540,7 +540,7 @@ function Preview({ detail, item }: { detail: KnowledgePointDetail; item: ReviewI
     };
   }, [ctl, item, detail, side, app, t]);
   return (
-    <div className="preview">
+    <div className={`preview ${className ?? ""}`}>
       <div className="seg" role="tablist" aria-label={t("editor.preview")}>
         {(["question", "answer"] as const).map((s) => (
           <button key={s} type="button" role="tab" aria-selected={side === s} className={side === s ? "is-on" : ""} onClick={() => setSide(s)}>

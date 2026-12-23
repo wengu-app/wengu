@@ -12,6 +12,8 @@ export interface Toast {
   id: number;
   message: string;
   action?: { label: string; run: () => void };
+  /** A second button, shown before `action`. */
+  secondary?: { label: string; run: () => void };
 }
 
 export interface AppContextValue {
@@ -26,7 +28,7 @@ export interface AppContextValue {
   version: number;
   /** Call after any change to the collection. `structure`: note types or media may have changed too. */
   changed(structure?: boolean): Promise<void>;
-  toast(message: string, action?: Toast["action"]): void;
+  toast(message: string, action?: Toast["action"], secondary?: Toast["secondary"]): void;
   openImport(file?: File): void;
   openExport(deckId?: Id): void;
 }
@@ -89,7 +91,7 @@ export function AppProvider(props: {
   );
 
   const toast = useCallback(
-    (message: string, action?: Toast["action"]) => {
+    (message: string, action?: Toast["action"], secondary?: Toast["secondary"]) => {
       const id = nextToast.current++;
       const dismiss = () => {
         toastList.current = toastList.current.filter((x) => x.id !== id);
@@ -99,6 +101,7 @@ export function AppProvider(props: {
         id,
         message,
         ...(action ? { action: { label: action.label, run: () => (dismiss(), action.run()) } } : {}),
+        ...(secondary ? { secondary: { label: secondary.label, run: () => (dismiss(), secondary.run()) } } : {}),
       };
       toastList.current = [...toastList.current.slice(-2), t];
       propsRef.current.toasts(toastList.current);
@@ -143,7 +146,8 @@ export type Route =
   | { name: "browse"; deckId: Id | null; noteId: Id | null }
   | { name: "make"; deckId: Id | null }
   | { name: "stats" }
-  | { name: "settings" };
+  | { name: "settings" }
+  | { name: "agent-review" };
 
 export function parseRoute(hash: string): Route {
   const [path = "", query = ""] = hash.replace(/^#\/?/, "").split("?");
@@ -165,6 +169,8 @@ export function parseRoute(hash: string): Route {
       return { name: "stats" };
     case "settings":
       return { name: "settings" };
+    case "agent-review":
+      return { name: "agent-review" };
     default:
       return { name: "decks" };
   }
@@ -191,6 +197,8 @@ export function routeHash(r: Route): string {
       return "#/stats";
     case "settings":
       return "#/settings";
+    case "agent-review":
+      return "#/agent-review";
   }
 }
 
@@ -238,6 +246,7 @@ export function backLabel(t: Translate, welcome = false): string {
     case "stats": return to("nav.stats");
     case "settings": return to("nav.settings");
     case "review": return to("back.review");
+    case "agent-review": return to("agentReview.title");
   }
 }
 

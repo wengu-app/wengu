@@ -201,7 +201,7 @@ export function writeTags(e: Engine, kpId: number, tags: readonly string[], nowS
   }
 }
 
-function newItemsFor(e: Engine, kpId: number, nt: Notetype, ords: number[], deckId: number, nowSecs: number, undo: UndoRecorder): number[] {
+function newItemsFor(e: Engine, kpId: number, nt: Notetype, ords: number[], deckId: number, nowSecs: number, undo: UndoRecorder, suspended = false): number[] {
   const config = e.ankiConfig();
   let pos = typeof config["nextPos"] === "number" ? (config["nextPos"] as number) : 1;
   const maxNewDue = Number(e.db.value("SELECT coalesce(max(due), 0) FROM review_items WHERE type = 0") ?? 0);
@@ -219,7 +219,7 @@ function newItemsFor(e: Engine, kpId: number, nt: Notetype, ords: number[], deck
       mtime: nowSecs,
       usn: -1,
       type: 0,
-      queue: 0,
+      queue: suspended ? -1 : 0,
       due: pos,
       ivl: 0,
       factor: 0,
@@ -267,7 +267,7 @@ export function addKnowledgePoints(e: Engine, inputs: AddKnowledgePointInput[]):
       undo.kp(id);
       e.db.run(KP_INSERT, [...kpValues(row)]);
       writeTags(e, id, input.tags ?? [], nowSecs);
-      const itemIds = newItemsFor(e, id, nt, ords, input.deckId, nowSecs, undo);
+      const itemIds = newItemsFor(e, id, nt, ords, input.deckId, nowSecs, undo, input.suspended === true);
       return { id, itemIds };
     });
     e.touch();
@@ -297,12 +297,14 @@ export function updateKnowledgePoint(e: Engine, input: UpdateKnowledgePointInput
           nowSecs,
           kp.id,
         ]);
-        const existing = e.db.all<{ ord: number; deck_id: number }>("SELECT ord, deck_id FROM review_items WHERE kp_id = ? ORDER BY ord", [kp.id]);
+        const existing = e.db.all<{ ord: number; deck_id: number; queue: number }>("SELECT ord, deck_id, queue FROM review_items WHERE kp_id = ? ORDER BY ord", [kp.id]);
         const have = new Set(existing.map((r) => r.ord));
         const missing = cardOrdinalsForNote(nt, fields).filter((o) => !have.has(o));
         if (missing.length) {
           const deckId = existing[0]?.deck_id ?? e.createDeck("Default");
-          added = newItemsFor(e, kp.id, nt, missing, deckId, nowSecs, undo);
+          // A note whose cards are all suspended (e.g. waiting for review) stays out of study when it gains cards.
+          const suspended = existing.length > 0 && existing.every((r) => r.queue === -1);
+          added = newItemsFor(e, kp.id, nt, missing, deckId, nowSecs, undo, suspended);
         }
       }
     }

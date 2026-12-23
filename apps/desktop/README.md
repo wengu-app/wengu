@@ -129,8 +129,15 @@ the bundled executable and checks connectivity with list_decks. Disabling access
   open; otherwise the agent is told to open it.
 - Tools: `list_decks`, `list_note_types`, `search_notes`, `get_note`, `create_deck`, `add_notes`, `update_note`
   (definitions in `apps/web/src/agent/tools.ts`). Nothing can be deleted. `add_notes` adds a batch in one undo step
-  and tags every note `agent::<client name>`; the app shows a toast with Undo. Settings lists the agents that have
+  and tags every note `agent::<client name>`. Settings lists the agents that have
   connected (from the MCP `clientInfo`), with what they added and edited.
+- Pick first (挑卡; Settings → Agents → "Cards from agents", the default): `add_notes` adds the notes with their cards
+  suspended in the same undo step and answers `review: "pending"`. A missing deck is still created at once. The
+  app remembers the pending notes per device and library (`apps/web/src/lib/agentReview.ts`, not synced), shows a
+  count in the top bar and on the home page (with Keep all next to Pick cards), and the picking page
+  (`#/agent-review`) shows one card at a time: Keep (→ or Enter) unsuspends it, Discard (← or X) deletes the note,
+  Z undoes the last decision, and "Keep all" keeps the rest. "Keep all" in Settings restores the old behaviour: cards go straight into study and the toast offers
+  Undo for the batch.
 - No media yet: fields are HTML, and images from the web do not load (the card sandbox has no network).
 - A `wengu-mcp` process exits when its agent closes stdin or goes away.
 - Tested on Linux (`tests/agent.spec.ts`), Go unit tests (`apps/desktop/mcp`), and macOS with a packaged build

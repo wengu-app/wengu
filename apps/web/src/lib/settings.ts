@@ -23,6 +23,8 @@ export interface Settings {
   whyOpen: boolean;
   /** Desktop: local agents may read and write the collection through MCP. */
   agentAccess: boolean;
+  /** Desktop: notes an agent adds wait for the user's review ("ask") or go straight into study ("auto"). */
+  agentReview: "ask" | "auto";
 }
 
 const KEY = "wengu.settings.v1";
@@ -36,6 +38,7 @@ export const DEFAULT_SETTINGS: Settings = {
   collapsedDecks: {},
   whyOpen: false,
   agentAccess: false,
+  agentReview: "ask",
 };
 
 function load(): Settings {

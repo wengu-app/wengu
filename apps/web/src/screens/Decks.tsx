@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { DeckNode, Id } from "@wengu/core";
 
 import { StudyPlan } from "./StudyPlan.tsx";
+import { useKeepAll, usePending } from "../lib/agentReview.ts";
 import { navigate, routeHash, useApp, usePageScroll } from "../lib/app.tsx";
 import { formatNumber } from "../lib/format.ts";
 import { useLang, useT } from "../lib/i18n.ts";
@@ -83,6 +84,7 @@ export function Decks() {
   return (
     <div className="page page-home">
       {planning && <StudyPlan deck={planning} close={() => setPlanning(null)} />}
+      <ReviewNotice />
       <QueueSummary
         counts={totals}
         limited={limited}
@@ -298,5 +300,31 @@ function DeckRows(props: { deck: DeckNode; depth: number; onPlan(d: DeckNode): v
       </div>
       {hasKids && !collapsed && deck.children.map((c) => <DeckRows key={c.id} {...props} deck={c} depth={depth + 1} />)}
     </>
+  );
+}
+
+/** Agent cards waiting for review are not counted above; this says so and opens the review. */
+function ReviewNotice() {
+  const t = useT();
+  const lang = useLang();
+  const count = usePending().length;
+  const keepAll = useKeepAll();
+  if (!count) return null;
+  return (
+    <div className="ar-notice" data-testid="review-notice">
+      <span className="top-review-count" aria-hidden="true">{formatNumber(count, lang)}</span>
+      <span className="ar-notice-text">
+        <strong>{t("agentReview.badgeTitle", { n: count })}</strong>
+        <span>{t("agentReview.noticeHint")}</span>
+      </span>
+      <span className="ar-notice-acts">
+        <button type="button" className="btn btn-quiet btn-small" onClick={() => void keepAll()} data-testid="notice-keep-all">
+          {t("agentReview.keepAll")}
+        </button>
+        <a className="btn btn-ghost btn-small" href={routeHash({ name: "agent-review" })} data-testid="notice-open">
+          {t("agentReview.open")}<Icon name="chevronRight" size={16} />
+        </a>
+      </span>
+    </div>
   );
 }
