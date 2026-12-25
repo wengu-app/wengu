@@ -6,14 +6,43 @@
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 
-import type { DesktopCommand } from "../../web/src/lib/desktop.ts";
+import type { DesktopCommand, WenguDesktop } from "../../web/src/lib/desktop.ts";
 
 // The shell's URL: wengu://app in a packaged build, or the dev server it was started against.
 const allowed = (process.argv.find((a) => a.startsWith("--wengu-app-origin=")) ?? "").slice("--wengu-app-origin=".length);
 if (window.top === window && allowed && location.origin === allowed) {
   let subscription = 0;
+  // Keep large exports on Chromium's blob download path. Subscribe before the click,
+  // and correlate by blob URL so a cancelled save cannot complete a later attempt.
+  const mac: WenguDesktop["mac"] = process.platform === "darwin" ? {
+    systemLanguage: process.argv.includes("--wengu-lang=zh") ? "zh" : "en",
+    setMenu: state => ipcRenderer.send("wengu:menu", state),
+    confirm: (message, action, cancel) => ipcRenderer.invoke("wengu:confirm", message, action, cancel),
+    save: (url, name) => new Promise(resolve => {
+      if (!url.startsWith(`blob:${allowed}/`) || !name.endsWith(".apkg")) return resolve("interrupted");
+      const finish = (state: "completed" | "cancelled" | "interrupted") => {
+        clearTimeout(timer);
+        ipcRenderer.off("wengu:download", listener);
+        resolve(state);
+      };
+      const listener = (_: IpcRendererEvent, id: string, state: "started" | "completed" | "cancelled" | "interrupted") => {
+        if (url !== id) return;
+        if (state === "started") clearTimeout(timer);
+        else finish(state);
+      };
+      const timer = setTimeout(() => finish("interrupted"), 30_000);
+      ipcRenderer.on("wengu:download", listener);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      document.body.append(a);
+      a.click();
+      a.remove();
+    }),
+  } : undefined;
   contextBridge.exposeInMainWorld("wenguDesktop", {
     platform: process.platform,
+    ...(mac && { mac }),
     requestVoiceCapture() {
       if (!navigator.userActivation.isActive) throw new Error("Recording requires a user gesture");
       return ipcRenderer.invoke("wengu:voice");

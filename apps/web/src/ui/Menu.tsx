@@ -1,4 +1,5 @@
 /** A small dropdown menu: button + list of actions, keyboard navigable, closes on Escape / outside click. */
+import { macDesktop } from "../lib/desktop.ts";
 import { useEffect, useLayoutEffect, useId, useRef, useState, type ReactNode } from "react";
 
 export interface MenuItem {
@@ -7,6 +8,7 @@ export interface MenuItem {
   icon?: ReactNode;
   disabled?: boolean;
   hint?: string;
+  checked?: boolean;
 }
 
 export function Menu(props: { label: string; trigger: ReactNode; items: MenuItem[]; align?: "start" | "end"; className?: string }) {
@@ -14,6 +16,7 @@ export function Menu(props: { label: string; trigger: ReactNode; items: MenuItem
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const id = useId();
+  const openAtEnd = useRef(false);
 
   useLayoutEffect(() => {
     if (!open || !list.current || !root.current) return;
@@ -32,7 +35,9 @@ export function Menu(props: { label: string; trigger: ReactNode; items: MenuItem
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener("mousedown", onDown);
-    list.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    const buttons = list.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
+    buttons?.[openAtEnd.current ? buttons.length - 1 : 0]?.focus();
+    openAtEnd.current = false;
     return () => document.removeEventListener("mousedown", onDown);
   }, [open]);
 
@@ -45,6 +50,11 @@ export function Menu(props: { label: string; trigger: ReactNode; items: MenuItem
     }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
+      if (macDesktop && !open) {
+        openAtEnd.current = e.key === "ArrowUp";
+        setOpen(true);
+        return;
+      }
       const buttons = Array.from(list.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []);
       const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
       const next = buttons[(i + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length];
@@ -53,7 +63,10 @@ export function Menu(props: { label: string; trigger: ReactNode; items: MenuItem
   };
 
   return (
-    <div className={`menu ${props.className ?? ""}`} ref={root} onKeyDown={onKey}>
+    <div className={`menu ${props.className ?? ""}`} ref={root} onKeyDown={onKey}
+      onBlur={macDesktop ? e => {
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      } : undefined}>
       <button
         type="button"
         className="icon-btn menu-trigger"
@@ -72,13 +85,16 @@ export function Menu(props: { label: string; trigger: ReactNode; items: MenuItem
             <li key={it.label} role="none">
               <button
                 type="button"
-                role="menuitem"
+                role={it.checked === undefined ? "menuitem" : "menuitemradio"}
+                aria-checked={it.checked}
                 disabled={it.disabled}
                 onClick={() => {
+                  if (macDesktop) root.current?.querySelector<HTMLButtonElement>(".menu-trigger")?.focus();
                   setOpen(false);
                   it.onSelect();
                 }}
               >
+                {it.checked !== undefined && <i className="menu-check" aria-hidden="true">{it.checked ? "✓" : ""}</i>}
                 {it.icon}
                 <span>{it.label}</span>
                 {it.hint && <kbd>{it.hint}</kbd>}

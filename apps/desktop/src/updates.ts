@@ -72,13 +72,17 @@ export function startUpdates(getWindow: () => BrowserWindow | null, notify: (sta
     return pending;
   }
 
-  /** Help → Check for Updates: the same check, answered with a native dialog. */
-  async function checkFromMenu() {
+  /** Check for Updates: the same check, answered with a native dialog. */
+  async function checkFromMenu(zh = app.getLocale().startsWith("zh")) {
     const result = await check();
     const win = getWindow();
     if (!win || win.isDestroyed()) return;
-    const zh = app.getLocale().startsWith("zh");
-    if (result.status === "latest") await dialog.showMessageBox(win, { message: zh ? "当前已是最新版本。" : "Wengu is up to date." });
+    if (process.platform === "darwin" && result.status === "available") {
+      await dialog.showMessageBox(win, {
+        message: zh ? `有新版本 ${result.version}。` : `Wengu ${result.version} is available.`,
+        detail: zh ? "在“设置”中的“更新”里下载新版本。" : "Open Settings → Updates to download it.",
+      });
+    } else if (result.status === "latest") await dialog.showMessageBox(win, { message: zh ? "当前已是最新版本。" : "Wengu is up to date." });
     else if (result.status === "failed") await dialog.showMessageBox(win, { type: "error", message: zh ? "检查更新失败" : "Update check failed", detail: result.message });
   }
 

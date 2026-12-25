@@ -5,7 +5,7 @@
  * The shell sends commands from its native menu and from the OS (a `.apkg` opened with the app, dropped on its icon or
  * passed on the command line). The shell reads the file itself (native open dialog) and sends its bytes.
  */
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 
 import { syncRequest, watchRevisions, type AccountRequest, type Connection, type SyncRequest } from "./syncTransport.ts";
 import type { AgentCall, AgentReply } from "../agent/tools.ts";
@@ -22,10 +22,24 @@ export type UpdateCheck =
   | { status: "available"; version: string }
   | { status: "failed"; message: string };
 
-export type DesktopCommand = { type: "update"; state: UpdateState } | { type: "import"; file?: { name: string; bytes: Uint8Array } } | { type: "export" } | { type: "agent-call"; call: AgentCall };
+export type MacAction = "settings" | "newDeck" | "make" | "import" | "export" | "find" | "editNote" | "shortcuts";
+export interface MacMenuState {
+  lang: "en" | "zh";
+  blocked: boolean;
+  library: boolean;
+  canEdit: boolean;
+}
+
+export type DesktopCommand = { type: "menu"; action: MacAction } | { type: "update"; state: UpdateState } | { type: "import"; file?: { name: string; bytes: Uint8Array } } | { type: "export" } | { type: "agent-call"; call: AgentCall };
 
 export interface WenguDesktop {
   readonly platform: string;
+  readonly mac?: {
+    systemLanguage: "zh" | "en";
+    setMenu(state: MacMenuState): void;
+    confirm(message: string, action: string, cancel: string): Promise<boolean>;
+    save(url: string, name: string): Promise<"completed" | "cancelled" | "interrupted">;
+  };
   requestVoiceCapture(): Promise<void>;
   readonly account: (input: AccountRequest) => Promise<{ status: number; profile?: { email: string; space: string } }>;
   readonly sync: (request: SyncRequest) => ReturnType<typeof syncRequest>;
@@ -50,6 +64,8 @@ declare global {
 }
 
 const shell = typeof window !== "undefined" ? window.wenguDesktop : undefined;
+// A Mac browser, iPhone or iPad must never opt into Electron commands.
+export const macDesktop = shell?.platform === "darwin" ? shell.mac : undefined;
 export const host = {
   shell,
   watch(config: Connection, notify: (rev: number | null) => void) {
@@ -63,6 +79,40 @@ export const host = {
     return syncRequest(r);
   },
 };
+
+export function useMacAction(handle: (action: MacAction) => void) {
+  const dispatch = useEffectEvent(handle);
+  useEffect(() => {
+    if (!macDesktop) return;
+    return shell?.onCommand(c => {
+      if (c.type === "menu" && !document.querySelector("dialog[open]")) dispatch(c.action);
+    });
+  }, []);
+}
+
+export function useMacMenu(lang: "zh" | "en", library: boolean) {
+  useEffect(() => {
+    const mac = macDesktop;
+    if (!mac) return;
+    let last: MacMenuState | undefined;
+    const sync = () => {
+      const blocked = !!document.querySelector("dialog[open]");
+      const canEdit = !!document.querySelector('.review:is([data-phase="question"], [data-phase="answer"])');
+      if (last && last.blocked === blocked && last.canEdit === canEdit) return;
+      last = { lang, library, blocked, canEdit };
+      mac.setMenu(last);
+    };
+    // Dialogs may unmount while open. Observe both close and removal without
+    // resending the menu on every render or keystroke.
+    const observer = new MutationObserver(records => {
+      if (records.some(r => r.type === "attributes" || Array.from(r.removedNodes).some(n =>
+        n instanceof Element && (n.matches("dialog, .review") || n.querySelector("dialog, .review"))))) sync();
+    });
+    observer.observe(document.body, { attributes: true, attributeFilter: ["open", "data-phase"], childList: true, subtree: true });
+    sync();
+    return () => observer.disconnect();
+  }, [lang, library]);
+}
 
 export function useDesktopCommands(onImport: (file?: File) => void, onExport: () => void): void {
   useEffect(() => {

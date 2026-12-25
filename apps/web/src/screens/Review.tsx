@@ -1,4 +1,5 @@
 import { DesktopUpdate } from "../ui/DesktopUpdate.tsx";
+import { macDesktop, useMacAction } from "../lib/desktop.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Presentation, QueueCounts, Rating, RatingName, ReviewCard, Stats, StudyState, VisualPresentation } from "@wengu/core";
 import type { ShortcutKey } from "@wengu/runtime";
@@ -12,7 +13,7 @@ import { backLabel, navigate, useApp } from "../lib/app.tsx";
 import type { PreparedCard } from "../lib/cardPrep.ts";
 import { formatDuration, formatNumber, formatTime } from "../lib/format.ts";
 import { synchronize } from "../lib/sync.ts";
-import { undoLabelText, useLang, useT, type MessageKey } from "../lib/i18n.ts";
+import { opensDialog, undoLabelText, useLang, useT, type MessageKey } from "../lib/i18n.ts";
 import { AudioPlayer } from "../lib/media.ts";
 import { updateSettings, useSettings } from "../lib/settings.ts";
 import { compareAnswer } from "../lib/typeans.ts";
@@ -213,6 +214,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
   // ---------------------------------------------------------------------------------------- actions
 
   const reveal = useCallback(() => {
+    if (macDesktop && document.querySelector(".menu-list, .select-pop")) return;
     const v = viewRef.current;
     if (v.kind !== "card" || v.side !== "question") return;
     if (v.visual && !v.textFallback) {
@@ -384,8 +386,9 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
       const v = viewRef.current;
       const k = e.key;
       const mod = e.ctrlKey || e.metaKey;
+      if (macDesktop && document.querySelector(".menu-list, .select-pop")) return false;
       if (mod && !e.altKey && /^[1-7]$/.test(k)) return void setFlag(Number(k)), true;
-      if (mod && (k === "z" || k === "Z")) return void undo(), true;
+      if (mod && (k === "z" || k === "Z") && (!macDesktop || (e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey))) return void undo(), true;
       if (mod || e.altKey) return false;
       if (inFrameInput && k !== "Enter" && k !== "Escape") return false;
       switch (k) {
@@ -505,6 +508,10 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
   const remaining = counts ? counts.new + counts.learning + counts.review : 0;
   const progress = answered + remaining > 0 ? answered / (answered + remaining) : 0;
   const card = view.kind === "card" ? view.card : null;
+  useMacAction(action => {
+    if (action === "editNote" && card) setEditing(card.knowledgePoint.id);
+    if (action === "shortcuts") setHelpOpen(true);
+  });
   const destination = backLabel(t);
   const showingVisual = view.kind === "card" && Boolean(view.visual && !view.textFallback);
   const whyOpen = settings.whyOpen && view.kind === "card";
@@ -513,6 +520,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
   return (
     <div
       className={`review ${whyOpen ? "review-why" : ""} ${settings.showIntervals ? "" : "hide-intervals"}`}
+      data-mac={macDesktop ? "" : undefined}
       data-testid="review"
       data-phase={view.kind === "card" ? view.side : view.kind}
     >
@@ -561,10 +569,13 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
               label={t("review.flag")}
               trigger={<Icon name="flag" className={`flag-${view.card.item.flag}`} />}
               items={[1, 2, 3, 4, 5, 6, 7, 0].map((f) => ({
-                label: t(`flag.${f}` as MessageKey) + (view.card.item.flag === f && f ? " ✓" : ""),
+                label: t(`flag.${f}` as MessageKey) + (!macDesktop && view.card.item.flag === f && f ? " ✓" : ""),
+                checked: macDesktop ? view.card.item.flag === f : undefined,
                 icon: <span className={`flag-dot flag-bg-${f}`} />,
                 hint: f ? modKey(String(f)) : undefined,
-                onSelect: () => void setFlag(f || view.card.item.flag),
+                onSelect: () => {
+                  if (!macDesktop || f !== view.card.item.flag) void setFlag(f || view.card.item.flag);
+                },
               }))}
             />
             <button
@@ -590,7 +601,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
           trigger={<Icon name="more" />}
           items={[
             { label: t("review.undo"), hint: "Z", disabled: !((view.kind === "card" || view.kind === "done") && view.undoLabel), onSelect: () => void undo() },
-            { label: t("review.edit"), hint: "E", disabled: !card, onSelect: () => card && setEditing(card.knowledgePoint.id) },
+            { label: opensDialog(t("review.edit")), hint: "E", disabled: !card, onSelect: () => card && setEditing(card.knowledgePoint.id) },
             { label: t("review.suspend"), hint: "@", disabled: !card, onSelect: () => void act("suspend") },
             { label: t("review.bury"), hint: "-", disabled: !card, onSelect: () => void act("bury") },
             { label: t("review.replay"), hint: "R", disabled: view.kind !== "card" || !view.prepared || (!view.prepared.questionAv.length && !view.prepared.answerAv.length), onSelect: replay },

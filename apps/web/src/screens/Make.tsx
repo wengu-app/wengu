@@ -7,10 +7,10 @@ import type { DeckNode, Id, NoteType } from "@wengu/core";
 
 import { navigate, useApp } from "../lib/app.tsx";
 import { formatNumber } from "../lib/format.ts";
-import { useLang, useT } from "../lib/i18n.ts";
+import { confirmAction, useLang, useT } from "../lib/i18n.ts";
 import { cardCount, defaultPinnedIds, isBlank, isImageOcclusion, partitionNoteTypes, sides, transferFields } from "../lib/make.ts";
 import { Icon } from "../ui/Icon.tsx";
-import { modKey } from "../ui/Shortcuts.tsx";
+import { clozeKey, modKey } from "../ui/Shortcuts.tsx";
 import { PageHead } from "../ui/PageHead.tsx";
 import { deckOptions, Select } from "../ui/Select.tsx";
 import { CreateDeckButton } from "./DeckNameDialog.tsx";
@@ -137,8 +137,8 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
     else drafts.cards.delete(initialDeckId);
   }, [nt, writing, deckId, fields, tags, tagDraft, initialDeckId, drafts]);
 
-  const discard = () => {
-    if (!confirm(t("editor.leaveUnsaved"))) return;
+  const discard = async () => {
+    if (!await confirmAction(t, "editor.leaveUnsaved", "action.discard")) return;
     setFields(fields.map(() => ""));
     setTags([]);
     setTagDraft("");
@@ -347,7 +347,7 @@ export function Make({ initialDeckId }: { initialDeckId: Id | null }) {
               <>
                 <div className={`make-sides ${layout.back.length ? "" : "is-single"}`}>
                   <section className="make-side" aria-label={t("make.front")}>
-                    {nt.kind === "cloze" && <p className="small muted">{t("make.clozeHint")}</p>}
+                    {nt.kind === "cloze" && <p className="small muted">{t("make.clozeHint", { shortcut: clozeKey })}</p>}
                     <div className="make-fields">{layout.front.map((i, k) => field(i, "front", k === 0))}</div>
                   </section>
 

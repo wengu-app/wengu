@@ -7,11 +7,12 @@ import type { Id, WenguClient } from "@wengu/core";
 
 import { AppProvider, backLabel, currentPage, goBack, makeTarget, navigate, parseRoute, routeHash, useApp, useRoute, type Route, type Toast } from "./lib/app.tsx";
 import { useAgentBridge } from "./lib/agents.ts";
-import { host, useDesktopCommands } from "./lib/desktop.ts";
-import { useT, type MessageKey } from "./lib/i18n.ts";
+import { macDesktop, host, useDesktopCommands, useMacAction, useMacMenu } from "./lib/desktop.ts";
+import { useLang, useT, type MessageKey } from "./lib/i18n.ts";
 import { usePending } from "./lib/agentReview.ts";
 import { AgentReview } from "./screens/AgentReview.tsx";
 import { Browse } from "./screens/Browse.tsx";
+import { DeckNameDialog } from "./screens/DeckNameDialog.tsx";
 import { DeckPage } from "./screens/DeckPage.tsx";
 import { Decks } from "./screens/Decks.tsx";
 import { ExportDialog } from "./screens/ExportDialog.tsx";
@@ -73,9 +74,13 @@ function AgentBridge() {
   return null;
 }
 
+const createDeck = { kind: "create" } as const;
+
 function Shell() {
   const route = useRoute();
-  const { info } = useApp();
+  const { info, db, changed } = useApp();
+  const [creating, setCreating] = useState(false);
+  const findPending = useRef(false);
   const t = useT();
   const empty = info.counts.knowledgePoints === 0 && info.counts.decks === 0;
   const [helpOpen, setHelpOpen] = useState(false);
@@ -102,6 +107,35 @@ function Shell() {
     return { name: "make", deckId: current.name === "deck" ? current.deckId : makeTarget.deckId };
   };
   const make = routeHash(makeRoute());
+  const lang = useLang();
+  useMacMenu(lang, !gate && !focus);
+  const focusSearch = () => {
+    const input = document.querySelector<HTMLInputElement>('[data-testid="browse-search"]');
+    if (!input?.getClientRects().length) return false;
+    input.focus();
+    input.select();
+    return true;
+  };
+  useMacAction(action => {
+    switch (action) {
+      case "settings": navigate({ name: "settings" }); break;
+      case "newDeck": setCreating(true); break;
+      case "make": if (route.name !== "make") navigate(makeRoute()); break;
+      case "shortcuts": if (!focus) setHelpOpen(true); break;
+      case "find":
+        if (route.name === "browse" && focusSearch()) break;
+        // A note occupies the whole pane in a narrow window. Reopen its list first.
+        findPending.current = true;
+        navigate({ name: "browse", deckId: route.name === "browse" ? route.deckId : null, noteId: null });
+        break;
+    }
+  });
+  useLayoutEffect(() => {
+    if (route.name === "browse" && findPending.current) {
+      findPending.current = false;
+      focusSearch();
+    }
+  }, [route]);
   useLayoutEffect(() => {
     const main = document.getElementById("main");
     if (main && !currentPage().top) main.scrollTop = 0;
@@ -183,7 +217,7 @@ function Shell() {
               {route.name !== "agent-review" && <ReviewBadge />}
               <DesktopUpdate />
               <a className="icon-btn top-link" aria-current={route.name === "settings" ? "page" : undefined}
-                href="#/settings" aria-label={t("nav.settings")} title={t("nav.settings")}><Icon name="settings" size={20} /></a>
+                href="#/settings" aria-label={t("nav.settings")} title={macDesktop ? `${t("nav.settings")} (⌘,)` : t("nav.settings")}><Icon name="settings" size={20} /></a>
             </div>}
           </nav>
         </header>
@@ -192,6 +226,12 @@ function Shell() {
         {signIn ? <Account /> : gate ? <Welcome first={first} server={server} chooseLocal={chooseLocal} /> :
           <Screen route={route} empty={empty} />}
       </main>
+      {creating && <DeckNameDialog state={createDeck} onClose={() => setCreating(false)} onSubmit={async name => {
+        const deckId = await db.createDeck(name);
+        setCreating(false);
+        await changed();
+        navigate({ name: "deck", deckId });
+      }} />}
       {helpOpen && <ShortcutsDialog open onClose={() => setHelpOpen(false)} />}
     </div>
   );

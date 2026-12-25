@@ -20,7 +20,8 @@ import { accountCookie, accountRequest } from "./account.ts";
 import type { AccountRequest } from "../../web/src/lib/syncTransport.ts";
 import { AgentBridge } from "./agentBridge.ts";
 import type { AgentAnswer, AgentCall, AgentReply } from "../../web/src/agent/tools.ts";
-import type { UpdateCheck } from "../../web/src/lib/desktop.ts";
+import { macAvailability, macMenu } from "./macMenu.ts";
+import type { MacAction, MacMenuState, UpdateCheck } from "../../web/src/lib/desktop.ts";
 import { applyCommandLineHardening, hardenSession, hardenWebContents, isAppUrl, requestVoiceCapture, type AppOrigins } from "./security.ts";
 import { watchCardFrames } from "./frameWatchdog.ts";
 import { initialBounds, loadWindowState, MIN_SIZE, trackWindowState } from "./windowState.ts";
@@ -70,6 +71,26 @@ function main(): void {
   let win: BrowserWindow | null = null;
   let updates: ReturnType<typeof import("./updates.ts").startUpdates> | undefined;
   let rendererReady = false;
+  const mac = process.platform === "darwin";
+  let systemLanguage: "en" | "zh" = "en";
+  let menuState: MacMenuState = { lang: "en", blocked: true, library: false, canEdit: false };
+  const chinese = () => mac && menuState.lang === "zh";
+  let choosing = false;
+  let reading = false;
+  let checking = false;
+  function availability() {
+    const phase = updates?.state.phase;
+    const busy = checking || phase === "downloading" || phase === "ready" || phase === "installing";
+    return macAvailability(menuState, rendererReady && !choosing && !reading, busy);
+  }
+  function refreshMenu() {
+    if (!mac) return;
+    const menu = Menu.getApplicationMenu();
+    for (const [id, enabled] of Object.entries(availability())) {
+      const item = menu?.getMenuItemById(id);
+      if (item && item.enabled !== enabled) item.enabled = enabled;
+    }
+  }
   const pending: string[] = [];
 
   /** `.apkg`/`.colpkg` paths in a command line (first launch or a second instance). */
@@ -89,16 +110,24 @@ function main(): void {
   const send = (command: unknown) => win?.webContents.send("wengu:command", command);
 
   async function importPath(file: string): Promise<void> {
+    reading = true;
+    refreshMenu();
     try {
       const bytes = await readFile(file);
+      // Do not dispatch a second Finder open before the first dialog mounts.
+      if (mac) menuState.blocked = true;
       send({ type: "import", file: { name: path.basename(file), bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) } });
     } catch (e) {
-      if (win) void dialog.showMessageBox(win, { type: "error", message: `Could not read ${path.basename(file)}`, detail: String(e) });
+      if (win) void dialog.showMessageBox(win, { type: "error", message: chinese() ? `无法读取“${path.basename(file)}”` : `Could not read ${path.basename(file)}`, detail: String(e) });
+    } finally {
+      reading = false;
+      refreshMenu();
+      if (mac) flush();
     }
   }
 
   function flush(): void {
-    if (!rendererReady || !win) return;
+    if (!rendererReady || !win || (mac && (reading || menuState.blocked))) return;
     // One import at a time: the app shows one import dialog. Extra files opened at once are ignored.
     const next = pending.shift();
     pending.length = 0;
@@ -136,6 +165,24 @@ function main(): void {
     const main = win?.webContents.mainFrame;
     return !!win && !!f && !!main && e.sender === win.webContents && f.processId === main.processId && f.routingId === main.routingId && isAppUrl(f.url, origins);
   };
+  if (mac) {
+    ipcMain.on("wengu:menu", (e, next: MacMenuState) => {
+      if (!fromApp(e) || !next || (next.lang !== "zh" && next.lang !== "en") ||
+        [next.library, next.blocked, next.canEdit].some(v => typeof v !== "boolean")) return;
+      const rebuild = menuState.lang !== next.lang;
+      menuState = next;
+      if (rebuild) buildMenu();
+      refreshMenu();
+      flush();
+    });
+    ipcMain.handle("wengu:confirm", async (e, message: string, action: string, cancel: string) => {
+      if (!fromApp(e) || !win || ![message, action, cancel].every(s => typeof s === "string" && s.length > 0)) return false;
+      const result = await dialog.showMessageBox(win, {
+        type: "question", message, buttons: [cancel, action], defaultId: 0, cancelId: 0, noLink: true,
+      });
+      return result.response === 1;
+    });
+  }
   ipcMain.handle("wengu:voice", (e) => {
     if (!fromApp(e)) throw new Error("Only the editor can record audio");
     requestVoiceCapture(e.sender);
@@ -222,6 +269,7 @@ function main(): void {
     debug(`ready from ${e.senderFrame?.url} accepted=${fromApp(e)}`);
     if (!fromApp(e)) return;
     rendererReady = true;
+    refreshMenu();
     if (updates) send({ type: "update", state: updates.state });
     flush();
   });
@@ -229,28 +277,59 @@ function main(): void {
   async function chooseImport(): Promise<void> {
     if (!win) return;
     const r = await dialog.showOpenDialog(win, {
-      title: "Import",
+      title: chinese() ? "导入" : "Import",
       properties: ["openFile"],
       filters: [
-        { name: "Anki deck package", extensions: ["apkg", "colpkg"] },
-        { name: "All files", extensions: ["*"] },
+        { name: chinese() ? "Anki 卡组包" : "Anki deck package", extensions: ["apkg", "colpkg"] },
+        { name: chinese() ? "所有文件" : "All files", extensions: ["*"] },
       ],
     });
     if (!r.canceled && r.filePaths[0]) openFiles([r.filePaths[0]]);
   }
 
   function buildMenu(): void {
-    const isMac = process.platform === "darwin";
+    if (mac) {
+      const command = async (action: MacAction) => {
+        if (!availability()[action]) return;
+        if (action === "import") {
+          choosing = true;
+          refreshMenu();
+          try { await chooseImport(); }
+          finally { choosing = false; refreshMenu(); }
+        } else send(action === "export" ? { type: "export" } : { type: "menu", action });
+      };
+      const check = async () => {
+        if (!availability().check) return;
+        checking = true;
+        refreshMenu();
+        try { await updates?.checkFromMenu(chinese()); }
+        finally { checking = false; refreshMenu(); }
+      };
+      Menu.setApplicationMenu(Menu.buildFromTemplate(macMenu(chinese(), {
+        name: DISPLAY_NAME, dev: !app.isPackaged, zoom, command, check: updates ? check : undefined,
+        help: () => {
+          if (!win) return;
+          void dialog.showMessageBox(win, {
+            message: chinese() ? "开始使用温故" : "Get Started with Wengu",
+            detail: chinese()
+              ? "在“文件”里新建卡组并制卡，或导入 Anki 卡组。\n\n从卡组页开始学习。按空格显示答案，再按 1 到 4 评分。温故会根据评分安排下次复习。\n\n按 ⌘F 查找笔记。要备份卡片和复习记录，请从“文件”菜单选择“导出…”。"
+              : "Use File to create a deck and add cards, or import an Anki deck.\n\nStart studying from Decks. Press Space to reveal the answer, then 1–4 to rate it. Your rating determines the next review.\n\nPress ⌘F to find notes. To back up cards and review history, choose File → Export…",
+          });
+        },
+        website: () => void shell.openExternal(WEBSITE),
+      })));
+      refreshMenu();
+      return;
+    }
     const dev = !app.isPackaged;
     const template: MenuItemConstructorOptions[] = [
-      ...(isMac ? [{ role: "appMenu" as const }] : []),
       {
         label: "&File",
         submenu: [
           { id: "import", label: "&Import…", accelerator: "CmdOrCtrl+O", click: () => void chooseImport() },
           { id: "export", label: "&Export…", accelerator: "CmdOrCtrl+Shift+E", click: () => send({ type: "export" }) },
           { type: "separator" },
-          isMac ? { role: "close" } : { role: "quit" },
+          { role: "quit" },
         ],
       },
       { role: "editMenu" },
@@ -276,7 +355,7 @@ function main(): void {
         submenu: [
           ...(updates ? [{ label: app.getLocale().startsWith("zh") ? "检查更新…" : "Check for Updates…", click: () => void updates?.checkFromMenu() }] : []),
           { label: "wengu.dev", click: () => void shell.openExternal(WEBSITE) },
-          ...(isMac ? [] : [{ role: "about" as const }]),
+          { role: "about" },
         ],
       },
     ];
@@ -318,7 +397,7 @@ function main(): void {
       ...(process.platform === "linux" ? { icon: path.join(__dirname, "../resources/icons/512x512.png") } : {}),
       webPreferences: {
         preload: path.join(__dirname, "preload.cjs"),
-        additionalArguments: [`--wengu-app-origin=${devUrl ? devUrl.origin : APP_ORIGIN}`, `--wengu-version=${app.getVersion()}`],
+        additionalArguments: [...(mac ? [`--wengu-lang=${systemLanguage}`] : []), `--wengu-app-origin=${devUrl ? devUrl.origin : APP_ORIGIN}`, `--wengu-version=${app.getVersion()}`],
         contextIsolation: true,
         sandbox: true,
         nodeIntegration: false,
@@ -351,12 +430,15 @@ function main(): void {
       if (details.isMainFrame && !details.isSameDocument) {
         stopWatch?.();
         rendererReady = false;
+        menuState.blocked = true;
+        refreshMenu();
         failCalls("Wengu reloaded; try again.");
       }
     });
     wc.on("render-process-gone", () => {
       stopWatch?.();
       rendererReady = false;
+      refreshMenu();
       failCalls("Wengu's window stopped; try again.");
     });
     // Chromium keeps the zoom level per origin across reloads, and macOS resets the buttons after full screen.
@@ -421,15 +503,20 @@ function main(): void {
   });
 
   app.whenReady().then(async () => {
+    if (mac) {
+      const preferred = app.getPreferredSystemLanguages().find(l => /^(zh|en)\b/i.test(l));
+      systemLanguage = /^zh/i.test(preferred ?? app.getLocale()) ? "zh" : "en";
+      menuState.lang = systemLanguage;
+    }
     app.setAboutPanelOptions({ applicationName: DISPLAY_NAME, applicationVersion: app.getVersion(), website: WEBSITE, copyright: "AGPL-3.0-or-later" });
     if (!devUrl) handleAppScheme(webRoot);
-    app.on("session-created", (ses) => void hardenSession(ses, origins));
-    await hardenSession(session.defaultSession, origins);
+    app.on("session-created", (ses) => void hardenSession(ses, origins, chinese));
+    await hardenSession(session.defaultSession, origins, chinese);
     // Every web contents (our window, and anything that should never exist: webviews, popups) gets the same policy.
     app.on("web-contents-created", (_e, contents) => hardenWebContents(contents, origins));
     if (app.isPackaged && existsSync(path.join(process.resourcesPath, "app-update.yml"))) {
       const { startUpdates } = await import("./updates.ts");
-      updates = startUpdates(() => win, state => send({ type: "update", state }));
+      updates = startUpdates(() => win, state => { send({ type: "update", state }); refreshMenu(); });
     }
     buildMenu();
     createWindow();

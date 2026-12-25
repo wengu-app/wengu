@@ -5,7 +5,7 @@ import { StudyPlan } from "./StudyPlan.tsx";
 import { useKeepAll, usePending } from "../lib/agentReview.ts";
 import { navigate, routeHash, useApp, usePageScroll } from "../lib/app.tsx";
 import { formatNumber } from "../lib/format.ts";
-import { useLang, useT } from "../lib/i18n.ts";
+import { opensDialog, useLang, useT } from "../lib/i18n.ts";
 import { updateSettings, useSettings } from "../lib/settings.ts";
 import { DeckNameDialog } from "./DeckNameDialog.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -291,8 +291,8 @@ function DeckRows(props: { deck: DeckNode; depth: number; onPlan(d: DeckNode): v
             items={[
               { label: t("decks.study"), onSelect: () => navigate({ name: "review", deckId: deck.id }) },
               { label: t("decks.browse"), onSelect: () => navigate({ name: "browse", deckId: deck.id, noteId: null }) },
-              ...(deck.plan ? [{ label: t("plan.title"), onSelect: () => props.onPlan(deck) }] : []),
-              { label: t("common.rename"), onSelect: () => props.onRename(deck) },
+              ...(deck.plan ? [{ label: opensDialog(t("plan.title")), onSelect: () => props.onPlan(deck) }] : []),
+              { label: opensDialog(t("common.rename")), onSelect: () => props.onRename(deck) },
               { label: t("decks.export"), onSelect: () => props.onExport(deck.id) },
             ]}
           />

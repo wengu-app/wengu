@@ -3,7 +3,7 @@ import { connectWengu } from "@wengu/core";
 import { accounts, hosted, profile } from "../lib/account.ts";
 import { navigate, useApp } from "../lib/app.tsx";
 import { host } from "../lib/desktop.ts";
-import { useT } from "../lib/i18n.ts";
+import { confirmAction, opensDialog, useT } from "../lib/i18n.ts";
 import { checkEmptyAccount, synchronize, useSyncState } from "../lib/sync.ts";
 import { serverOrigin } from "../lib/syncTransport.ts";
 import { Dialog } from "../ui/Dialog.tsx";
@@ -50,7 +50,7 @@ function CopyLocal() {
   const n = Number(localStorage.getItem("wengu.localCount"));
   if (n <= 0 || rev !== 0 || !profile) return null;
   async function copy() {
-    if (!window.confirm(t("start.confirm"))) return;
+    if (!await confirmAction(t, "start.confirm", "action.copy")) return;
     setCopying(true);
     const worker = new Worker(new URL("../db.worker.ts", import.meta.url), { type: "module" });
     try {
@@ -115,7 +115,7 @@ export function Welcome({ first = false, server = false, chooseLocal }: {
           <Choice primary icon="edit" id="welcome-create-deck" title={t("start.make")} hint={t("start.makeHint")} action={() => setCreating(true)} />
           <Choice icon="import" title={t("start.import")} hint={t("start.importHint")} action={() => openImport()} />
           {!config && <a className="start-link" href={accounts ? "#/login" : "#/server"}>{t("start.existing")}</a>}
-          {host.shell?.agent && <button className="start-link" onClick={() => setSetup(true)}>{t("start.agent")}</button>}
+          {host.shell?.agent && <button className="start-link" onClick={() => setSetup(true)}>{opensDialog(t("start.agent"))}</button>}
           <DeckNameDialog state={creating ? create : null} onClose={() => setCreating(false)} onSubmit={async name => {
             const deckId = await db.createDeck(name);
             setCreating(false);

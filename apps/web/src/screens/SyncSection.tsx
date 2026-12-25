@@ -3,7 +3,7 @@ import { useState } from "react";
 import { accounts, auth, hosted, profile, switchProfile } from "../lib/account.ts";
 import { useApp } from "../lib/app.tsx";
 import { host } from "../lib/desktop.ts";
-import { useT } from "../lib/i18n.ts";
+import { confirmAction, useT } from "../lib/i18n.ts";
 import { disconnect, synchronize, useSyncState } from "../lib/sync.ts";
 import { serverOrigin } from "../lib/syncTransport.ts";
 
@@ -23,7 +23,7 @@ export function SyncSection({ welcome = false }: { welcome?: boolean }) {
       setLeaving(true);
       setLogoutError(false);
       try {
-        if (!await synchronize(db, changed) && !window.confirm(t("account.pending"))) return;
+        if (!await synchronize(db, changed) && !await confirmAction(t, "account.pending", "account.logout")) return;
         const result = await auth("logout", {});
         if (!result.ok) throw new Error("Sign out failed");
         switchProfile(null);

@@ -2,9 +2,14 @@
  * UI strings in Chinese and English. A small typed dictionary: `zh` must have every key of `en` (checked by the
  * compiler). Placeholders are `{name}`. Counted nouns use `{n:one|many}`.
  */
+import { macDesktop } from "./desktop.ts";
 import { useSettings, type LangPref } from "./settings.ts";
 
 const en = {
+  "action.discard": "Discard",
+  "action.copy": "Copy",
+  "action.replace": "Replace",
+  "export.interrupted": "The file couldn’t be saved. Try another location.",
   "settings.cardSize": "Card text size",
   "settings.regular": "Default",
   "settings.large": "Large",
@@ -683,6 +688,10 @@ const en = {
 export type MessageKey = keyof typeof en;
 
 const zh: Record<MessageKey, string> = {
+  "action.discard": "放弃",
+  "action.copy": "复制",
+  "action.replace": "替换",
+  "export.interrupted": "文件未能保存，请尝试其他位置。",
   "settings.cardSize": "卡片字号",
   "settings.regular": "标准",
   "settings.large": "大",
@@ -1361,8 +1370,128 @@ const zh: Record<MessageKey, string> = {
 export type Lang = "zh" | "en";
 export const DICTS: Record<Lang, Record<MessageKey, string>> = { en, zh };
 
+// Only overrides for the native Mac shell. Shared dialog titles and submit
+// labels stay unpunctuated. Use opensDialog at their initiating controls.
+const macLabels: Record<Lang, Partial<Record<MessageKey, string>>> = {
+  zh: {
+    "settings.language.system": "跟随系统",
+    "settings.keysOpen": "查看快捷键",
+    "start.make": "制作第一张卡…",
+    "start.import": "导入 Anki 卡组…",
+    "start.copy": "复制本机的 {n} 张卡片到账号…",
+    "start.localExport": "导出备份…",
+    "nav.import": "导入…",
+    "nav.export": "导出…",
+    "decks.create": "新建卡组…",
+    "decks.export": "导出此卡组…",
+    "review.edit": "编辑笔记",
+    "keys.edit": "编辑笔记",
+    "editor.discard": "放弃修改…",
+    "make.discard": "放弃草稿…",
+    "make.clozeHint": "选中文字，按 {shortcut} 挖空",
+    "editor.image": "选择图片…",
+    "audio.label": "添加音频…",
+    "audio.upload": "选择音频文件…",
+    "audio.hint": "可以直接录音，或选择 MP3、M4A、WAV 等音频文件。单个文件最多 {n} MB。",
+    "audio.denied": "请在“系统设置”→“隐私与安全性”→“麦克风”中允许温故访问麦克风。",
+    "audio.unavailable": "当前无法录音，可以选择本机音频文件。",
+    "import.start": "查看卡组",
+    "import.another": "再导入一个…",
+    "export.go": "导出 .apkg…",
+    "export.again": "再次保存…",
+    "agentReview.reject": "删除笔记",
+  },
+  en: {
+    "nav.make": "Add Cards",
+    "make.title": "Add Cards",
+    "make.submit": "Add Card",
+    "common.retry": "Try Again",
+    "deck.study": "Study Now",
+    "decks.studyAll": "Study All Decks",
+    "review.show": "Show Answer",
+    "review.backToDecks": "View All Decks",
+    "review.visual.toText": "Text View",
+    "review.visual.toVisual": "Visual View",
+    "review.elsewhere": "Continue Studying · {n}",
+    "audio.record": "Start Recording",
+    "audio.stop": "Stop Recording",
+    "audio.insert": "Insert Audio",
+    "audio.chooseAgain": "Choose Again",
+    "plan.reset": "Use Daily Limits",
+    "settings.agents.copy": "Copy Prompt",
+    "settings.agents.forget": "Clear This List",
+    "agentReview.acceptAll": "Keep All {n}",
+    "agentReview.keepAll": "Keep All",
+    "agentReview.open": "Pick Cards",
+    "start.login": "Sign In or Register",
+    "start.local": "Use on This Device Only",
+    "account.login": "Sign In",
+    "account.signup": "Sign Up for Free",
+    "sync.now": "Sync Now",
+    "sync.connect": "Connect and Sync",
+    "start.send": "Connect and Upload Local Decks",
+    "browse.clear": "Clear Filters",
+    "settings.language.system": "Match the System",
+    "settings.theme.system": "Match the System",
+    "settings.keysOpen": "Show Shortcuts",
+    "settings.updates.check": "Check for Updates",
+    "update.available": "Download Update",
+    "update.error": "Retry Update",
+    "update.ready": "Restart to Update",
+    "start.make": "Make Your First Card…",
+    "start.import": "Import Anki Deck…",
+    "start.agent": "Connect an Agent",
+    "start.copy": "Copy {n} {n:Local Card|Local Cards} to This Account…",
+    "start.localExport": "Export Backup…",
+    "nav.import": "Import…",
+    "nav.export": "Export…",
+    "decks.create": "New Deck…",
+    "decks.createTitle": "New Deck",
+    "decks.renameTitle": "Rename Deck",
+    "decks.study": "Study Now",
+    "decks.browse": "Browse Notes",
+    "decks.export": "Export This Deck…",
+    "deck.delete": "Delete Deck",
+    "plan.title": "Study Plan",
+    "review.edit": "Edit Note",
+    "review.suspend": "Suspend Card",
+    "review.bury": "Bury Until Tomorrow",
+    "review.replay": "Replay Audio",
+    "review.showIntervals": "Show Next Intervals",
+    "review.hideIntervals": "Hide Next Intervals",
+    "review.shortcuts": "Keyboard Shortcuts",
+    "keys.title": "Keyboard Shortcuts",
+    "keys.edit": "Edit note",
+    "flag.0": "No Flag",
+    "editor.deleteNote": "Delete Note",
+    "editor.discard": "Discard Changes…",
+    "make.discard": "Discard Draft…",
+    "make.clozeHint": "Select text and press {shortcut} to create a cloze deletion",
+    "editor.image": "Choose Image…",
+    "audio.add": "Add Audio",
+    "audio.label": "Add Audio…",
+    "audio.upload": "Choose Audio File…",
+    "audio.denied": "Allow Wengu to use your microphone in System Settings → Privacy & Security → Microphone.",
+    "audio.unavailable": "Recording is unavailable. Choose an audio file on your Mac.",
+    "import.start": "View Decks",
+    "import.another": "Import Another…",
+    "export.go": "Export .apkg…",
+    "export.again": "Save Again…",
+    "agentReview.reject": "Delete Note",
+    "account.logout": "Sign Out",
+  },
+};
+
+export function confirmAction(t: Translate, message: MessageKey, action: MessageKey) {
+  if (!macDesktop) return window.confirm(t(message));
+  return macDesktop.confirm(t(message), t(action), t("common.cancel"));
+}
+
+export const opensDialog = (label: string) => macDesktop ? label + "…" : label;
+
 export function resolveLang(pref: LangPref): Lang {
   if (pref !== "system") return pref;
+  if (macDesktop) return macDesktop.systemLanguage;
   const langs = typeof navigator !== "undefined" ? (navigator.languages ?? [navigator.language]) : [];
   for (const l of langs) {
     if (/^zh\b/i.test(l)) return "zh";
@@ -1374,7 +1503,7 @@ export function resolveLang(pref: LangPref): Lang {
 export type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
 
 export function translator(lang: Lang): Translate {
-  const dict = DICTS[lang];
+  const dict = macDesktop ? { ...DICTS[lang], ...macLabels[lang] } : DICTS[lang];
   return (key, params) => {
     const s = dict[key] ?? en[key] ?? key;
     if (!params) return s;

@@ -56,7 +56,7 @@ export function requestVoiceCapture(wc: WebContents) {
 }
 
 /** Session-wide policy. Must run after `app` is ready, before any page loads. */
-export async function hardenSession(ses: Session, origins: AppOrigins): Promise<void> {
+export async function hardenSession(ses: Session, origins: AppOrigins, chinese = () => false): Promise<void> {
   ses.setPermissionRequestHandler((wc, permission, callback, details) => {
     if (permission === "media" && details.isMainFrame && isAppUrl(details.requestingUrl, origins)
       && "mediaTypes" in details && details.mediaTypes?.length === 1 && details.mediaTypes[0] === "audio"
@@ -116,7 +116,7 @@ export async function hardenSession(ses: Session, origins: AppOrigins): Promise<
   await ses.closeAllConnections();
 
   // Downloads: only the app's own exports (blob: URLs it created). Nothing from the card frame or elsewhere.
-  ses.on("will-download", (event, item) => {
+  ses.on("will-download", (event, item, contents) => {
     const url = item.getURL();
     if (process.env.WENGU_DEBUG === "1") console.log(`[wengu] download ${url} ${item.getFilename()}`);
     const ok = url.startsWith(`blob:${origins.app}/`) || (origins.dev !== null && url.startsWith(`blob:${origins.dev}/`));
@@ -125,12 +125,18 @@ export async function hardenSession(ses: Session, origins: AppOrigins): Promise<
       return;
     }
     const name = item.getFilename().replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_") || "wengu.apkg";
+    if (process.platform === "darwin" && contents && !contents.isDestroyed()) {
+      contents.send("wengu:download", url, "started");
+      item.once("done", (_event, state) => {
+        if (!contents.isDestroyed()) contents.send("wengu:download", url, state);
+      });
+    }
     const dir = process.env.WENGU_DOWNLOAD_DIR;
     if (dir) item.setSavePath(`${dir.replace(/[\\/]+$/, "")}/${name}`);
     else
       item.setSaveDialogOptions({
         defaultPath: `${app.getPath("downloads")}/${name}`,
-        filters: name.toLowerCase().endsWith(".apkg") ? [{ name: "Anki deck package", extensions: ["apkg"] }] : [],
+        filters: name.toLowerCase().endsWith(".apkg") ? [{ name: chinese() ? "Anki 卡组包" : "Anki deck package", extensions: ["apkg"] }] : [],
       });
   });
 }

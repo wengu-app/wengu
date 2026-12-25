@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { DeckNode, ExportOptions, Id } from "@wengu/core";
 
+import { macDesktop } from "../lib/desktop.ts";
 import { useApp } from "../lib/app.tsx";
 import { formatBytes } from "../lib/format.ts";
 import { useLang, useT } from "../lib/i18n.ts";
@@ -53,6 +54,23 @@ export function ExportDialog(props: { open: boolean; deckId: Id | null; onClose(
     });
   }, [props.open, props.deckId, db]);
 
+  const save = async (blob: Blob, name: string) => {
+    if (macDesktop) {
+      const url = URL.createObjectURL(blob);
+      setState({ kind: "working" });
+      try {
+        const result = await macDesktop.save(url, name);
+        if (result === "cancelled") return setState({ kind: "form" });
+        if (result !== "completed") throw new Error(t("export.interrupted"));
+      } catch {
+        return setState({ kind: "error", message: t("export.interrupted") });
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    } else download(blob, name);
+    setState({ kind: "done", blob, name });
+  };
+
   const run = async () => {
     setState({ kind: "working" });
     try {
@@ -60,8 +78,7 @@ export function ExportDialog(props: { open: boolean; deckId: Id | null; onClose(
       if (scope === "deck" && deckId !== null) options.deckId = deckId;
       const blob = typeof db.exportApkgFile === "function" ? await db.exportApkgFile(options) : new Blob([(await db.exportApkg(options)) as BlobPart]);
       const name = fileName(scope === "deck" ? decks.find((d) => d.id === deckId) : undefined);
-      download(blob, name);
-      setState({ kind: "done", blob, name });
+      await save(blob, name);
     } catch (e) {
       setState({ kind: "error", message: e instanceof Error ? e.message : String(e) });
     }
@@ -78,7 +95,7 @@ export function ExportDialog(props: { open: boolean; deckId: Id | null; onClose(
       footer={
         state.kind === "done" ? (
           <>
-            <button type="button" className="btn btn-ghost" onClick={() => download(state.blob, state.name)}>
+            <button type="button" className="btn btn-ghost" onClick={() => macDesktop ? void save(state.blob, state.name) : download(state.blob, state.name)}>
               {t("export.again")}
             </button>
             <button type="button" className="btn btn-primary" onClick={props.onClose} autoFocus>

@@ -8,7 +8,7 @@ import type { BrowseRow, DeckNode, Id } from "@wengu/core";
 import { StudyPlan } from "./StudyPlan.tsx";
 import { navigate, routeHash, useApp, usePageScroll } from "../lib/app.tsx";
 import { formatNumber, noteSummary } from "../lib/format.ts";
-import { useLang, useT, type MessageKey } from "../lib/i18n.ts";
+import { opensDialog, useLang, useT, type MessageKey } from "../lib/i18n.ts";
 import { Dialog } from "../ui/Dialog.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { PageHead } from "../ui/PageHead.tsx";
@@ -143,7 +143,7 @@ export function DeckPage({ deckId }: { deckId: Id }) {
           <div className="study-foot-acts">
             {deck.plan && (
               <button type="button" className="deck-plan-link" onClick={() => setPlanning(deck)} data-testid="deck-plan">
-                <Icon name="settings" size={15} />{t("plan.title")} · {t("plan.summary", { n: deck.plan.newToday, r: deck.plan.reviewsToday })}
+                <Icon name="settings" size={15} />{opensDialog(t("plan.title"))} · {t("plan.summary", { n: deck.plan.newToday, r: deck.plan.reviewsToday })}
               </button>
             )}
             <button type="button" className="btn btn-quiet btn-small" onClick={() => openExport(deckId)}>
@@ -224,7 +224,7 @@ export function DeckPage({ deckId }: { deckId: Id }) {
           <section className="deck-danger">
             <button type="button" className="btn btn-quiet btn-danger" onClick={() => setConfirmDelete(true)} data-testid="delete-deck">
               <Icon name="trash" />
-              {t("deck.delete")}
+              {opensDialog(t("deck.delete"))}
             </button>
           </section>
           <Dialog

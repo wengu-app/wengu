@@ -7,11 +7,11 @@ import { frameCard, prepareFor } from "../card/prepare.ts";
 import { cleanTree } from "../frame/sanitize.ts";
 import { useApp } from "../lib/app.tsx";
 import { formatDate, formatDays, formatDue } from "../lib/format.ts";
-import { useLang, useT, type MessageKey, type Translate } from "../lib/i18n.ts";
+import { confirmAction, opensDialog, useLang, useT, type MessageKey, type Translate } from "../lib/i18n.ts";
 import { AudioPlayer, type MediaCache } from "../lib/media.ts";
 
 type AvTag = AnkiTemplatePresentation["questionAvTags"][number];
-import { modKey, toolbarKey } from "../ui/Shortcuts.tsx";
+import { clozeKey, modKey, toolbarKey } from "../ui/Shortcuts.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { AudioDialog, audioFile } from "./AudioDialog.tsx";
@@ -307,7 +307,7 @@ export function FieldEditor(props: {
                 <u>U</u>
               </button>
               {props.nextCloze && (
-                <button type="button" tabIndex={-1} className="tool tool-wide" onMouseDown={(e) => e.preventDefault()} onClick={cloze} aria-label={t("make.cloze")} title={`${t("make.cloze")} (${modKey("Shift+C")})`}>
+                <button type="button" tabIndex={-1} className="tool tool-wide" onMouseDown={(e) => e.preventDefault()} onClick={cloze} aria-label={t("make.cloze")} title={`${t("make.cloze")} (${clozeKey})`}>
                   [...]
                 </button>
               )}
@@ -315,7 +315,7 @@ export function FieldEditor(props: {
                 <Icon name="image" size={15} />
               </button>
               <button type="button" className="tool fe-audio-tool" onMouseDown={e => e.preventDefault()}
-                onClick={() => openAudio()} aria-label={t("audio.add")} title={t("audio.add")}>
+                onClick={() => openAudio()} aria-label={opensDialog(t("audio.add"))} title={opensDialog(t("audio.add"))}>
                 <Icon name="mic" size={15} /><span>{t("audio.label")}</span>
               </button>
             </>
@@ -606,7 +606,7 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
 
   const save = useCallback(async () => {
     if (!detail || !dirty || saving) return;
-    if (conflict && !confirm(t("draft.confirmReplace"))) return;
+    if (conflict && !await confirmAction(t, "draft.confirmReplace", "action.replace")) return;
     setSaving(true);
     const at = edits.current;
     try {
@@ -686,8 +686,8 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
         <span className="muted small" aria-live="polite">
           {dirty ? t(stored ? "make.draft" : "draft.temporary") : ""}
         </span>
-        {dirty && <button className="btn btn-quiet" disabled={saving} onClick={() => {
-          if (!confirm(t("editor.leaveUnsaved"))) return;
+        {dirty && <button className="btn btn-quiet" disabled={saving} onClick={async () => {
+          if (!await confirmAction(t, "editor.leaveUnsaved", "action.discard")) return;
           drafts.delete(noteId);
           baseVersion.current = detail.modifiedAt;
           setConflict(false);
@@ -725,7 +725,7 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
           )}
           <section className="editor-section editor-danger">
             <button type="button" className="btn btn-ghost btn-danger" onClick={() => setConfirmDelete(true)} data-testid="delete-note">
-              <Icon name="trash" /> {t("editor.deleteNote")}
+              <Icon name="trash" /> {opensDialog(t("editor.deleteNote"))}
             </button>
           </section>
           <Dialog
@@ -774,8 +774,8 @@ export function EditNoteDialog(props: { noteId: Id; onClose(): void; onSaved(): 
   const t = useT();
   const [dirty, setDirty] = useState(false);
   const { drafts } = useApp();
-  const close = () => {
-    if (dirty && !confirm(t("editor.leaveUnsaved"))) return;
+  const close = async () => {
+    if (dirty && !await confirmAction(t, "editor.leaveUnsaved", "action.discard")) return;
     if (dirty) drafts.notes.delete(props.noteId);
     props.onClose();
   };

@@ -21,6 +21,10 @@ test("File → Import… opens the native dialog and imports the chosen file; Fi
     });
     await page.reload();
     await expect(page.getByTestId("welcome")).toBeVisible();
+    if (process.platform === "darwin") {
+      await page.getByTestId("start-local").click();
+      await expect.poll(() => app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.getMenuItemById("import")!.enabled)).toBe(true);
+    }
     const labels = await app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.items.map((i) => `${i.label}: ${i.submenu?.items.map((s) => s.label || s.role || "—").join(", ")}`));
     console.log("menu:\n  " + labels.join("\n  "));
     // the native open dialog answers with the fixture
@@ -35,4 +39,34 @@ test("File → Import… opens the native dialog and imports the chosen file; Fi
   } finally {
     await app.close();
   }
+});
+
+test("Mac template localizes commands, preserves roles and gates modal actions", async () => {
+  const { macMenu, macAvailability } = await import("../src/macMenu.ts");
+  const calls: string[] = [];
+  const actions = {
+    name: "温故", dev: false, command: (id: string) => { calls.push(id); },
+    check() {}, help() {}, website() {}, zoom() {},
+  };
+  const cn = macMenu(true, actions);
+  const en = macMenu(false, actions);
+  const children = (menu: typeof cn, index: number) => menu[index]!.submenu as typeof cn;
+  expect(cn.map(m => m.label)).toEqual(["温故", "文件", "编辑", "显示", "窗口", "帮助"]);
+  expect(children(cn, 0).slice(0, 4).map(i => i.label ?? i.type)).toEqual(["关于 温故", "separator", "设置…", "检查更新"]);
+  expect(children(en, 0).find(i => i.id === "settings")).toMatchObject({ label: "Settings…", accelerator: "Cmd+," });
+  expect(children(cn, 1).find(i => i.id === "import")?.label).toBe("导入…");
+  expect(children(en, 1).find(i => i.id === "export")?.label).toBe("Export…");
+  expect(children(en, 2).find(i => i.id === "find")?.accelerator).toBe("Cmd+F");
+  expect(children(cn, 2).some(i => i.role === "redo")).toBe(true);
+  expect(children(cn, 5).some(i => i.id === "check")).toBe(false);
+  expect(children(cn, 5).some(i => i.id === "helpGuide")).toBe(true);
+  const find = children(en, 2).find(i => i.id === "find")!;
+  expect(find.click).toBeDefined();
+  Reflect.apply(find.click!, undefined, []);
+  expect(calls).toEqual(["find"]);
+  const state = { lang: "en" as const, library: true, canEdit: false, blocked: false };
+  expect(macAvailability(state, false, false).import).toBe(false);
+  expect(macAvailability(state, true, false)).toMatchObject({ settings: true, export: true, editNote: false, check: true });
+  expect(macAvailability({ ...state, blocked: true }, true, false)).toMatchObject({ settings: false, export: false, import: false });
+  expect(macAvailability({ ...state, library: false, canEdit: true }, true, true)).toMatchObject({ editNote: true, make: false, check: false });
 });
