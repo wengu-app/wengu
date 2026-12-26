@@ -1157,8 +1157,10 @@ kbd {
 .item-facts dd { margin: 0; font-weight: 500; }
 .item-actions { display: flex; gap: var(--gap-inline); align-items: center; flex-wrap: wrap; }
 .item-actions .select-btn { max-width: 240px; }
-.preview { display: grid; gap: var(--gap-inline); }
-.preview .seg { justify-self: start; }
+.preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap-inline); }
+.preview-controls { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--gap-inline); }
+.preview .visual-card { min-height: 300px; border: 1px solid var(--c-line); border-radius: var(--r-md); }
+.preview .visual-card-host iframe { flex: none; min-height: 298px; }
 .preview-frame { height: 300px; border: 1px solid var(--c-line); border-radius: var(--r-md); background: var(--c-surface); }
 .editor-danger { padding-top: var(--space-4); }
 .add-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-field); }

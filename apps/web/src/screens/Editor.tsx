@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { AnkiTemplatePresentation, DeckNode, Id, KnowledgePointDetail, NoteType, ReviewItem } from "@wengu/core";
+import type { AnkiTemplatePresentation, DeckNode, Id, KnowledgePointDetail, NoteType, ReviewItem, VisualPresentation } from "@wengu/core";
 
+import { VisualCard } from "../card/VisualCard.tsx";
 import { CardFrame } from "../card/CardFrame.tsx";
 import type { FrameController } from "../card/frameController.ts";
-import { frameCard, prepareFor } from "../card/prepare.ts";
+import { frameCard, prepareFor, visualForItem } from "../card/prepare.ts";
 import { cleanTree } from "../frame/sanitize.ts";
 import { useApp } from "../lib/app.tsx";
 import { formatDate, formatDays, formatDue } from "../lib/format.ts";
@@ -504,11 +505,13 @@ function ItemRow({ item, detail, decks, onChanged }: { item: ReviewItem; detail:
 
 // ------------------------------------------------------------------------------------------ preview
 
-export function Preview({ detail, item, initialSide = "question", className }: { detail: KnowledgePointDetail; item: ReviewItem; initialSide?: "question" | "answer"; className?: string }) {
+type PreviewSide = "question" | "answer";
+type PreviewCard = { detail: KnowledgePointDetail; item: ReviewItem };
+
+function TextPreview({ detail, item, side }: PreviewCard & { side: PreviewSide }) {
   const app = useApp();
   const t = useT();
   const [ctl, setCtl] = useState<FrameController | null>(null);
-  const [side, setSide] = useState<"question" | "answer">(initialSide);
   const audio = useMemo(() => new AudioPlayer(app.media), [app.media]);
   const av = useRef<{ q: AvTag[]; a: AvTag[] }>({ q: [], a: [] });
   const onController = useCallback(
@@ -539,16 +542,57 @@ export function Preview({ detail, item, initialSide = "question", className }: {
       cancelled = true;
     };
   }, [ctl, item, detail, side, app, t]);
+  return <CardFrame onController={onController} className="preview-frame" testId="preview-frame" />;
+}
+
+export function Preview({ detail, item, initialSide = "question", className, visual }: PreviewCard & {
+  initialSide?: PreviewSide;
+  className?: string;
+  visual?: VisualPresentation | null;
+}) {
+  const t = useT();
+  const [side, setSide] = useState<PreviewSide>(initialSide);
+  const [mode, setMode] = useState<"text" | "visual">("visual");
+  // A visual accepts one submitted result per mount. Going back starts another attempt.
+  const [attempt, setAttempt] = useState(0);
+  const reveal = () => setSide("answer");
+  const selectSide = (next: PreviewSide) => {
+    if (side === "answer" && next === "question" && visual && mode === "visual") setAttempt((n) => n + 1);
+    setSide(next);
+  };
   return (
     <div className={`preview ${className ?? ""}`}>
-      <div className="seg" role="tablist" aria-label={t("editor.preview")}>
-        {(["question", "answer"] as const).map((s) => (
-          <button key={s} type="button" role="tab" aria-selected={side === s} className={side === s ? "is-on" : ""} onClick={() => setSide(s)}>
-            {t(`editor.side.${s}`)}
-          </button>
-        ))}
+      <div className="preview-controls">
+        {visual && (
+          <div className="seg" role="group" aria-label={t("editor.presentation")}>
+            {(["text", "visual"] as const).map((m) => (
+              <button key={m} type="button" aria-pressed={mode === m} className={mode === m ? "is-on" : ""} onClick={() => setMode(m)}>
+                {t(`editor.presentation.${m}`)}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="seg" role="tablist" aria-label={t("editor.preview")}>
+          {(["question", "answer"] as const).map((s) => (
+            <button key={s} type="button" role="tab" aria-selected={side === s} className={side === s ? "is-on" : ""} onClick={() => selectSide(s)}>
+              {t(`editor.side.${s}`)}
+            </button>
+          ))}
+        </div>
       </div>
-      <CardFrame onController={onController} className="preview-frame" testId="preview-frame" />
+      {visual && mode === "visual" ? (
+        <VisualCard
+          key={attempt}
+          presentation={visual}
+          phase={side === "answer" ? "reveal" : "question"}
+          onRequestReveal={reveal}
+          onSwitchToText={() => setMode("text")}
+          onShortcut={(code) => {
+            // Only reveal locally. Never forward grading or other review actions.
+            if (code === "Space" || code === "Enter") reveal();
+          }}
+        />
+      ) : <TextPreview detail={detail} item={item} side={side} />}
     </div>
   );
 }
@@ -567,6 +611,7 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
   const [saving, setSaving] = useState(false);
   const [decks, setDecks] = useState<DeckNode[]>([]);
   const [previewItem, setPreviewItem] = useState(0);
+  const [visuals, setVisuals] = useState<VisualPresentation[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { noteId, onDirty } = props;
   const drafts = app.drafts.notes;
@@ -602,6 +647,19 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
   useEffect(() => {
     void load();
   }, [load]);
+  useEffect(() => {
+    if (!props.full) return;
+    let cancelled = false;
+    void db.listPresentations(noteId).then(
+      (rows) => { if (!cancelled) setVisuals(rows); },
+      () => {
+        if (cancelled) return;
+        setVisuals([]);
+        toast(t("review.visual.failed"));
+      },
+    );
+    return () => { cancelled = true; };
+  }, [db, noteId, props.full, app.version, t, toast]);
   useEffect(() => onDirty?.(dirty), [dirty, onDirty]);
 
   const save = useCallback(async () => {
@@ -632,6 +690,8 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
 
   if (!detail) return <div className="editor" aria-busy="true" />;
   const nt = detail.noteType;
+  const selectedIndex = Math.min(previewItem, detail.items.length - 1);
+  const selectedItem = detail.items[selectedIndex];
 
   return (
     <div
@@ -710,17 +770,17 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
               ))}
             </ul>
           </section>
-          {detail.items.length > 0 && (
+          {selectedItem && (
             <section className="editor-section">
               <div className="section-label-row">
                 <h3 className="section-label">{t("editor.preview")}</h3>
                 {detail.items.length > 1 && (
-                  <Select size="sm" label={t("editor.cards")} value={previewItem}
+                  <Select size="sm" label={t("editor.cards")} value={selectedIndex}
                     options={detail.items.map((it, i) => ({ value: i, label: itemName(nt, it, t) }))}
                     onChange={setPreviewItem} />
                 )}
               </div>
-              <Preview detail={detail} item={detail.items[Math.min(previewItem, detail.items.length - 1)]!} />
+              <Preview key={selectedItem.id} detail={detail} item={selectedItem} visual={visualForItem(visuals, selectedItem.id)} />
             </section>
           )}
           <section className="editor-section editor-danger">

@@ -9,6 +9,10 @@ export function templateOf(p: Presentation): AnkiTemplatePresentation | null {
   return p.kind === "anki-template" ? p : null;
 }
 
+export function visualForItem(visuals: readonly VisualPresentation[], itemId: Id): VisualPresentation | null {
+  return visuals.find((p) => p.reviewItemId === itemId) ?? visuals.find((p) => p.reviewItemId === null) ?? null;
+}
+
 export function visualOf(card: Pick<ReviewCard, "presentation" | "presentations">): VisualPresentation | null {
   if (card.presentation.kind === "visual-component") return card.presentation;
   return card.presentations.find((p): p is VisualPresentation => p.kind === "visual-component") ?? null;

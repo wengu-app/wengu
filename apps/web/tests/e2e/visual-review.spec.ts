@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { cardFrame, openApp, waitSide } from "./helpers.ts";
+import { cardFrame, openApp, openNote, pick, previewFrame, waitSide } from "./helpers.ts";
 
 const VISUAL_SOURCE = `
 import * as THREE from 'three';
@@ -178,4 +178,80 @@ test("visual card: two-phase in-place reveal, forwarded shortcuts, text fallback
   await page.keyboard.press("z");
   await waitSide(page, "question");
   await expect(page.getByTestId("visual-card")).toBeVisible();
+});
+
+test("note preview: repeat an interactive answer, switch views and cards without changing progress", async ({ page }) => {
+  await openApp(page);
+  await expect(page.getByTestId("welcome")).toBeVisible();
+  const { id, reverse } = await page.evaluate(async () => {
+    const db = window.__wenguDb!;
+    const deckId = await db.createDeck("Preview");
+    const noteTypeId = await db.createStockNoteType("basic-reversed");
+    const { id } = await db.addKnowledgePoint({ noteTypeId, deckId, fields: ["Preview example", "Plain answer"] });
+    const note = (await db.getKnowledgePoint(id))!;
+    const first = note.items[0]!;
+    await db.answer({ itemId: first.id, takenMs: 700, rating: 3 });
+    for (const reviewItemId of [null, first.id]) {
+      await db.setVisualPresentation({
+        kpId: id,
+        reviewItemId,
+        manifest: {
+          id: "demo.preview", title: "Preview", apiVersion: 1, libraries: [],
+          knowledgePoints: ["demo.preview"], sources: [], modes: ["review"],
+        },
+        props: { label: reviewItemId === null ? "Shared" : "Specific" },
+        source: `
+          export function mount(root, ctx) {
+            const btn = document.createElement("button");
+            root.append(btn);
+            btn.addEventListener("click", () => ctx.submitResult({ outcome: "correct" }));
+            function render(phase) {
+              btn.textContent = ctx.props.label + " " + phase;
+              btn.style.height = phase === "reveal" ? "460px" : "40px";
+            }
+            render(ctx.phase);
+            return ctx.onPhaseChange(render);
+          }`,
+      });
+    }
+    return { id, reverse: note.noteType.templates[note.items[1]!.ord]!.name };
+  });
+  const progress = () => page.evaluate(async (id) => {
+    const db = window.__wenguDb!;
+    return {
+      items: (await db.getKnowledgePoint(id))!.items,
+      reviews: (await db.info()).counts.reviewLog,
+      undo: await db.undoInfo(),
+    };
+  }, id);
+  const before = await progress();
+  expect(before.reviews).toBe(1);
+  const editor = await openNote(page, "Preview example");
+  const frame = editor.frameLocator(".visual-card iframe");
+  const button = frame.getByRole("button");
+  const question = editor.getByRole("tab", { name: "Question" });
+  const answer = editor.getByRole("tab", { name: "Answer" });
+  await editor.locator(".preview").scrollIntoViewIfNeeded();
+  for (let i = 0; i < 2; i++) {
+    await expect(button).toHaveText("Specific question");
+    await expect(button).toBeInViewport();
+    await button.click();
+    await expect(button).toHaveText("Specific reveal");
+    await expect(answer).toHaveAttribute("aria-selected", "true");
+    await expect.poll(() => editor.locator(".visual-card iframe").evaluate((e) => e.clientHeight)).toBeGreaterThanOrEqual(460);
+    for (const code of ["Digit1", "Digit2", "Digit3", "Digit4", "KeyZ"]) await page.keyboard.press(code);
+    await expect(button).toHaveText("Specific reveal");
+    await question.click();
+  }
+  await expect(button).toHaveText("Specific question");
+  await answer.click();
+  await expect(button).toHaveText("Specific reveal");
+  await editor.getByRole("button", { name: "Text view" }).click();
+  await expect(previewFrame(page).locator("#qa")).toContainText("Plain answer");
+  await editor.getByRole("button", { name: "Visual view" }).click();
+  await expect(button).toHaveText("Specific reveal");
+  await pick(editor.getByRole("combobox", { name: "Cards" }), reverse);
+  await expect(button).toHaveText("Shared question");
+  await expect(question).toHaveAttribute("aria-selected", "true");
+  expect(await progress()).toEqual(before);
 });

@@ -7,7 +7,7 @@ import type { ShortcutKey } from "@wengu/runtime";
 import { CardFrame } from "../card/CardFrame.tsx";
 import { VisualCard } from "../card/VisualCard.tsx";
 import type { FrameController } from "../card/frameController.ts";
-import { ankiTemplateOf, frameCard, prepareFor, visualOf } from "../card/prepare.ts";
+import { ankiTemplateOf, frameCard, prepareFor, visualForItem, visualOf } from "../card/prepare.ts";
 import type { FrameKey } from "../frame/protocol.ts";
 import { backLabel, navigate, useApp } from "../lib/app.tsx";
 import type { PreparedCard } from "../lib/cardPrep.ts";
@@ -367,7 +367,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
     ]);
     media.invalidate();
     if (!kp) return void load();
-    const visual = visuals.find((p) => p.reviewItemId === v.card.item.id) ?? visuals.find((p) => p.reviewItemId === null) ?? null;
+    const visual = visualForItem(visuals, v.card.item.id);
     const presentation: Presentation = visual ?? rendered;
     const presentations: Presentation[] = visual ? [visual, rendered] : [rendered];
     const card: ReviewCard = {
