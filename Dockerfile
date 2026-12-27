@@ -15,7 +15,7 @@ FROM scratch
 COPY --from=server /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=server /wengu-server /wengu-server
 COPY --from=server --chown=10001:10001 /data /data
-ENV WENGU_HOST=0.0.0.0 WENGU_DATA=/data
+ENV WENGU_HOST=0.0.0.0 WENGU_DATA=/data SQLITE_TMPDIR=/data
 USER 10001:10001
 EXPOSE 8080
 ENTRYPOINT ["/wengu-server"]

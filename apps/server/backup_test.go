@@ -20,7 +20,7 @@ func TestAccountBackup(t *testing.T) {
 	other := signedIn(t, a, "register", `{"email":"other@example.invalid","password":"test-password-123"}`)
 	hash := digest("photo")
 	webCall(t, a, owner, "PUT", "blobs/"+hash, "photo", 204)
-	batch := fmt.Sprintf(`{"v":1,"space":"%s","id":"00000000-0000-4000-8000-000000000001","base":0,"parent":"","changes":[["media","a.png",{"hash":"%s"}],["tags","a",{"name":"a"}]]}`, owner.space, hash)
+	batch := fmt.Sprintf(`{"v":1,"space":"%s","id":"00000000-0000-4000-8000-000000000001","base":0,"parent":"","changes":[["media","a.png",{"hash":"%s","size":5}],["tags","a",{"name":"a"}]]}`, owner.space, hash)
 	webCall(t, a, owner, "POST", "commits", batch, 201)
 	if err = backup(src, dst, nil); err != nil {
 		t.Fatal(err)

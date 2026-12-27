@@ -6,19 +6,20 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./react": "./src/react.tsx"
+    ".": "./src/index.ts"
   },
   "scripts": {
     "build:frame": "node scripts/build-frame.mjs",
     "dev": "node scripts/build-frame.mjs && vite",
     "sandbox-server": "node scripts/sandbox-server.mjs",
     "typecheck": "node scripts/build-frame.mjs && tsc -p tsconfig.json --noEmit",
-    "test": "node scripts/build-frame.mjs && playwright test",
-    "measure:jank": "node scripts/build-frame.mjs && node scripts/measure-jank.mjs"
+    "test": "node scripts/build-frame.mjs && playwright test"
   },
   "dependencies": {
     "acorn": "8.15.0",
+    "d3": "7.9.0",
+    "katex": "0.16.22",
+    "periscopic": "4.0.2",
     "three": "0.187.0"
   },
   "devDependencies": {

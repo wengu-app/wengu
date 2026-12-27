@@ -153,3 +153,52 @@ it("reports an over-limit import before uploading any file and keeps it availabl
   expect(a.engine.info().counts.reviewItems).toBe(1);
   expect(a.engine.syncPrepare()?.changes.some(c=>c[0]==="media")).toBe(true);
 });
+
+it("reports empty, answered, scoped and undone database rows using the library rollover",async()=>{
+  const {call,engine}=await setup();
+  engine.setMeta("config",{rollover:6});
+  engine.reload();
+  const empty=call({op:"stats"});
+  expect(empty).toMatchObject({today:0,month:0,retention:"—",ratings:[0,0,0,0],rolloverHour:6});
+  expect(empty.upcoming).toEqual(Array(31).fill(0));
+  expect(empty.history.map((d:{reviews:number})=>d.reviews)).toEqual(Array(112).fill(0));
+  const deckId=call({op:"create",name:"Scope"}).createdId;
+  const other=call({op:"create",name:"Other"}).createdId;
+  call({op:"save",card:{id:0,deckId,question:"Test",answer:"Answer",note:"",suspended:false}});
+  const {token}=call({op:"start",deckId});
+  call({op:"answer",rating:4,token,takenMs:500});
+  expect(call({op:"stats",deckId})).toMatchObject({today:1,month:1,ratings:[0,0,0,1],retention:"—"});
+  expect(call({op:"stats",deckId:other}).month).toBe(0);
+  call({op:"undo"});
+  expect(call({op:"stats"}).today).toBe(0);
+});
+
+it.each([200,404,405])("hydrates Artifact assets independently of study with batch status %i",async status=>{
+  const a=await setup(),b=await setup();
+  a.call({op:"save",card:{id:0,deckId:0,question:"Test",answer:"Answer",note:"",suspended:false}});
+  const work=await a.engine.saveVisualWork({title:"Example",html:"<b>ok</b>",
+    assets:{large:{data:new Uint8Array(524289),mime:"image/png"}}});
+  a.engine.bindVisualCards(work.workId,[{kpId:a.engine.study().card!.knowledgePoint.id}]);
+  const head={space:crypto.randomUUID(),rev:0,tip:""};
+  a.engine.syncStart(head);
+  const batch=a.engine.syncPrepare()!;
+  b.engine.syncStart({...head,rev:1,tip:batch.id});
+  await b.engine.syncApply(batch);
+  const {token}=b.call({op:"start"});
+  let step=await b.call({op:"hydrate",batch:true});
+  expect(step.request.path).toBe("blobs/batch");
+  const data=async (hash:string)=>Buffer.from((await a.engine.syncBlob(hash))!).toString("base64");
+  step=await b.call({op:"resumeHydration",response:{status,body:JSON.stringify({[work.entryHash]:await data(work.entryHash)})}});
+  if(status!==200) {
+    expect(step.request.path).toBe("blobs/"+work.entryHash);
+    step=await b.call({op:"resumeHydration",response:{status:200,body:await data(work.entryHash)}});
+  }
+  expect(step.request.path).toBe("blobs/"+work.assets.large!.hash);
+  const done=await b.call({op:"resumeHydration",response:{status:200,body:await data(work.assets.large!.hash)}});
+  expect(done.request).toBeUndefined();
+  expect(b.engine.pendingVisualBlobs()).toEqual([]);
+  b.call({op:"answer",token,rating:3,takenMs:600,interaction:{workId:work.workId,bundleId:work.bundleId,seed:"test",autoRate:true,outcome:"correct"}});
+  expect(b.engine.db.value("SELECT auto_rated FROM review_events")).toBe(1);
+  b.call({op:"undo"});
+  expect(b.engine.db.value("SELECT count(*) FROM review_events")).toBe(0);
+});

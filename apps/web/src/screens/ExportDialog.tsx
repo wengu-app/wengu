@@ -11,11 +11,16 @@ import { Icon } from "../ui/Icon.tsx";
 import { deckOptions, Select } from "../ui/Select.tsx";
 import { flattenDecks } from "./Editor.tsx";
 
-function fileName(deck: DeckNode | undefined): string {
+function fileName(deck: DeckNode | undefined, format: "wgpkg" | "apkg"): string {
   const d = new Date();
   const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const base = deck ? deck.name.replace(/::/g, " - ").replace(/[\\/:*?"<>|]+/g, "_").trim() : "wengu";
-  return `${base} ${date}.apkg`;
+  const base = deck
+    ? deck.name
+        .replace(/::/g, " - ")
+        .replace(/[\\/:*?"<>|]+/g, "_")
+        .trim()
+    : "wengu";
+  return `${base} ${date}.${format}`;
 }
 
 export function download(blob: Blob, name: string): void {
@@ -30,7 +35,11 @@ export function download(blob: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-type State = { kind: "form" } | { kind: "working" } | { kind: "done"; blob: Blob; name: string } | { kind: "error"; message: string };
+type State =
+  | { kind: "form" }
+  | { kind: "working" }
+  | { kind: "done"; blob: Blob; name: string }
+  | { kind: "error"; message: string };
 
 export function ExportDialog(props: { open: boolean; deckId: Id | null; onClose(): void }) {
   const { db } = useApp();
@@ -39,6 +48,7 @@ export function ExportDialog(props: { open: boolean; deckId: Id | null; onClose(
   const [decks, setDecks] = useState<DeckNode[]>([]);
   const [scope, setScope] = useState<"all" | "deck">("all");
   const [deckId, setDeckId] = useState<Id | null>(null);
+  const [format, setFormat] = useState<"wgpkg" | "apkg">("wgpkg");
   const [withProgress, setWithProgress] = useState(true);
   const [withMedia, setWithMedia] = useState(true);
   const [state, setState] = useState<State>({ kind: "form" });
@@ -46,6 +56,7 @@ export function ExportDialog(props: { open: boolean; deckId: Id | null; onClose(
   useEffect(() => {
     if (!props.open) return;
     setState({ kind: "form" });
+    setFormat("wgpkg");
     setScope(props.deckId !== null ? "deck" : "all");
     void db.deckTree().then((tree) => {
       const flat = flattenDecks(tree).filter((d) => !(d.id === 1 && d.totalItems === 0 && d.children.length === 0));
@@ -76,9 +87,12 @@ export function ExportDialog(props: { open: boolean; deckId: Id | null; onClose(
     try {
       const options: ExportOptions = { includeScheduling: withProgress, includeMedia: withMedia };
       if (scope === "deck" && deckId !== null) options.deckId = deckId;
-      const blob = typeof db.exportApkgFile === "function" ? await db.exportApkgFile(options) : new Blob([(await db.exportApkg(options)) as BlobPart]);
-      const name = fileName(scope === "deck" ? decks.find((d) => d.id === deckId) : undefined);
-      await save(blob, name);
+      const blob =
+        format === "wgpkg"
+          ? await db.exportWgpkg({ ...options, scope: scope === "all" && withProgress ? "backup" : "share" })
+          : await db.exportApkgFile(options);
+      const deck = scope === "deck" ? decks.find((d) => d.id === deckId) : undefined;
+      await save(blob, fileName(deck, format));
     } catch (e) {
       setState({ kind: "error", message: e instanceof Error ? e.message : String(e) });
     }
@@ -95,7 +109,11 @@ export function ExportDialog(props: { open: boolean; deckId: Id | null; onClose(
       footer={
         state.kind === "done" ? (
           <>
-            <button type="button" className="btn btn-ghost" onClick={() => macDesktop ? void save(state.blob, state.name) : download(state.blob, state.name)}>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => (macDesktop ? void save(state.blob, state.name) : download(state.blob, state.name))}
+            >
               {t("export.again")}
             </button>
             <button type="button" className="btn btn-primary" onClick={props.onClose} autoFocus>
@@ -107,16 +125,48 @@ export function ExportDialog(props: { open: boolean; deckId: Id | null; onClose(
             <button type="button" className="btn btn-ghost" onClick={props.onClose} disabled={working}>
               {t("common.cancel")}
             </button>
-            <button type="button" className="btn btn-primary" onClick={() => void run()} disabled={working || (scope === "deck" && deckId === null)} data-testid="export-go">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => void run()}
+              disabled={working || (scope === "deck" && deckId === null)}
+              data-testid="export-go"
+            >
               {working ? <span className="spinner" aria-hidden="true" /> : <Icon name="export" />}
-              {working ? t("export.working") : t("export.go")}
+              {working ? t("export.working") : t("export.go", { format })}
             </button>
           </>
         )
       }
     >
       <div className="export" data-testid="export-dialog" aria-busy={working}>
-        <p className="muted">{t("export.body")}</p>
+        <div className="export-formats" role="radiogroup" aria-label={lang === "zh" ? "文件格式" : "Format"}>
+          {(["wgpkg", "apkg"] as const).map((f) => (
+            <label key={f}>
+              <span>
+                <input
+                  type="radio"
+                  name="format"
+                  checked={format === f}
+                  onChange={() => setFormat(f)}
+                  disabled={working || state.kind === "done"}
+                  data-testid={"format-" + f}
+                />
+                {f === "wgpkg" ? (lang === "zh" ? "温故 · 推荐" : "Wengu · Recommended") : "Anki"}
+              </span>
+              <strong>.{f}</strong>
+              <small>
+                {f === "wgpkg"
+                  ? lang === "zh"
+                    ? "在温故里备份或分享。保留交互、小游戏和 3D 模型，可带附件与进度。"
+                    : "Back up or share in Wengu. Keeps games, 3D and interactions. Media and progress are optional."
+                  : lang === "zh"
+                    ? "可导入 Anki。保留文字，可带图片、音频和进度。互动卡改用文字和已有预览图。"
+                    : "Open in Anki. Keeps text, optional media and progress. Interactive cards use text and available posters."}
+              </small>
+            </label>
+          ))}
+        </div>
         <fieldset className="fieldset" disabled={working || state.kind === "done"}>
           <legend className="field-label">{t("export.scope")}</legend>
           <label className="radio">
@@ -124,17 +174,34 @@ export function ExportDialog(props: { open: boolean; deckId: Id | null; onClose(
             <span>{t("export.whole")}</span>
           </label>
           <label className="radio">
-            <input type="radio" name="scope" checked={scope === "deck"} onChange={() => setScope("deck")} data-testid="export-scope-deck" />
+            <input
+              type="radio"
+              name="scope"
+              checked={scope === "deck"}
+              onChange={() => setScope("deck")}
+              data-testid="export-scope-deck"
+            />
             <span>{t("export.deck")}</span>
           </label>
           {scope === "deck" && (
-            <Select className="export-deck" label={t("browse.deck")} data-testid="export-deck" value={deckId ?? 0}
-              options={deckOptions(decks)} onChange={setDeckId} />
+            <Select
+              className="export-deck"
+              label={t("browse.deck")}
+              data-testid="export-deck"
+              value={deckId ?? 0}
+              options={deckOptions(decks)}
+              onChange={setDeckId}
+            />
           )}
         </fieldset>
         <fieldset className="fieldset" disabled={working || state.kind === "done"}>
           <label className="check">
-            <input type="checkbox" checked={withProgress} onChange={(e) => setWithProgress(e.target.checked)} data-testid="export-progress" />
+            <input
+              type="checkbox"
+              checked={withProgress}
+              onChange={(e) => setWithProgress(e.target.checked)}
+              data-testid="export-progress"
+            />
             <span>
               {t("export.withProgress")}
               <small>{t("export.withProgressHint")}</small>

@@ -25,7 +25,7 @@ const LATEST_FORMAT: PackageFormat = {
  * their review log and referenced media; decks, presets and the tag registry are included whole (they are
  * small), so that @wengu/anki's `packageForExport` / writer can apply Anki's own selection rules.
  */
-export async function sourcePackage(e: Engine, opts: { deckId?: number; includeMedia?: boolean }): Promise<AnkiPackage> {
+export async function sourcePackage(e: Engine, opts: { deckId?: number; includeMedia?: boolean; posters?:boolean }): Promise<AnkiPackage> {
   const whole = opts.deckId === undefined;
   if (!whole && !e.decks.has(opts.deckId!)) throw new Error(`no deck ${opts.deckId}`);
   const db = e.db;
@@ -112,11 +112,32 @@ export async function sourcePackage(e: Engine, opts: { deckId?: number; includeM
     for (const r of rows) {
       if (wanted && !wanted.has(r.name)) continue;
       const data = await e.media.bytes(r.hash);
+      if (!data && opts.posters===false) throw Error("缺少附件 "+r.name+"，请在原设备上同步后重试导出。");
       if (!data) continue;
       media.push({ name: r.name, data, sha1: r.sha1 });
     }
   }
 
+  if(opts.posters!==false && opts.includeMedia!==false){
+    const index=new Map(notes.map(n=>[n.id,n]));
+    for(const row of db.all<{kp_id:number;ord:number;poster_front_hash:string|null;poster_back_hash:string|null}>(
+      "SELECT * FROM visual_links WHERE poster_front_hash IS NOT NULL OR poster_back_hash IS NOT NULL")){
+      const note=index.get(row.kp_id);
+      if(!note)continue;
+      const nt=e.noteTypes.get(note.notetypeId)!;
+      const template=nt.templates.find(t=>t.ord===row.ord)??nt.templates[0]!;
+      for(const [hash,fmt] of [[row.poster_front_hash,template.qfmt],[row.poster_back_hash,template.afmt]] as const){
+        if(!hash)continue;
+        const bytes=await e.media.bytes(hash);
+        if(!bytes)continue;
+        const field=nt.fields.find(f=>fmt.includes(f.name+"}}"));
+        if(!field)continue;
+        const name="wg-"+hash+(bytes[0]===255?".jpg":bytes[0]===82?".webp":".png");
+        if(!media.some(m=>m.name===name))media.push({name,data:bytes,sha1:null});
+        note.fields[field.ord]+='<br><img src="'+name+'">';
+      }
+    }
+  }
   return {
     format: e.getMeta<PackageFormat>("format") ?? LATEST_FORMAT,
     collection: {
@@ -145,10 +166,10 @@ export async function sourcePackage(e: Engine, opts: { deckId?: number; includeM
  * Anki's own rules (verified against Anki by the writer's tests): parents of the deck are included; without
  * scheduling items are reset to new, marked/leech tags and the review log are dropped, presets reset.
  */
-export async function exportPackage(e: Engine, opts: ExportOptions): Promise<AnkiPackage> {
+export async function exportPackage(e: Engine, opts: ExportOptions, posters=true): Promise<AnkiPackage> {
   const sched = opts.includeScheduling ?? true;
   const includeMedia = opts.includeMedia ?? true;
-  const src = await sourcePackage(e, { ...(opts.deckId !== undefined ? { deckId: opts.deckId } : {}), includeMedia });
+  const src = await sourcePackage(e, { ...(opts.deckId !== undefined ? { deckId: opts.deckId } : {}), includeMedia,posters });
   if (opts.deckId === undefined && sched) return src;
   const view = packageForExport(src, {
     includeScheduling: sched,

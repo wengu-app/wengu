@@ -129,23 +129,6 @@ CREATE INDEX review_items_kp ON review_items (kp_id, ord);
 CREATE INDEX review_items_deck_queue_due ON review_items (deck_id, queue, due);
 CREATE INDEX review_items_queue_due ON review_items (queue, due);
 
--- Presentations: ways to show a review item. The Anki template presentation of every review item is
--- implicit (note type template 'ord'); rows here are additional presentations of other kinds, attached to a
--- review item or to a whole knowledge point (review_item_id NULL).
-CREATE TABLE presentations (
-  id             INTEGER PRIMARY KEY,
-  kp_id          INTEGER NOT NULL,
-  review_item_id INTEGER,
-  kind           TEXT NOT NULL,
-  kind_version   INTEGER NOT NULL DEFAULT 1,
-  status         TEXT NOT NULL DEFAULT 'active',
-  payload        TEXT NOT NULL,
-  created_at     INTEGER NOT NULL,
-  updated_at     INTEGER NOT NULL
-);
-CREATE INDEX presentations_kp ON presentations (kp_id);
-CREATE INDEX presentations_item ON presentations (review_item_id);
-
 -- Review log, as Anki's revlog (id = answer time in ms).
 CREATE TABLE revlog (
   id       INTEGER PRIMARY KEY,
@@ -207,6 +190,92 @@ CREATE TABLE IF NOT EXISTS sync_state (
 CREATE TABLE IF NOT EXISTS sync_dirty (
   t TEXT NOT NULL, k NOT NULL, original TEXT NOT NULL, PRIMARY KEY(t,k)
 ) WITHOUT ROWID;`);
+    },
+  },
+  {
+    version: 4,
+    name: "Artifact bundles, works, per-card links and interaction history",
+    up(db) {
+      db.exec(`
+DROP TABLE IF EXISTS presentations;
+DELETE FROM sync_dirty WHERE t='presentations';
+DELETE FROM undo_steps WHERE payload LIKE '%"presentations":%';
+
+-- 1. 不可变视觉包（同步表；内容寻址，同 id 严禁覆盖不同内容）
+-- id = SHA-256(canonical_json({ format_version, entry_hash, libraries, assets, capabilities }))
+CREATE TABLE IF NOT EXISTS visual_bundles (
+  id             TEXT PRIMARY KEY,
+  format_version INTEGER NOT NULL DEFAULT 1,
+  entry_hash     TEXT NOT NULL,
+  entry_bytes    INTEGER NOT NULL CHECK(entry_bytes BETWEEN 1 AND 524288),
+  libraries      TEXT NOT NULL DEFAULT '[]',
+  assets         TEXT NOT NULL DEFAULT '{}',
+  capabilities   TEXT NOT NULL DEFAULT '{}',
+  created_at     INTEGER NOT NULL
+) WITHOUT ROWID;
+
+-- 2. 可变作品表（同步表；供多卡复用并一键升级）
+CREATE TABLE IF NOT EXISTS visual_works (
+  id             TEXT PRIMARY KEY,
+  title          TEXT NOT NULL,
+  head_bundle_id TEXT NOT NULL,
+  props_hint     TEXT NOT NULL DEFAULT '{}',
+  created_at     INTEGER NOT NULL,
+  updated_at     INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS visual_works_head ON visual_works (head_bundle_id);
+
+-- 3. 卡片与视觉作品绑定（同步表；主键 slot = kp_id:ord）
+-- 新建可视化卡统一为独立 Basic 单卡知识点（ord = 0）；存量多卡 Anki 笔记可精准绑到指定 ord
+CREATE TABLE IF NOT EXISTS visual_links (
+  slot               TEXT PRIMARY KEY,
+  kp_id              INTEGER NOT NULL,
+  ord                INTEGER NOT NULL DEFAULT 0,
+  work_id            TEXT NOT NULL,
+  pinned_bundle_id   TEXT,
+  props              TEXT NOT NULL DEFAULT '{}',
+  poster_front_hash  TEXT,
+  poster_front_bytes INTEGER,
+  poster_back_hash   TEXT,
+  poster_back_bytes  INTEGER,
+  group_key          TEXT,
+  updated_at         INTEGER NOT NULL,
+  UNIQUE (kp_id, ord),
+  CHECK (slot = kp_id || ':' || ord AND ord >= 0 AND length(CAST(props AS BLOB)) <= 65536 AND json_valid(props)),
+
+  CHECK ((poster_front_hash IS NULL) = (poster_front_bytes IS NULL)),
+  CHECK ((poster_back_hash IS NULL) = (poster_back_bytes IS NULL))
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS visual_links_kp    ON visual_links (kp_id);
+CREATE INDEX IF NOT EXISTS visual_links_work  ON visual_links (work_id);
+CREATE INDEX IF NOT EXISTS visual_links_group ON visual_links (group_key) WHERE group_key IS NOT NULL;
+
+-- 4. 交互复习事件侧表（同步表；不破坏 Anki 兼容的 revlog 结构）
+CREATE TABLE IF NOT EXISTS review_events (
+  revlog_id  INTEGER PRIMARY KEY,
+  bundle_id  TEXT NOT NULL,
+  work_id    TEXT NOT NULL,
+  seed       TEXT NOT NULL,
+  outcome    TEXT,
+  score_bps  INTEGER CHECK(score_bps BETWEEN 0 AND 10000),
+  auto_rated INTEGER NOT NULL DEFAULT 0,
+  detail     TEXT,
+  response   TEXT
+) WITHOUT ROWID;
+
+-- 5. 本地设备缓存与离线固定表（不进同步）
+CREATE TABLE IF NOT EXISTS blob_cache (
+  hash       TEXT PRIMARY KEY,
+  size       INTEGER NOT NULL,
+  state      TEXT NOT NULL,
+  last_used  INTEGER NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS deck_offline_pins (
+  deck_id    INTEGER PRIMARY KEY,
+  pinned_at  INTEGER NOT NULL
+) WITHOUT ROWID;
+`);
     },
   },
 ];

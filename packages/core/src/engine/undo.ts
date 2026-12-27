@@ -5,18 +5,22 @@
 import type { SqlDatabase } from "../db/driver.js";
 import type { UndoResult } from "../types.js";
 import type { Engine } from "./engine.js";
-import type { DeckStatsRow, ItemRow, KpRow, PresentationRow } from "./rows.js";
-import { ITEM_COLS, ITEM_INSERT, KP_INSERT, PRESENTATION_COLS, PRESENTATION_INSERT, itemValues, kpValues, presentationValues } from "./rows.js";
+import type { DeckStatsRow, ItemRow, KpRow, LinkRow } from "./rows.js";
+import { ITEM_COLS, ITEM_INSERT, KP_INSERT, LINK_COLS, LINK_INSERT, itemValues, kpValues, linkValues } from "./rows.js";
 import { splitTags } from "./text.js";
 
+import { collectUnusedBundles, insertBundle } from "./visual.js";
+import type { SyncRow } from "../sync.js";
+
 interface Payload {
+  pinned?: SyncRow[];
   items: [number, ItemRow | null][];
   kps: [number, KpRow | null][];
   revlogInserted: number[];
   deckStats: DeckStatsRow[];
   /** Whole deck rows (deck deletion); absent in steps recorded by older versions. */
   decks?: Record<string, unknown>[];
-  presentations?: [number, PresentationRow | null][];
+  visual_links?: [string, LinkRow | null][];
 }
 
 export class UndoRecorder {
@@ -24,7 +28,7 @@ export class UndoRecorder {
   private readonly seenItems = new Set<number>();
   private readonly seenKps = new Set<number>();
   private readonly seenDecks = new Set<number>();
-  private readonly seenPresentations = new Set<number>();
+  private readonly seenLinks = new Set<string>();
 
   constructor(
     private readonly db: SqlDatabase,
@@ -62,22 +66,25 @@ export class UndoRecorder {
   }
 
   /** Records a presentation row (null if it does not exist yet). */
-  presentation(id: number): void {
-    if (this.seenPresentations.has(id)) return;
-    this.seenPresentations.add(id);
-    (this.payload.presentations ??= []).push([
-      id,
-      this.db.get<PresentationRow>(`SELECT ${PRESENTATION_COLS} FROM presentations WHERE id = ?`, [id]) ?? null,
-    ]);
+  link(id: string): void {
+    if (this.seenLinks.has(id)) return;
+    this.seenLinks.add(id);
+    const row = this.db.get<LinkRow>(`SELECT ${LINK_COLS} FROM visual_links WHERE slot = ?`, [id]);
+    (this.payload.visual_links ??= []).push([id,row ?? null]);
+    if (row?.pinned_bundle_id && !this.payload.pinned?.some(b => b.id === row.pinned_bundle_id)) {
+      const bundle = this.db.get<SyncRow>("SELECT * FROM visual_bundles WHERE id=?", [row.pinned_bundle_id]);
+      if (bundle) (this.payload.pinned ??= []).push(bundle);
+    }
   }
 
   get empty(): boolean {
     const p = this.payload;
-    return !p.items.length && !p.kps.length && !p.revlogInserted.length && !p.deckStats.length && !p.decks?.length && !p.presentations?.length;
+    return !p.items.length && !p.kps.length && !p.revlogInserted.length && !p.deckStats.length && !p.decks?.length && !p.visual_links?.length;
   }
 
   commit(nowMs: number, limit: number): void {
     if (this.empty) return;
+    if (this.payload.visual_links) collectUnusedBundles(this.db);
     this.db.run("INSERT INTO undo_steps (label, created_at, payload) VALUES (?, ?, ?)", [this.label, nowMs, JSON.stringify(this.payload)]);
     // Prune old steps only every 16th step: each write transaction pays per page it touches (~2 ms on OPFS),
     // and the oldest steps live on another page than the newest.
@@ -95,6 +102,7 @@ export function applyUndo(e: Engine, expectedStepId?: number): Omit<UndoResult, 
   const step = db.get<{ id: number; label: string; payload: string }>("SELECT id, label, payload FROM undo_steps ORDER BY id DESC LIMIT 1");
   if (!step || (expectedStepId !== undefined && step.id !== expectedStepId)) return null;
   const p = JSON.parse(step.payload) as Payload;
+  for (const id of p.revlogInserted) db.run("DELETE FROM review_events WHERE revlog_id=?", [id]);
   for (const id of p.revlogInserted) db.run("DELETE FROM revlog WHERE id = ?", [id]);
   for (const d of p.decks ?? []) {
     const cols = Object.keys(d);
@@ -131,10 +139,12 @@ export function applyUndo(e: Engine, expectedStepId?: number): Omit<UndoResult, 
     db.run("DELETE FROM review_items WHERE id = ?", [id]);
     if (row) db.run(ITEM_INSERT, [...itemValues(row)]);
   }
-  for (const [id, row] of [...(p.presentations ?? [])].reverse()) {
-    db.run("DELETE FROM presentations WHERE id = ?", [id]);
-    if (row) db.run(PRESENTATION_INSERT, [...presentationValues(row)]);
+  for (const bundle of p.pinned ?? []) insertBundle(db,bundle);
+  for (const [id, row] of [...(p.visual_links ?? [])].reverse()) {
+    db.run("DELETE FROM visual_links WHERE slot = ?", [id]);
+    if (row) db.run(LINK_INSERT, [...linkValues(row)]);
   }
+  if (p.visual_links) collectUnusedBundles(db);
   db.run("DELETE FROM undo_steps WHERE id = ?", [step.id]);
   e.invalidateTotals();
   return { label: step.label, itemIds: p.items.map(([id]) => id) };

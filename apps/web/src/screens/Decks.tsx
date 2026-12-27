@@ -1,3 +1,4 @@
+import {Starter} from "./Starter.tsx";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { DeckNode, Id } from "@wengu/core";
 
@@ -119,6 +120,7 @@ export function Decks() {
           <button type="button" className="btn btn-quiet btn-small" aria-label={t("nav.export")} onClick={() => openExport()}>
             <Icon name="export" size={15} /> {t("nav.export")}
           </button>
+          {import.meta.env.DEV && <Starter />}
         </div>
       </section>
 

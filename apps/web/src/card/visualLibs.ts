@@ -1,42 +1,49 @@
-import type { VisualLibraryId } from "@wengu/core";
-import type { LibraryBundle } from "@wengu/runtime";
-
-const cache = new Map<VisualLibraryId, Promise<LibraryBundle>>();
-
-export function visualDelivery() {
-  const cached = !!navigator.serviceWorker?.controller && import.meta.env.PROD;
-  return cached
-    ? { kind: "cached" as const, url: new URL("offline-visual-frame.html", document.baseURI).href }
-    : { kind: "url" as const, url: new URL("visual-frame.html", document.baseURI).href };
+import {versions,type LibraryBundle,type LibraryId} from "@wengu/runtime";
+import type {VisualWork,WenguClient} from "@wengu/core";
+const cache=new Map<string,Promise<LibraryBundle>>();
+export function visualDelivery(){
+  const cached=!!navigator.serviceWorker?.controller && import.meta.env.PROD;
+  return {cached,url:new URL((cached?"offline-":"")+"visual-frame.html",document.baseURI).href};
 }
-
-async function fetchLibrary(id: VisualLibraryId): Promise<LibraryBundle> {
-  if (id === "three") {
-    const url = new URL("visual-libs/three.json", document.baseURI).href;
-    const res = await fetch(url);
-    if (!res.ok) {
-      throw new Error(`Failed to load library "${id}" (${res.status} ${res.statusText})`);
+export async function loadVisualLibraries(ids:readonly string[]){
+  return Promise.all([...new Set(ids.map(name=>{
+    const [id,version]=name.split("@");
+    if(!id||!Object.hasOwn(versions,id)||version&&version!==versions[id as LibraryId])throw Error("Unknown library "+name);
+    return id;
+  }))].map(id=>{
+    let value=cache.get(id);
+    if(!value){
+      value=fetch(new URL("visual-libs/"+id+".json",document.baseURI)).then(async r=>{
+        if(!r.ok)throw Error("Unavailable library "+id);
+        return await r.json() as LibraryBundle;
+      }).catch(e=>{cache.delete(id);throw e});
+      cache.set(id,value);
     }
-    return (await res.json()) as LibraryBundle;
-  }
-  throw new Error(`Visual library "${id}" is not yet bundled in Wengu`);
+    return value;
+  }));
 }
-
-export async function loadVisualLibraries(ids: readonly VisualLibraryId[]): Promise<Record<string, LibraryBundle>> {
-  const unique = [...new Set(ids)];
-  const out: Record<string, LibraryBundle> = {};
-  await Promise.all(
-    unique.map(async (id) => {
-      let pending = cache.get(id);
-      if (!pending) {
-        pending = fetchLibrary(id).catch((err) => {
-          cache.delete(id);
-          throw err;
-        });
-        cache.set(id, pending);
-      }
-      out[id] = await pending;
-    }),
-  );
-  return out;
+const preloads=new WeakMap<VisualWork,ReturnType<typeof read>>();
+async function read(db:WenguClient,v:VisualWork){
+  const [entry,libraries,assets]=await Promise.all([
+    db.visualBlob(v.entryHash),loadVisualLibraries(v.libraries),
+    Promise.all(Object.entries(v.assets).map(async ([key,a])=>{
+      const blob=await db.visualBlob(a.hash,a.mime);
+      if(!blob||blob.size!==a.size)throw Error("Missing asset");
+      return [key,blob] as const;
+    })),
+  ]);
+  if(!entry)throw Error("Missing HTML");
+  return {html:await entry.text(),libraries,assets:Object.fromEntries(assets)};
+}
+let next:{key:string;data:ReturnType<typeof read>}|undefined;
+export function preloadVisual(db:WenguClient,v:VisualWork){
+  const data=read(db,v);
+  next={key:v.bundleId,data};
+  void data.catch(()=>{if(next?.data===data)next=undefined});
+}
+export function loadArtifact(db:WenguClient,v:VisualWork){
+  const data=preloads.get(v)??(next?.key===v.bundleId?next.data:read(db,v));
+  preloads.set(v,data);
+  void data.catch(()=>preloads.delete(v));
+  return data;
 }

@@ -1,0 +1,87 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>05—06 / CRYSTALLOGRAPHY</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:var(--wg-text);--muted:var(--wg-muted);--rule:var(--wg-border);--paper:var(--wg-bg);--accent:#ae5017;--wash:color-mix(in srgb,var(--accent) 9%,var(--paper));color-scheme:light}
+:root[data-theme=dark]{--accent:#ffb46c;color-scheme:dark}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 system-ui,sans-serif}
+main{max-width:860px;margin:auto;padding:clamp(16px,3vw,30px) clamp(16px,5vw,46px)}
+header,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;font:600 11px/1.4 ui-monospace,monospace;letter-spacing:.14em;color:var(--accent)}
+h1{font-size:clamp(19px,3.4vw,27px);letter-spacing:-.035em;line-height:1.35;margin:14px 0 16px;text-wrap:balance}
+button,input{accent-color:var(--accent);cursor:pointer}
+button{font:600 14px/1.3 system-ui;color:var(--ink);background:transparent;padding:9px 14px;border:1px solid var(--rule);border-radius:9px;touch-action:manipulation}
+button:hover,button[aria-pressed=true]{background:var(--wash);color:var(--accent);border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+svg,canvas{display:block;max-width:100%}
+svg text{fill:currentColor}
+.controls{justify-content:center;margin:12px 0;gap:8px}
+footer{line-height:1.6;margin-top:14px;padding:12px 0 0;border-top:1px solid var(--rule);color:var(--muted);font-size:14px}
+strong,b,output{color:var(--accent)}
+[data-phase=question] .answer,[data-phase=reveal] .hint{display:none}
+.answer{color:var(--ink)}
+
+#stage{height:296px;position:relative;border-radius:14px;background:radial-gradient(var(--rule) 1px,transparent 1px) 0 0/17px 17px,var(--wash)}
+#stage span{pointer-events:none;position:absolute;left:18px;bottom:12px;color:var(--accent);font:600 13px monospace}
+#stage button{position:absolute;right:10px;bottom:10px;background:var(--paper)}
+
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<main data-card="lattice">
+<header><span>05—06 / CRYSTALLOGRAPHY</span><span>BCC  ·  体 心 立 方</span></header>
+<h1></h1>
+<div id="stage"><span>↻ 拖动晶胞</span><button>复位</button></div>
+<div class="controls">高亮原子　<button id="solo">单独观察</button></div>
+<footer><span class="hint">橙色为本次要数的原子。想象在六个面外继续排列相同的立方体。</span><span class="answer"></span></footer>
+</main>
+<script type="module">
+const $ = selector => document.querySelector(selector);
+const root = $('main');
+function phase(p) {root.dataset.phase=p}
+phase(wengu.phase);
+wengu.onPhaseChange(phase);
+
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const stage=$('#stage'),renderer=new T.WebGLRenderer({alpha:true,antialias:true});
+renderer.setPixelRatio(Math.min(2,devicePixelRatio));
+stage.prepend(renderer.domElement);
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(36,1,.1,100);
+camera.position.set(0,0,8);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.enablePan=false;controls.enableZoom=false;
+const draw=()=>renderer.render(scene,camera);
+controls.addEventListener('change',draw);
+const resize=()=>{
+ camera.aspect=stage.clientWidth/stage.clientHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(stage.clientWidth,stage.clientHeight);draw();
+};
+new ResizeObserver(resize).observe(stage);
+wengu.onThemeChange(draw);
+
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const center=wengu.props.target==='center';
+root.dataset.target=center?'center':'corner';
+$('h1').textContent=center?'正中央的原子由几个晶胞占有？整个晶胞含几个原子？':'八个顶点的原子合计为晶胞贡献几个原子？';
+$('.answer').innerHTML=center?'<b>体心独占 1 个。</b>加上顶点贡献的 1 个，每个晶胞共 2 个原子。':'<b>8 × ⅛ = 1 个。</b>每个顶点由相邻的八个晶胞共用。';
+const {scene:cell}=await new GLTFLoader().parseAsync(await wengu.assetBytes('cell.glb'),'');
+const wire=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(2,2,2)),new T.LineBasicMaterial({color:0x809ba9}));
+cell.add(wire);
+const fill=new T.DirectionalLight(0xfffbeb,3);fill.position.set(-4,6,5);
+const rim=new T.DirectionalLight(0x9aeaff,2);rim.position.set(4,2,-5);
+scene.add(cell,fill,rim,new T.AmbientLight(0xffffff,1.1));
+cell.rotation.set(.38,-.57,.06);
+const rest=[];
+cell.traverse(o=>{
+ if(!o.isMesh)return;
+ const selected=center===(o.name==='center');
+ o.material=new T.MeshStandardMaterial({color:selected?0xff7939:0x6888bb,metalness:.17,roughness:.24});
+ if(!selected)rest.push(o);
+});
+$('#solo').onclick=()=>{for(const o of rest)o.visible=!o.visible;$('#solo').textContent=rest[0].visible?'单独观察':'显示全部';draw()};
+$('#stage button').onclick=()=>controls.reset();
+resize();root.dataset.loaded='true';
+
+</script>

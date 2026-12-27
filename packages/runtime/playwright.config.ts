@@ -2,6 +2,7 @@ import { defineConfig } from '@playwright/test';
 
 /** Flags shared by tests and scripts/measure-jank.mjs. */
 export const CHROMIUM_ARGS = [
+  '--no-proxy-server',
   // evil.wengu-test, pre.wengu-test, *.dns.wengu-test -> 127.0.0.1, so exfiltration attempts reach local test servers.
   '--host-resolver-rules=MAP *.wengu-test 127.0.0.1',
   // WebGL in headless Chromium.

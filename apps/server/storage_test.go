@@ -71,7 +71,7 @@ func TestStorageMigration(t *testing.T) {
 			t.Fatal("raw replay changed", i, err)
 		}
 	}
-	raw := fmt.Sprintf(`{"v":1,"space":"%s","id":"00000000-0000-4000-8000-000000000003","base":2,"parent":"00000000-0000-4000-8000-000000000002","changes":[["media","a.wav",null],["media","b.wav",{"hash":"%s"}]]}`, space, digest("missing"))
+	raw := fmt.Sprintf(`{"v":1,"space":"%s","id":"00000000-0000-4000-8000-000000000003","base":2,"parent":"00000000-0000-4000-8000-000000000002","changes":[["media","a.wav",null],["media","b.wav",{"hash":"%s","size":7}]]}`, space, digest("missing"))
 	w := httptest.NewRecorder()
 	s.routes().ServeHTTP(w, httptest.NewRequest("POST", "/api/v1/commits", bytes.NewBufferString(raw)))
 	if w.Code != 422 || s.head.Rev != 2 {
@@ -136,15 +136,18 @@ func TestCOSGateway(t *testing.T) {
 	}
 	a.quota = &quota{disk: &budget{}, used: userLimit - 3}
 	check(a, "GET", "old", 200)
+	a.quota.disk.used = diskBudget
 	check(a, "PUT", "fail", 507)
+	a.quota.disk.used = 0
 	a.quota.used = userLimit - 4
 	check(a, "PUT", "fail", 502)
 	check(a, "HEAD", "fail", 404)
 	check(a, "PUT", "file", 204)
 	check(a, "PUT", "file", 204)
 	check(a, "GET", "file", 200)
+	a.quota.objects = 100_000
 	check(a, "PUT", "x", 507)
-	if a.quota.used != userLimit {
+	if a.quota.used != userLimit-4 {
 		t.Fatal("wrong quota")
 	}
 	if _, err = os.Stat(filepath.Join(a.dir, "blobs", digest("file"))); !errors.Is(err, os.ErrNotExist) {

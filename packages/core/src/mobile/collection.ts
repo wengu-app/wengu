@@ -1,14 +1,14 @@
 import { htmlToText } from "@wengu/anki";
 import { normaliseTags, splitTags } from "../engine/text.js";
 import { mimeType } from "../media/store.js";
-import { encode, decode } from "./bytes.js";
-import { exchange, type Reply } from "./exchange.js";
+import { encode, decode, DeviceMedia, readFile, writeFile } from "./bytes.js";
+import { exchange, hydrate, type Reply } from "./exchange.js";
 import { Engine } from "../engine/engine.js";
 import { stockNoteType } from "../engine/defaults.js";
 import { cardCount, isImageOcclusion } from "../make.js";
 import { FIELD_SEP, noteTypeToPublic, type ItemRow } from "../engine/rows.js";
 import { RATING_NAMES } from "../engine/scheduler.js";
-import type { BrowseQuery, DeckNode, DeckPlan, QueueCounts, Rating, StudyState } from "../types.js";
+import type { AnswerInput, BrowseQuery, DeckNode, DeckPlan, QueueCounts, Rating, StudyState } from "../types.js";
 import { fixture } from "./fixture.js";
 
 interface Edit {
@@ -34,9 +34,12 @@ export type Command =
   | { op: "draft"; card: Edit }
   | { op: "item"; id: number; deckId?: number; action: "move" | "resume" | "suspend" }
   | { op: "render"; id: number }
-  | { op: "media"; name: string; body: string }
-  | { op: "import"; body: string }
-  | { op: "export"; deckId?: number; scheduling?: boolean; media?: boolean }
+  | { op: "media"; name: string; body?: string }
+  | { op: "hydrate"; batch: boolean }
+  | { op: "resumeHydration"; response: Reply }
+  | { op: "prune"; maxBytes?:number }
+  | { op: "import"; body?: string; format?: string }
+  | { op: "export"; format?: string; staged?: boolean; deckId?: number; scheduling?: boolean; media?: boolean }
   | { op: "sync"; space: string }
   | { op: "resume"; response: Reply }
   | { op: "open"; testing?: boolean }
@@ -45,7 +48,7 @@ export type Command =
   | { op: "create"; name: string }
   | { op: "save"; card: Edit }
   | { op: "start"; deckId?: number }
-  | { op: "answer"; token: number; rating: Rating; takenMs: number };
+  | { op: "answer"; token: number; rating: Rating; takenMs: number; interaction?: AnswerInput["interaction"] };
 
 interface Head { space: string; rev: number; tip: string }
 
@@ -110,6 +113,14 @@ export class MobileCollection {
   private session?: { deckId: number | null; itemId: number | null; token: number; done: number };
   constructor(private readonly e: Engine) {}
 
+  private hydration?: ReturnType<typeof hydrate>;
+  private async hydrateStep(response?:Reply) {
+    if (!this.hydration) throw Error("附件下载会话已结束");
+    const next=response?await this.hydration.next(response):await this.hydration.next();
+    if (!next.done) return {request:next.value};
+    this.hydration=undefined;
+    return {};
+  }
   private flow?: ReturnType<typeof exchange>;
   private template(id: number, key: number) {
     const kind = id === -3 ? "cloze" : id === -2 ? "basic-reversed" : "basic";
@@ -250,7 +261,7 @@ export class MobileCollection {
   }
 
   private report(deckId?: number) {
-    const stats = this.e.stats({ historyDays: 196, days: 31, deckId: deckId || undefined });
+    const stats = this.e.stats({ historyDays: 112, days: 31, deckId: deckId || undefined });
     const since = stats.history[stats.history.length - 30]!.dayStartMs;
     const ratings = [0, 0, 0, 0];
     const ids = deckId ? this.e.subtree(deckId) : [];
@@ -259,7 +270,7 @@ export class MobileCollection {
       "SELECT ease,count(*) FROM revlog WHERE id >= ? AND ease BETWEEN 1 AND 4" + scope + " GROUP BY ease", [since, ...ids]
     )) ratings[Number(ease) - 1] = Number(count);
     const total = stats.totals;
-    return { today: stats.today.reviews, history: stats.history.slice(-112), heatmap: stats.history, ratings,
+    return { today: stats.today.reviews, history: stats.history, rolloverHour: this.e.rolloverHour(), ratings,
       month: ratings.reduce((a,b) => a+b, 0), retention: percent(stats.retention.last30Days.rate),
       upcoming: stats.upcoming, lines: [
         `今日新学 ${stats.today.newItems} 张 · 用时 ${Math.round(stats.today.timeMs / 1000)} 秒`,
@@ -276,14 +287,28 @@ export class MobileCollection {
     if (!item) throw Error("找不到卡片");
     const note = e.getKnowledgePoint(item.kp_id)!;
     const template = e.renderItem(id);
-    const visual = e.listPresentations(id).find(p => p.kind === "visual-component");
-    const media: Record<string, { mime: string; data: string }> = Object.create(null);
+    const visual = e.listVisualCards(item.kp_id).find(p => p.ord === item.ord);
+    const media: Record<string, { mime: string; data?: string; hash?:string }> = Object.create(null);
     for (const name of template.media) {
       const hash = e.db.value("SELECT hash FROM media WHERE name=?", [name]);
+      if (typeof hash==="string" && e.media instanceof DeviceMedia && e.media.size(hash)>32768) {
+        media[name]={mime:mimeType(name),hash};
+        continue;
+      }
       const bytes = typeof hash === "string" ? await e.media.bytes(hash) : null;
       if (bytes) media[name] = { mime: mimeType(name), data: encode(bytes) };
     }
-    return { payload: JSON.stringify({ template, visual, media, noteType: note.noteType, fields: note.fields, ord: item.ord }) };
+    const files:Record<string,string>=Object.create(null);
+    if(visual)for(const h of [visual.entryHash,...Object.values(visual.assets).map(a=>a.hash)]){
+      if (e.media instanceof DeviceMedia) {
+        if (await e.media.has(h)) {files[h]=h;e.markBlobUsed(h)}
+        continue;
+      }
+      const data=await e.media.bytes(h);
+      if(data)files[h]=encode(data);
+    }
+    const allowed=[...new Set([...Object.keys(files), ...Object.values(media).flatMap(v=>v.hash?[v.hash]:[])])];
+    return { allowed, payload: JSON.stringify({ template, visual, files, native:e.media instanceof DeviceMedia, tags:note.tags, media, noteType: note.noteType, fields: note.fields, ord: item.ord }) };
   }
 
   private async step(response?: Reply) {
@@ -304,7 +329,7 @@ export class MobileCollection {
     const info = c?.schedule;
     const memory = info?.memory;
     const raw = c && content(c.knowledgePoint.fields);
-    const rich = !!(c && (nt?.name !== "温故 · 双面" || raw?.rich || c.presentation.kind === "visual-component" || template?.media.length || /\\\(|\\\[/.test(template?.question ?? "")));
+    const rich = !!(c && (nt?.name !== "温故 · 双面" || raw?.rich || c.presentation.kind === "artifact" || template?.media.length || /\\\(|\\\[/.test(template?.question ?? "")));
     return { token, done, limitedReviews: state.limitedReviews, rich, flag: c?.item.flag ?? 0, typeId: c?.knowledgePoint.noteTypeId ?? 0,
       why: info ? [
         info.presetName + " · 目标记住率 " + percent(info.desiredRetention),
@@ -333,6 +358,9 @@ export class MobileCollection {
           return this.home();
         case "browse": return this.browse(cmd.deckId, cmd.query, cmd.offset, cmd.filter);
         case "stats": return this.report(cmd.deckId);
+        case "prune": return e.pruneBlobCache(cmd.maxBytes).then(freed=>({freed}));
+        case "hydrate": this.hydration=hydrate(e,cmd.batch); return this.hydrateStep();
+        case "resumeHydration": return this.hydrateStep(cmd.response);
         case "sync": this.flow = exchange(e, cmd.space); return this.step();
         case "resume": return this.step(cmd.response);
         case "draft": return this.draft(cmd.card);
@@ -347,16 +375,26 @@ export class MobileCollection {
           return this.home();
         }
         case "render": return this.render(cmd.id);
-        case "media": return e.putMedia(cmd.name, decode(cmd.body)).then(name => ({ name }));
-        case "import":
-          return e.importAnki(decode(cmd.body)).then(result => {
+        case "media": return e.putMedia(cmd.name, cmd.body===undefined?readFile("transfer"):decode(cmd.body)).then(name => ({ name }));
+        case "import": {
+          const data=cmd.body===undefined?readFile("transfer"):decode(cmd.body);
+          return (cmd.format==="wgpkg"?e.importWgpkg(data):e.importAnki(data)).then(result => {
             this.session = undefined;
             return { message: `新增 ${result.knowledgePoints.added} 条笔记、${result.reviewItems.added} 张卡片、${result.media.added} 个附件，更新 ${result.knowledgePoints.updated} 条笔记`,
               warnings: result.warnings };
           }).catch(error => { e.reload(); throw error; });
-        case "export":
-          return e.exportApkg({ deckId: cmd.deckId || undefined, includeScheduling: cmd.scheduling, includeMedia: cmd.media })
-            .then(data => ({ body: encode(data), warnings: e.lastExportWarnings }));
+        }
+        case "export": {
+          const options={deckId:cmd.deckId||undefined, includeScheduling:cmd.scheduling, includeMedia:cmd.media};
+          const native=cmd.format==="wgpkg";
+          const data=native?e.exportWgpkg({...options,scope:cmd.scheduling===false?"share":"backup"})
+            .then(async file=>new Uint8Array(await file.arrayBuffer())):e.exportApkg(options);
+          return data.then(bytes=>{
+            const warnings=native?[]:e.lastExportWarnings;
+            if(cmd.staged){writeFile("transfer",bytes);return {warnings}}
+            return {body:encode(bytes),warnings};
+          });
+        }
         case "restore": {
           if (!e.undo()) throw Error("没有可撤销的操作");
           this.session = undefined;
@@ -396,7 +434,7 @@ export class MobileCollection {
           if (!session?.itemId || cmd.token !== session.token || ![1,2,3,4].includes(cmd.rating) ||
               !Number.isFinite(cmd.takenMs)) throw Error("评分已失效，请重新开始复习");
           return this.show(e.answer({ itemId: session.itemId, rating: cmd.rating, deckId: session.deckId,
-            takenMs: cmd.takenMs }), session.done + 1);
+            takenMs: cmd.takenMs, interaction:cmd.interaction }), session.done + 1);
         }
         case "undo": {
           if (!session?.done || !e.undoInfo()?.code.startsWith("answer-")) throw Error("没有可撤销的评分");

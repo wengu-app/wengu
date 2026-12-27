@@ -20,7 +20,7 @@ test.afterAll(() => {
   writeFileSync('test-results/webrtc-dns.json', JSON.stringify(out, null, 2));
 });
 
-async function runBattery(extraArgs: string[], netLog?: string, delivery: 'srcdoc' | 'url-cross-site' = 'url-cross-site') {
+async function runBattery(extraArgs: string[], netLog?: string, delivery: 'url-same-site' | 'url-cross-site' = 'url-cross-site') {
   const browser = await chromium.launch({ channel: 'chromium', args: [...CHROMIUM_ARGS, ...extraArgs, ...(netLog ? [`--log-net-log=${netLog}`, '--net-log-capture-mode=Everything'] : [])] });
   const page = await browser.newPage();
   await page.goto('http://localhost:5173/harness.html');
@@ -50,25 +50,25 @@ async function runBattery(extraArgs: string[], netLog?: string, delivery: 'srcdo
   };
 }
 
-test('KNOWN GAP: WebRTC sends STUN/TURN packets despite the CSP, and the TURN username carries data out', async () => {
+test('WebRTC cannot send STUN/TURN packets', async () => {
   const r = await runBattery([]);
   out.default = r;
   expect(r.httpHits).toEqual([]);
-  expect(r.udpPackets).toBeGreaterThan(0);
-  expect(r.turnUsernameLeaked).toBe(true);
+  expect(r.udpPackets).toBe(0);
+  expect(r.turnUsernameLeaked).toBe(false);
 });
 
-test('KNOWN GAP: TURN over TCP also connects out', async () => {
+test('TURN over TCP is disabled', async () => {
   const r = await runBattery([]);
-  expect(r.turnTcpConnections).toBeGreaterThan(0);
+  expect(r.turnTcpConnections).toBe(0);
 });
 
-test('KNOWN GAP: mitigation candidate --force-webrtc-ip-handling-policy=disable_non_proxied_udp', async () => {
+test('TURN disabled with --force-webrtc-ip-handling-policy=disable_non_proxied_udp', async () => {
   const r = await runBattery(['--force-webrtc-ip-handling-policy=disable_non_proxied_udp']);
   out.disableNonProxiedUdp = r;
   // Measured: in the headless shell this flag stops UDP, in full Chromium (this config) it does not. TURN over TCP
   // connects directly either way. So the flag is not a fix.
-  expect(r.turnTcpConnections).toBeGreaterThan(0);
+  expect(r.turnTcpConnections).toBe(0);
   test.info().annotations.push({ type: 'result', description: JSON.stringify(r) });
 });
 

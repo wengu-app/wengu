@@ -80,11 +80,13 @@ test("browse, edit, add, delete; export with progress and read it back", async (
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => page.evaluate(async () => (await window.__wenguDb!.info()).counts.knowledgePoints)).toBe(notesAfterDelete + 1);
 
-  // export everything with progress (from the home page's Decks section)
-  await page.goto("./#/");
+  // export everything with progress (from Settings → Data)
+  await page.goto("./#/settings");
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const exp = page.getByTestId("export-dialog");
   await expect(exp.getByTestId("export-progress")).toBeChecked();
+  await expect(exp.getByTestId("format-wgpkg")).toBeChecked();
+  await exp.getByTestId("format-apkg").check();
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-go").click()]);
   await expect(page.getByTestId("export-done")).toBeVisible();
   expect(download.suggestedFilename()).toMatch(/^wengu \d{4}-\d{2}-\d{2}\.apkg$/);
@@ -113,6 +115,8 @@ test("export one deck without progress", async ({ page }) => {
   const exp = page.getByTestId("export-dialog");
   await expect(exp.getByTestId("export-deck")).toHaveAttribute("data-value", /^[1-9]\d*$/);
   await exp.getByTestId("export-progress").uncheck();
+  await expect(exp.getByTestId("format-wgpkg")).toBeChecked();
+  await exp.getByTestId("format-apkg").check();
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-go").click()]);
   expect(download.suggestedFilename()).toMatch(/^Wengu Test - Languages \d{4}-\d{2}-\d{2}\.apkg$/);
   const pkg = await readAnkiPackage(new Uint8Array(readFileSync((await download.path())!)));

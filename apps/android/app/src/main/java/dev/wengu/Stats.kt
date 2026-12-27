@@ -54,10 +54,11 @@ fun Stats(store: Store, now: Long, wide: Boolean) {
             HorizontalDivider()
             Title("到期预测 · 今天起 31 天")
             val peak = maxOf(1, report.upcoming.maxOrNull() ?: 0)
-            Row(Modifier.fillMaxWidth().height(96.dp), horizontalArrangement = Arrangement.spacedBy(3.dp),
+            if (report.upcoming.none { it > 0 }) Caption("未来 31 天暂无到期卡片")
+            else Row(Modifier.fillMaxWidth().height(96.dp), horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.Bottom) {
                 report.upcoming.forEachIndexed { index, count ->
-                    Box(Modifier.weight(1f).height((1 + 95f * count / peak).dp)
+                    Box(Modifier.weight(1f).height((if (count == 0) 0f else maxOf(1f, 96f * count / peak)).dp)
                         .background(if (index == 0) seal else palette.secondary, RoundedCornerShape(3.dp))
                         .semantics { contentDescription = "$index 天后 $count 张" })
                 }
@@ -75,6 +76,10 @@ private fun Rhythm(days: List<Day>) {
             Caption("近 16 周")
         }
         Spacer(Modifier.height(18.dp))
+        if (days.none { it.reviews > 0 }) {
+            Caption("近 16 周暂无复习记录")
+            return@Column
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             repeat(16) { week ->
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -82,7 +87,7 @@ private fun Rhythm(days: List<Day>) {
                         val date = days[week * 7 + day]
                         val count = date.reviews
                         val alpha = when (count) {
-                            0 -> .06f
+                            0 -> 0f
                             in 1..3 -> .2f
                             in 4..6 -> .4f
                             in 7..9 -> .62f
@@ -117,6 +122,6 @@ private fun Ratings(report: Report) {
                 Text("$count", Modifier.widthIn(min = 28.dp))
             }
         }
-        Caption("记住率按近 30 天复习卡中选择「困难」「良好」或「简单」的比例计算。每天凌晨 4 点更新日期。")
+        Caption("记住率按近 30 天复习卡中选择「困难」「良好」或「简单」的比例计算。每天 ${report.rolloverHour} 点开始新的学习日。")
     }
 }

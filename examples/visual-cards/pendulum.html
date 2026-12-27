@@ -1,0 +1,89 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>03 / OSCILLATIONS</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:var(--wg-text);--muted:var(--wg-muted);--rule:var(--wg-border);--paper:var(--wg-bg);--accent:#047669;--wash:color-mix(in srgb,var(--accent) 9%,var(--paper));color-scheme:light}
+:root[data-theme=dark]{--accent:#60ecc1;color-scheme:dark}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 system-ui,sans-serif}
+main{max-width:860px;margin:auto;padding:clamp(16px,3vw,30px) clamp(16px,5vw,46px)}
+header,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;font:600 11px/1.4 ui-monospace,monospace;letter-spacing:.14em;color:var(--accent)}
+h1{font-size:clamp(19px,3.4vw,27px);letter-spacing:-.035em;line-height:1.35;margin:14px 0 16px;text-wrap:balance}
+button,input{accent-color:var(--accent);cursor:pointer}
+button{font:600 14px/1.3 system-ui;color:var(--ink);background:transparent;padding:9px 14px;border:1px solid var(--rule);border-radius:9px;touch-action:manipulation}
+button:hover,button[aria-pressed=true]{background:var(--wash);color:var(--accent);border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+svg,canvas{display:block;max-width:100%}
+svg text{fill:currentColor}
+.controls{justify-content:center;margin:12px 0;gap:8px}
+footer{line-height:1.6;margin-top:14px;padding:12px 0 0;border-top:1px solid var(--rule);color:var(--muted);font-size:14px}
+strong,b,output{color:var(--accent)}
+[data-phase=question] .answer,[data-phase=reveal] .hint{display:none}
+.answer{color:var(--ink)}
+
+canvas{width:100%;height:252px;border-radius:15px;background:var(--wash)}
+.legend{display:flex;justify-content:center;gap:20px;font:13px ui-monospace,monospace;margin-top:12px}
+input{max-width:30vw}
+
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<main data-card="pendulum">
+<header><span>03 / OSCILLATIONS</span><span>物 理  ·  相 空 间</span></header>
+<h1>摆球每次通过最低点，机械能都一样吗？</h1>
+<canvas aria-label="阻尼单摆、相轨迹与能量曲线"></canvas>
+<div class="legend"><b>● 动能</b><span style="color:#d28735">● 势能</span><span>─ 机械能</span></div>
+<div class="controls"><button id="pause">暂停</button><button id="reset">重置</button><label>阻尼 <input type="range" min="0" max=".5" step=".05" value=".15"></label><output></output></div>
+<footer><span class="hint">调到零阻尼，再逐渐增大阻尼。观察相轨迹和右下方的总能量线。</span>
+<span class="answer"><b>阻尼使机械能逐次减少。</b>以最低点为零势能面，经过这里时只剩动能。阻力持续做负功，相轨迹逐渐向内收缩。</span></footer>
+</main>
+<script>
+const $ = selector => document.querySelector(selector);
+const root = $('main');
+function phase(p) {root.dataset.phase=p}
+phase(wengu.phase);
+wengu.onPhaseChange(phase);
+
+const canvas=$('canvas'), pen=canvas.getContext('2d'), decay=$('input');
+let angle,velocity,t,points,paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const amp=.22, dt=1/240, omega=3;
+function reset(){angle=amp;velocity=t=0;points=[]}
+function tick(){
+ // Symmetric kick / drift / kick with exponential drag, small-angle model.
+ const drag=Math.exp(-Number(decay.value)*dt/2);
+ velocity=velocity*drag-omega**2*angle*dt/2;
+ angle+=velocity*dt;
+ velocity=(velocity-omega**2*angle*dt/2)*drag;
+ t+=dt;
+ const x=angle/amp,y=velocity/(amp*omega);
+ points.push([x,y,y*y,x*x,x*x+y*y]);if(points.length>1440)points.shift();
+}
+function paint(){
+ const w=canvas.clientWidth,h=252,r=Math.min(2,devicePixelRatio);
+ if(canvas.width!==Math.round(w*r)){canvas.width=Math.round(w*r);canvas.height=h*r;pen.setTransform(r,0,0,r,0,0)}
+ const css=getComputedStyle(root),c=k=>css.getPropertyValue('--'+k),ink=c('ink'),a=c('accent');
+ pen.clearRect(0,0,w,h);
+ function line(ps,col,width=1){pen.beginPath();for(const [x,y] of ps)pen.lineTo(x,y);pen.strokeStyle=col;pen.lineWidth=width;pen.stroke()}
+ function dot(x,y,size,col){pen.beginPath();pen.arc(x,y,size,0,7);pen.fillStyle=col;pen.fill()}
+ const pivot=w*.17,mid=w*.66,R=Math.min(42,w*.115);
+ for(let x=12;x<w;x+=16)for(let y=12;y<h;y+=16)dot(x,y,.8,c('rule'));
+ line([[pivot,23],[pivot,211]],c('rule'));
+ const x=pivot+174*Math.sin(angle),y=23+174*Math.cos(angle);
+ line([[pivot,23],[x,y]],ink,2);dot(pivot,23,5,ink);dot(x,y,13,a);dot(x-4,y-4,3,'#fff9');
+ line([[mid-R-9,64],[mid+R+9,64]],c('muted'));line([[mid,12],[mid,116]],c('muted'));
+ line(points.map(p=>[mid+p[0]*R,64-p[1]*R]),a,2);
+ dot(mid+angle/amp*R,64-velocity/(amp*omega)*R,4,a);
+ const start=w*.34,end=w-14;
+ line([[start,140],[start,215],[end,215]],c('muted'));
+ for(const k of [2,3,4])line(points.map((p,i)=>[start+i/1440*(end-start),215-p[k]*74]),[a,'#d28735',ink][k-2],2);
+ pen.font='12px monospace';pen.fillStyle=ink;pen.fillText('θ',mid+R+12,68);pen.fillText('ω',mid+6,19);
+ pen.fillText('E / E₀',start,133);pen.fillText('t / s',end-40,235);pen.fillText(t.toFixed(1)+' s',pivot-20,235);
+ $('output').value=Number(decay.value).toFixed(2);
+ $('#pause').textContent=paused?'继续':'暂停';
+}
+let last=0, debt=0;
+function frame(now){if(!paused){debt+=Math.min(.06,(now-last)/1000);while(debt>=dt){tick();debt-=dt}}last=now;paint();requestAnimationFrame(frame)}
+reset();for(let i=0;i<640;i++)tick();requestAnimationFrame(frame);
+$('#pause').onclick=()=>paused=!paused;$('#reset').onclick=reset;decay.oninput=reset;
+
+</script>

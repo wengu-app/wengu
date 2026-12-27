@@ -155,10 +155,10 @@ for (const platform of ["linux", "win32"]) {
     await desktop(page, platform);
     await expect(page.getByTestId("welcome-create-deck")).toContainText("Make your first card");
     await page.evaluate(() => window.dispatchMac({ type: "export" }));
-    await expect(page.getByTestId("export-go")).toHaveText("Export .apkg");
+    await expect(page.getByTestId("export-go")).toHaveText("Export .wgpkg");
     const download = page.waitForEvent("download");
     await page.getByTestId("export-go").click();
-    expect((await download).suggestedFilename()).toMatch(/\.apkg$/);
+    expect((await download).suggestedFilename()).toMatch(/\.wgpkg$/);
     await expect(page.getByTestId("export-done")).toBeVisible();
     expect(await page.evaluate(() => window.menuState)).toBeUndefined();
   });

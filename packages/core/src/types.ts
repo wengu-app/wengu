@@ -113,62 +113,28 @@ export interface KnowledgePointDetail extends KnowledgePoint {
   deckNames: Record<Id, string>;
 }
 
-/**
- * A way of showing a review item. Regular cards use `anki-template`; enhanced visual cards add
- * `visual-component` rows stored in the `presentations` table alongside the underlying Anki note.
- */
-export type Presentation = AnkiTemplatePresentation | VisualPresentation | UnknownPresentation;
-
-export type VisualLibraryId = "three" | "d3" | "katex";
-
-export interface VisualSourceReference {
-  title: string;
-  url?: string;
-  locator?: string;
+export type Presentation = AnkiTemplatePresentation | VisualPresentation;
+export type VisualLibraryId = "three" | "d3" | "katex" | "three@0.187.0" | "d3@7.9.0" | "katex@0.16.22";
+export interface AssetRef { hash:string; size:number; mime:string }
+export interface Capabilities { capturesKeys?:string[]; preferredHeight?:number; autoRate?:boolean }
+export interface VisualWork {
+  workId:string; title:string; bundleId:string; propsHint:Record<string,unknown>;
+  entryHash:string; libraries:VisualLibraryId[]; assets:Record<string,AssetRef>; capabilities:Capabilities;
 }
-
-export interface VisualManifest {
-  id: string;
-  title: string;
-  apiVersion: 1;
-  libraries: VisualLibraryId[];
-  knowledgePoints: string[];
-  sources: VisualSourceReference[];
-  modes: ("learn" | "review")[];
+export interface VisualPresentation extends VisualWork {
+  kind:"artifact"; kpId:number; ord:number; props:Record<string,unknown>; groupKey:string|null;
+  posterFront:string|null; posterBack:string|null;
 }
-
-/** An interactive 2D/3D visual component presentation attached to a knowledge point or specific review item. */
-export interface VisualPresentation {
-  kind: "visual-component";
-  id: Id;
-  kpId: Id;
-  reviewItemId: Id | null;
-  kindVersion: number;
-  manifest: VisualManifest;
-  source: string;
-  props: Record<string, unknown>;
-  createdAt: number;
-  updatedAt: number;
+export interface WorkInput {
+  workId?:string; title:string; html:string; libraries?:VisualLibraryId[];
+  assets?:Record<string,{data:Uint8Array;mime:string}>; capabilities?:Capabilities; propsHint?:Record<string,unknown>;
 }
-
-export interface SetVisualPresentationInput {
-  kpId: Id;
-  reviewItemId?: Id | null;
-  manifest: VisualManifest;
-  source: string;
-  props?: Record<string, unknown>;
+export interface VisualBinding {
+  kpId:number; ord?:number; props?:Record<string,unknown>; groupKey?:string|null; pinnedBundleId?:string;
+  posterFront?:AssetRef; posterBack?:AssetRef;
 }
-
-export interface SetVisualPresentationResult {
-  id: Id;
-  replaced: boolean;
-  undoStepId: number | null;
-}
-
-export interface RemoveVisualPresentationInput {
-  id?: Id;
-  kpId?: Id;
-  reviewItemId?: Id | null;
+export interface Interaction {
+  outcome:"correct"|"incorrect"|"completed"; score?:number; detail?:string; response?:unknown; autoRate?:boolean;
 }
 
 /** An Anki card template rendered for the item (question/answer HTML from the note type). */
@@ -188,13 +154,6 @@ export interface AnkiTemplatePresentation {
   media: string[];
   /** Template problems (unknown fields, missing cloze, …). Rendering continued past them. */
   errors: string[];
-}
-
-/** A stored presentation of a kind this version of Wengu does not know (created by a newer version). Skip it. */
-export interface UnknownPresentation {
-  kind: "unknown";
-  storedKind: string;
-  id: Id;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -336,6 +295,7 @@ export interface ReviewCard {
 }
 
 export interface StudyState {
+  undoStepId?:number;
   /** At the end of the queue, how many reviews are still due but capped. */
   limitedReviews: number;
   /** Deck being studied (null = whole collection). */
@@ -368,6 +328,7 @@ export interface StudyState {
 }
 
 export interface AnswerInput {
+  interaction?: Interaction & {seed:string; bundleId:string; workId:string};
   itemId: Id;
   rating: Rating;
   /** Time spent on the card (ms); stored in the review log, capped by the preset. */
@@ -524,6 +485,8 @@ export interface AddResult {
 export interface UpdateResult {
   /** Review items created because the edit added a template's content or a cloze number. */
   addedItemIds: Id[];
+  /** Allows an inline undo to target this edit only. */
+  undoStepId: number;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -556,6 +519,7 @@ export interface ImportResult {
 }
 
 export interface ExportOptions {
+  scope?: "backup" | "share";
   /** Export this deck and its subdecks only (default: whole collection). */
   deckId?: Id;
   /** Include review items' schedules and the review log (default true). Without: like Anki's "shared deck" export. */
@@ -643,7 +607,7 @@ export interface MediaInfo {
 export interface WenguApi {
   syncStart(head: import("./sync.js").SyncHead): import("./sync.js").SyncHead;
   syncPrepare(rejectedImport?: string): import("./sync.js").SyncBatch | null;
-  syncApply(batch: import("./sync.js").SyncBatch): Promise<boolean>;
+  syncApply(batch: import("./sync.js").SyncBatch, retired?: string[]): Promise<boolean>;
   syncBlob(hash: string, data?: Uint8Array): Promise<Uint8Array | null>;
   info(): CollectionInfo;
 
@@ -696,12 +660,17 @@ export interface WenguApi {
   getKnowledgePoint(id: Id): KnowledgePointDetail | null;
   /** Renders one item (preview in the browser/editor). */
   renderItem(itemId: Id): AnkiTemplatePresentation;
-  /** Active visual presentations attached to a knowledge point (both KP-wide and item-specific). */
-  listPresentations(kpId: Id): VisualPresentation[];
-  /** Attaches or replaces a visual presentation on a knowledge point (or specific review item). Undoable. */
-  setVisualPresentation(input: SetVisualPresentationInput): SetVisualPresentationResult;
-  /** Removes matching visual presentation(s). Undoable. Returns count removed. */
-  removeVisualPresentation(input: RemoveVisualPresentationInput): number;
+  listVisualCards(kpId:number):VisualPresentation[];
+  listVisualWorks():VisualWork[];
+  saveVisualWork(input:WorkInput):Promise<VisualWork>;
+  bindVisualCards(workId:string, bindings:VisualBinding[]):number;
+  removeVisualCard(kpId:number,ord?:number):number;
+  visualBlob(hash:string,mime?:string):Promise<Blob|null>;
+  pruneBlobCache(maxBytes?:number):Promise<number>;
+  pendingVisualBlobs():{hash:string;size:number}[];
+  pinDeckOffline(deckId:number,pinned:boolean):void;
+  exportWgpkg(options?:ExportOptions):Promise<Blob>;
+  importWgpkg(input:Blob|Uint8Array):Promise<ImportResult>;
   addKnowledgePoint(input: AddKnowledgePointInput): AddResult;
   /** Adds several knowledge points at once: one transaction, one undo step ("add"); all or nothing. */
   addKnowledgePoints(inputs: AddKnowledgePointInput[]): { added: AddResult[]; undoStepId: number | null };

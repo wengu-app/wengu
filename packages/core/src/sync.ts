@@ -1,21 +1,38 @@
 /** Wire format. Only the fixed tables below can be written by a peer. */
+const int = {pk:"id",type:"int"} as const;
+const text = (pk:string)=>({pk,type:"text"} as const);
 export const syncKeys = {
-  collection: "key", note_types: "id", deck_presets: "id", decks: "id", tags: "name",
-  knowledge_points: "id", review_items: "id", presentations: "id", revlog: "id", media: "name",
+  collection:text("key"), note_types:int, deck_presets:int, decks:int, tags:text("name"),
+  knowledge_points:int, review_items:int, revlog:int, media:text("name"),
+  visual_bundles:text("id"),visual_works:text("id"),visual_links:text("slot"),review_events:{pk:"revlog_id",type:"int"},
 } as const;
 export type SyncTable = keyof typeof syncKeys;
 export type SyncRow = Record<string, string | number | null>;
 export type Change = [SyncTable, string | number, SyncRow | null];
-export interface SyncHead { space: string; rev: number; tip: string; mediaBytes?: number; upload?: { id: string; next: number } }
+export interface SyncHead { capabilities?:string[];requiredFeatures?:string[];limits?:{mediaBytes:number;blobBytes:number}; space: string; rev: number; tip: string; mediaBytes?: number; upload?: { id: string; next: number } }
 export interface SyncBatch { v: 1; space: string; base: number; parent: string; id: string; changes: Change[] }
-export function mediaHashes(batch: SyncBatch): string[] {
-  const hashes = new Set<string>();
-  for (const [table, , row] of batch.changes) {
-    if (table !== "media" || !row) continue;
-    if (typeof row.hash !== "string" || !/^[a-f0-9]{64}$/.test(row.hash)) throw new Error("Invalid media hash");
-    hashes.add(row.hash);
+export function collectBlobRefs(table:string,row:SyncRow|null){
+  const refs = new Map<string,number>();
+  function add(hash:unknown,size:unknown){
+    if(typeof hash!=="string" || !/^[a-f0-9]{64}$/.test(hash)) throw Error("Invalid media hash");
+    if(typeof size!=="number" || !Number.isSafeInteger(size) || size<0 || refs.has(hash)&&refs.get(hash)!==size) throw Error("Invalid media size");
+    refs.set(hash,size);
   }
-  return [...hashes];
+  if(row){
+    if(table==="media")add(row.hash,row.size);
+    if(table==="visual_bundles"){
+      add(row.entry_hash,row.entry_bytes);
+      for(const a of Object.values(JSON.parse(String(row.assets)) as Record<string,{hash:string;size:number}>))add(a.hash,a.size);
+    }
+    if(table==="visual_links")for(const side of ["front","back"]){
+      const key="poster_"+side;
+      if(row[key+"_hash"]!=null)add(row[key+"_hash"],row[key+"_bytes"]);
+    }
+  }
+  return refs;
+}
+export function mediaHashes(batch:SyncBatch,includeVisual=true){
+  return [...new Set(batch.changes.flatMap(([t,,row])=>includeVisual||t==="media"?[...collectBlobRefs(t,row).keys()]:[]))];
 }
 
 // The native JS engines do not require TextEncoder. Two million UTF-16 units
@@ -48,12 +65,15 @@ export function* checkMedia(batch: SyncBatch, head: SyncHead): Generator<string,
   if (head.mediaBytes === undefined) return;
   const sizes = new Map<string, number>();
   for (const [table, , row] of batch.changes) {
-    if (table === "media" && row) sizes.set(String(row.hash), Number(row.size));
+    for(const [hash,size] of collectBlobRefs(table,row)) sizes.set(hash,size);
   }
-  const limit = 100_000_000;
+  const limit = head.limits?.mediaBytes ?? 100_000_000;
   const total = [...sizes.values()].reduce((a, b) => a + b, 0);
   if (total > limit) return "mediaLimit";
-  for (const size of sizes.values()) if (size > 32 << 20) return "attachmentLarge";
+  for (const size of sizes.values()) if (size > (head.limits?.blobBytes ?? 32 << 20)) return "attachmentLarge";
+  // Replacing a row can release just as many bytes in this same commit.
+  // Only the server can price the final set of live references.
+  if (head.capabilities?.includes("visual-artifacts-v2")) return;
   let used = head.mediaBytes;
   if (used + total > limit) {
     for (const [hash, size] of sizes) {

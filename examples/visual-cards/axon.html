@@ -1,0 +1,75 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>02 / NEUROPHYSIOLOGY</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:var(--wg-text);--muted:var(--wg-muted);--rule:var(--wg-border);--paper:var(--wg-bg);--accent:#14669d;--wash:color-mix(in srgb,var(--accent) 9%,var(--paper));color-scheme:light}
+:root[data-theme=dark]{--accent:#68cffc;color-scheme:dark}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 system-ui,sans-serif}
+main{max-width:860px;margin:auto;padding:clamp(16px,3vw,30px) clamp(16px,5vw,46px)}
+header,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;font:600 11px/1.4 ui-monospace,monospace;letter-spacing:.14em;color:var(--accent)}
+h1{font-size:clamp(19px,3.4vw,27px);letter-spacing:-.035em;line-height:1.35;margin:14px 0 16px;text-wrap:balance}
+button,input{accent-color:var(--accent);cursor:pointer}
+button{font:600 14px/1.3 system-ui;color:var(--ink);background:transparent;padding:9px 14px;border:1px solid var(--rule);border-radius:9px;touch-action:manipulation}
+button:hover,button[aria-pressed=true]{background:var(--wash);color:var(--accent);border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+svg,canvas{display:block;max-width:100%}
+svg text{fill:currentColor}
+.controls{justify-content:center;margin:12px 0;gap:8px}
+footer{line-height:1.6;margin-top:14px;padding:12px 0 0;border-top:1px solid var(--rule);color:var(--muted);font-size:14px}
+strong,b,output{color:var(--accent)}
+[data-phase=question] .answer,[data-phase=reveal] .hint{display:none}
+.answer{color:var(--ink)}
+
+.panel{display:grid;grid-template-columns:1.6fr 1fr;align-items:center;background:var(--wash);border-radius:18px;padding:12px}
+.panel svg{width:100%;font:13px ui-monospace,monospace}
+#dot,#cursor{transition:transform .35s}
+.ion{animation:flow 1.3s linear infinite}
+@keyframes flow{from{transform:translateY(-32px);opacity:0}50%{opacity:1}to{transform:translateY(32px);opacity:0}}
+@media(max-width:550px){.panel{grid-template-columns:1fr}.panel svg{max-height:185px}}
+
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<main data-card="axon">
+<header><span>02 / NEUROPHYSIOLOGY</span><span>膜 电 位  ·  mV</span></header>
+<h1>动作电位过峰后，哪种离子的移动让电位下降？</h1>
+<div class="panel">
+<svg viewBox="0 0 380 234" aria-label="动作电位曲线">
+<path d="M43 16V203H368M43 74H368M43 171H368" fill="none" stroke="var(--muted)" stroke-opacity=".48" stroke-dasharray="4 3"/>
+<text x="5" y="36">+30</text><text x="19" y="79">0</text><text x="5" y="176">−70</text><text x="314" y="224">t / ms</text>
+<path d="M44 171H85Q106 171 114 150 C128 100 138 29 156 32 S187 109 202 134 S233 198 260 190 S298 171 324 171H361" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round"/>
+<path id="cursor" d="M0 13V203" stroke="currentColor" stroke-dasharray="3 5"/>
+<circle id="dot" r="7" fill="var(--accent)" stroke="var(--paper)" stroke-width="3"/>
+</svg>
+<svg viewBox="0 0 240 234" aria-label="电压门控通道">
+<text x="93" y="22">膜外</text><text x="93" y="215">膜内</text>
+<path d="M5 100H235M5 132H235" stroke="#c9a864" stroke-width="12" stroke-linecap="round" stroke-dasharray="1 13"/>
+<g id="gates"></g></svg></div>
+<div class="controls"><button>静息</button><button>上升</button><button>下降</button><button>谷底</button></div>
+<footer><span class="hint">选择曲线的不同阶段，对照膜内外和两种通道的开闭。</span>
+<span class="answer"><b>K⁺ 外流。</b>Na⁺ 通道失活，延迟开放的 K⁺ 通道让正电荷离开膜内。K⁺ 通道关闭较慢，随后会短暂超极化。</span></footer>
+</main>
+<script>
+const $ = selector => document.querySelector(selector);
+const root = $('main');
+function phase(p) {root.dataset.phase=p}
+phase(wengu.phase);
+wengu.onPhaseChange(phase);
+
+const steps=[[72,171,0,0],[132,81,1,0],[202,134,0,1],[254,191,0,1]];
+function show(index){
+ const [x,y,na,k]=steps[index];
+ $('#dot').style.transform='translate('+x+'px,'+y+'px)';
+ $('#cursor').style.transform='translateX('+x+'px)';
+ document.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i===index));
+ $('#gates').innerHTML=[na,k].map((open,i)=>`<g transform="translate(${i?177:62} 116)" fill="${i?'#dd7941':'#178ba8'}">
+ <rect x="-32" y="-32" width="22" height="64" rx="11"/><rect x="10" y="-32" width="22" height="64" rx="11"/>
+ <text y="-63" text-anchor="middle">${i?'K⁺':'Na⁺'}</text>
+ ${open?`<g transform="rotate(${i?180:0})"><path d="M0 -38V39m-7 -8 7 8 7 -8" stroke="currentColor" stroke-width="2" fill="none"/><circle class="ion" r="6"/></g>`:'<rect x="-14" y="-7" width="28" height="14" rx="6"/>'}
+ <text text-anchor="middle" y="69">${open?'开放':!i&&index===2?'失活':'关闭'}</text></g>`).join('');
+}
+document.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>show(i));
+show(wengu.phase==='question'?1:2);wengu.onPhaseChange(()=>show(2));
+
+</script>

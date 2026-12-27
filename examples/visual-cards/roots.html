@@ -1,0 +1,65 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>01 / MORPHOLOGY</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:var(--wg-text);--muted:var(--wg-muted);--rule:var(--wg-border);--paper:var(--wg-bg);--accent:#ad4426;--wash:color-mix(in srgb,var(--accent) 9%,var(--paper));color-scheme:light}
+:root[data-theme=dark]{--accent:#ff966f;color-scheme:dark}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 system-ui,sans-serif}
+main{max-width:860px;margin:auto;padding:clamp(16px,3vw,30px) clamp(16px,5vw,46px)}
+header,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;font:600 11px/1.4 ui-monospace,monospace;letter-spacing:.14em;color:var(--accent)}
+h1{font-size:clamp(19px,3.4vw,27px);letter-spacing:-.035em;line-height:1.35;margin:14px 0 16px;text-wrap:balance}
+button,input{accent-color:var(--accent);cursor:pointer}
+button{font:600 14px/1.3 system-ui;color:var(--ink);background:transparent;padding:9px 14px;border:1px solid var(--rule);border-radius:9px;touch-action:manipulation}
+button:hover,button[aria-pressed=true]{background:var(--wash);color:var(--accent);border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+svg,canvas{display:block;max-width:100%}
+svg text{fill:currentColor}
+.controls{justify-content:center;margin:12px 0;gap:8px}
+footer{line-height:1.6;margin-top:14px;padding:12px 0 0;border-top:1px solid var(--rule);color:var(--muted);font-size:14px}
+strong,b,output{color:var(--accent)}
+[data-phase=question] .answer,[data-phase=reveal] .hint{display:none}
+.answer{color:var(--ink)}
+
+:root{--paper:#fbf6eb;--ink:#30241b;--muted:#775d4b;--rule:#d7c3a8}
+:root[data-theme=dark]{--paper:#201d1b;--ink:#f6ecd9;--rule:#645549;--muted:#c7ac96}
+header{border-block:1px solid currentColor;padding-block:9px}
+h1{font-family:Georgia,serif;font-weight:500}
+.word{display:flex;align-items:baseline;justify-content:center;font:italic clamp(52px,13vw,118px)/1.3 Georgia,serif;letter-spacing:-.055em;margin:42px 0 22px}
+.word span{transition:transform .9s cubic-bezier(.18,.8,.16,1);position:relative}
+.word span:first-child{color:var(--accent);transform:translateX(-.24em)}
+.word span:last-child{transform:translateX(.24em)}
+.word span:after{content:attr(data-label);position:absolute;inset:102% 0 auto;font:500 14px/2 system-ui;letter-spacing:.12em;text-align:center;border-top:1px solid}
+[data-phase=reveal] .word span,.joined .word span{transform:none}
+[data-phase=reveal] .word span:after,.joined .word span:after{opacity:0}
+.track{height:2px;margin:86px 6% 22px;background:var(--rule);position:relative}
+.track:before,.track:after{content:"";position:absolute;border-radius:50%;width:10px;height:10px;bottom:-4px;background:var(--ink)}
+.track:after{right:0}
+.track i{position:absolute;bottom:6px;color:var(--accent);font:italic 32px Georgia;left:0;animation:carry 4s ease-in-out infinite alternate}
+@keyframes carry{to{left:calc(100% - 28px);transform:rotate(180deg)}}
+button{border-radius:30px}
+
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<main data-card="roots">
+<header><span>01 / MORPHOLOGY</span><span>英 语  ·  构 词</span></header>
+<h1>把这两个词素拼起来，能推断出什么动作？</h1>
+<div class="word"><span data-label="跨越">trans</span><span data-label="携带">port</span></div>
+<div class="track"><i>✳</i></div>
+<div class="controls"><button>拼合词素</button></div>
+<footer><span class="hint">词根来自拉丁语 <i>portāre</i>。想想包裹从起点到终点的过程。</span>
+<span class="answer"><strong>transport · 运输，运送</strong>　把某物带过一段距离。<br>Trains transport goods across the country. 火车把货物运往全国各地。</span></footer>
+</main>
+<script>
+const $ = selector => document.querySelector(selector);
+const root = $('main');
+function phase(p) {root.dataset.phase=p}
+phase(wengu.phase);
+wengu.onPhaseChange(phase);
+
+$('button').onclick=()=>{const joined=root.classList.toggle('joined');$('button').textContent=joined?'拆开词素':'拼合词素'};
+function flip(p){$('button').hidden=p==='reveal'}
+flip(wengu.phase);wengu.onPhaseChange(flip);
+
+</script>

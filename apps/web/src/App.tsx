@@ -46,7 +46,7 @@ export function App({ db }: { db: WenguClient }) {
       <input
         ref={fileInput}
         type="file"
-        accept=".apkg,.colpkg"
+        accept=".wgpkg,.apkg,.colpkg"
         hidden
         data-testid="import-input"
         onChange={(e) => {

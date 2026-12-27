@@ -5,7 +5,6 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import java.io.File
-import android.util.Base64
 import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -25,7 +24,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 @Serializable
-data class Head(val space: String, val rev: Long, val tip: String, val mediaBytes: Long? = null)
+data class Head(val space: String, val rev: Long, val tip: String, val mediaBytes: Long? = null, val capabilities: List<String> = emptyList())
 
 suspend fun MobileEngine.checkHead(body: String, previous: Head?): Head {
     val command = org.json.JSONObject().put("op", "head").put("body", body)
@@ -57,10 +56,10 @@ data class Connection(val address: String, val token: String, val head: Head, va
 
 private const val official = "https://app.wengu.dev"
 
-private fun exchangeHttp(server: String, method: String, path: String, data: String?, account: Connection?): Pair<JSONObject, String?> {
+private fun exchangeHttp(server: String, method: String, path: String, data: String?, account: Connection?, files: BlobFiles? = null): Pair<JSONObject, String?> {
     val blob = Regex("blobs/[a-f0-9]{64}").matches(path)
     val auth = path in listOf("auth/register", "auth/login", "auth/logout")
-    require(blob || auth || path == "head" || path == "commits" || Regex("commits/[1-9][0-9]*").matches(path))
+    require(blob || auth || path == "blobs/batch" || path == "head" || path == "commits" || Regex("commits/[1-9][0-9]*").matches(path))
     val http = origin(server).resolve("/api/v1/$path").toURL().openConnection() as HttpsURLConnection
     try {
         http.instanceFollowRedirects = false
@@ -77,16 +76,25 @@ private fun exchangeHttp(server: String, method: String, path: String, data: Str
                 http.setRequestProperty("X-Wengu-Space", account.head.space)
             }
         } else http.setRequestProperty("Authorization", "Bearer ${requireNotNull(account).token}")
-        if (data != null) {
-            val bytes = if (blob) Base64.decode(data, Base64.NO_WRAP) else data.encodeToByteArray()
+        val hash = path.substringAfter('/')
+        if (blob && method == "PUT") {
+            val source = requireNotNull(files).file(hash)
+            files.verify(source, hash)
+            http.doOutput = true
+            http.setFixedLengthStreamingMode(source.length())
+            source.inputStream().use { input -> http.outputStream.use { input.copyTo(it, 65536) } }
+        } else if (data != null) {
+            val bytes = data.encodeToByteArray()
             http.doOutput = true
             http.setFixedLengthStreamingMode(bytes.size)
             http.outputStream.use { it.write(bytes) }
         }
         val code = http.responseCode
-        val payload = if (method == "HEAD" || code !in 200..299 || code == 204) "" else {
-            val bytes = http.inputStream.use { it.readBytes() }
-            if (blob) Base64.encodeToString(bytes, Base64.NO_WRAP) else bytes.decodeToString(throwOnInvalidSequence = true)
+        val payload = when {
+            code == 507 -> http.errorStream?.bufferedReader()?.use { it.readLine() }.orEmpty()
+            method == "HEAD" || code !in 200..299 || code == 204 -> ""
+            blob -> { http.inputStream.use { requireNotNull(files).download(it, hash) }; "" }
+            else -> http.inputStream.use { it.readBytes() }.decodeToString(throwOnInvalidSequence = true)
         }
         return JSONObject().put("status", code).put("body", payload) to http.getHeaderField("Set-Cookie")
     } finally { http.disconnect() }
@@ -117,16 +125,23 @@ suspend fun logout(connection: Connection) = withContext(Dispatchers.IO) {
     }
 }
 
-suspend fun MobileEngine.synchronize(connection: Connection): Connection = withContext(Dispatchers.IO) {
-    var step = JSONObject(request(JSONObject().put("op", "sync").put("space", connection.head.space)))
+suspend fun MobileEngine.synchronize(connection: Connection): Connection {
+    val step = exchange(connection, false)
+    return connection.copy(head = decode(step.getJSONObject("head").toString()), enabled = true)
+}
+
+suspend fun MobileEngine.exchange(connection: Connection, hydration: Boolean) = withContext(Dispatchers.IO) {
+    val initial = if (hydration) JSONObject().put("op", "hydrate").put("batch", "blobs-batch" in connection.head.capabilities)
+        else JSONObject().put("op", "sync").put("space", connection.head.space)
+    var step = JSONObject(request(initial))
     while (step.has("request")) {
         val command = step.getJSONObject("request")
         val path = command.getString("path")
         val response = exchangeHttp(connection.address, command.getString("method"), path,
-            if (command.has("body")) command.getString("body") else null, connection).first
-        step = JSONObject(request(JSONObject().put("op", "resume").put("response", response)))
+            if (command.has("body")) command.getString("body") else null, connection, files).first
+        step = JSONObject(request(JSONObject().put("op", if (hydration) "resumeHydration" else "resume").put("response", response)))
     }
-    connection.copy(head = decode(step.getJSONObject("head").toString()), enabled = true)
+    step
 }
 
 suspend fun MobileEngine.verify(address: String, token: String, previous: Head?): Connection {

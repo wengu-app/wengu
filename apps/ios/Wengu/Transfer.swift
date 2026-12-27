@@ -85,6 +85,7 @@ struct TransferView: View {
     @State private var exporting = false
     @State private var document: AnkiDocument?
     @State private var deckID: Int?
+    @State private var format = "apkg"
     @State private var media = true
     @State private var scheduling = true
     @State private var result = ""
@@ -93,16 +94,22 @@ struct TransferView: View {
     var body: some View {
         Form {
             Section {
-                Button("导入 Anki 文件") { importing = true }
-            } footer: { Text("从文件或云盘选择 .apkg 或 .colpkg 文件，合并到当前资料库。") }
+                Button("导入卡组文件") { importing = true }
+            } footer: { Text("从文件或云盘选择 .wgpkg、.apkg 或 .colpkg 文件，合并到当前资料库。") }
             Section("导出") {
                 Picker("范围", selection: $deckID) {
                     Text("全部卡组").tag(Int?.none)
                     ForEach(store.library.decks) { deck in Text(deck.name).tag(Optional(deck.id)) }
                 }
-                Toggle("包含媒体", isOn: $media)
+                Picker("格式", selection: $format) {
+                    Text("温故 .wgpkg").tag("wgpkg")
+                    Text("Anki .apkg").tag("apkg")
+                }
+                Text(format == "wgpkg" ? "保留互动作品、素材和卡片绑定。" : "适用于 Anki。互动卡片导出为文字和可用的预览图。")
+                    .font(.footnote).foregroundStyle(Color.muted)
+                if format == "apkg" { Toggle("包含媒体", isOn: $media) }
                 Toggle("包含学习进度", isOn: $scheduling)
-                Button("导出 .apkg") { Task { await prepare() } }.disabled(store.library.total == 0)
+                Button("导出 ." + format) { Task { await prepare() } }.disabled(store.library.total == 0)
             }
             if busy || store.saving { ProgressView() }
             if !result.isEmpty { Text(result) }
@@ -116,14 +123,14 @@ struct TransferView: View {
                 defer { busy = false }
                 do {
                     let bytes = try await readPickedFile(selection.get())
-                    let reply = try await store.importPackage(bytes)
+                    let reply = try await store.importPackage(bytes, format: try selection.get().pathExtension.lowercased())
                     result = ([reply.message ?? "导入成功"] + (reply.warnings ?? [])).joined(separator: "\n")
                 } catch { result = error.localizedDescription }
             }
         }
-        .fileExporter(isPresented: $exporting, document: document, contentType: .data, defaultFilename: "Wengu.apkg") { saved in
+        .fileExporter(isPresented: $exporting, document: document, contentType: .data, defaultFilename: "Wengu." + format) { saved in
             defer { document = nil }
-            do { _ = try saved.get(); result = "已导出 Anki 卡组\n" + result }
+            do { _ = try saved.get(); result = "已导出卡组\n" + result }
             catch { result = error.localizedDescription }
         }
     }
@@ -132,10 +139,10 @@ struct TransferView: View {
         busy = true
         defer { busy = false }
         do {
-            let reply: ArchiveReply = try await store.engine.call(Command(op: "export", deckId: deckID, media: media, scheduling: scheduling))
-            guard let data = Data(base64Encoded: reply.body ?? ""), !data.isEmpty else { throw CocoaError(.fileWriteUnknown) }
+            let (data, warnings) = try await store.engine.export(Command(op: "export", deckId: deckID,
+                media: format == "wgpkg" || media, scheduling: scheduling, format: format, staged: true))
             document = AnkiDocument(data: data)
-            result = (reply.warnings ?? []).joined(separator: "\n")
+            result = warnings.joined(separator: "\n")
             exporting = true
         } catch { result = error.localizedDescription }
     }

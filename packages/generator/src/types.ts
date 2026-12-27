@@ -1,4 +1,7 @@
-import type { ComponentManifest, Mode, SourceReference } from '@wengu/runtime';
+import type {LibraryId} from '@wengu/runtime';
+export type Mode="learn"|"review";
+export interface SourceReference {title:string;url?:string;locator?:string}
+export interface ComponentManifest {id:string;title:string;apiVersion:2;libraries:LibraryId[];knowledgePoints:string[];sources:SourceReference[];modes:Mode[]}
 import type { Usage } from './provider/types.ts';
 
 /** What the generator is asked to teach. */
@@ -45,7 +48,7 @@ export interface ModelOutput {
   title: string;
   /** One paragraph: what the learner sees and does, and why it teaches the point. */
   design: string;
-  /** The ES module source. */
+  /** The complete single-file HTML Artifact. */
   source: string;
   reviewTest: ReviewTest | null;
 }
@@ -154,7 +157,7 @@ export interface GenerationReport {
   judgeModel: string;
   reasoningEffort: { generate: string; judge: string };
   accepted: boolean;
-  /** Attempt whose output is in component.js (the accepted one, or the last that produced code). */
+  /** Attempt whose output is in artifact.html (the accepted one, or the last that produced code). */
   finalAttempt: number | null;
   attempts: AttemptRecord[];
   totals: {

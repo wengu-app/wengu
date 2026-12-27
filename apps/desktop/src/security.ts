@@ -136,7 +136,7 @@ export async function hardenSession(ses: Session, origins: AppOrigins, chinese =
     else
       item.setSaveDialogOptions({
         defaultPath: `${app.getPath("downloads")}/${name}`,
-        filters: name.toLowerCase().endsWith(".apkg") ? [{ name: chinese() ? "Anki 卡组包" : "Anki deck package", extensions: ["apkg"] }] : [],
+        filters: name.toLowerCase().endsWith(".wgpkg") ? [{name:"Wengu",extensions:["wgpkg"]}] : name.toLowerCase().endsWith(".apkg") ? [{ name: chinese() ? "Anki 卡组包" : "Anki deck package", extensions: ["apkg"] }] : [],
       });
   });
 }

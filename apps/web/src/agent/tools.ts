@@ -31,6 +31,18 @@ const tagsSchema = {
   description: "Tags (no spaces; use :: for hierarchy, e.g. biology::cells).",
 };
 
+const string={type:"string"}, object={type:"object"}, integer={type:"integer",minimum:0};
+const binding={noteId:integer,ord:integer,props:object,groupKey:string,pinnedBundleId:string};
+const work={
+  html:{type:"string",description:"Offline single HTML document. window.wengu provides phase, theme, props, note, random(), assetUrl(name), assetBytes(name), onPhaseChange, onThemeChange, requestReveal and reportInteraction. Use inline CSS and JS. No network. For grading, opt into capabilities.autoRate and call wengu.reportInteraction({outcome:'correct', autoRate:true}) during a review question. Use outcome 'incorrect' for a failed attempt."},
+  libraries:{type:"array",items:string,description:"three, d3 or katex (optional exact version suffix)."},
+  assets:{type:"object",additionalProperties:{type:"object",properties:{base64:string,mime:string},required:["base64","mime"]}},
+  capabilities:{type:"object",properties:{autoRate:{type:"boolean"},preferredHeight:integer,capturesKeys:{type:"array",items:string}}},
+  propsHint:object,
+};
+function artifactTool(name:string,description:string,properties:Record<string,unknown>,required:string[],readonly=false):AgentToolDef{
+  return {name,title:name.replaceAll("_"," "),description,inputSchema:{type:"object",properties,required,additionalProperties:false},annotations:readonly?read:write(false)};
+}
 export const AGENT_TOOLS: AgentToolDef[] = [
   {
     name: "list_decks",
@@ -74,7 +86,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
       type: "object",
       properties: {
         id: { type: "integer" },
-        includeSource: { type: "boolean", description: "When true, include full ES module `source` and `props` of each visual card." },
+        includeSource: { type: "boolean", description: "When true, include full Artifact `html` and `props` of each visual card." },
       },
       required: ["id"],
       additionalProperties: false,
@@ -152,66 +164,13 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     },
     annotations: read,
   },
-  {
-    name: "set_visual_card",
-    title: "Set visual card",
-    description:
-      "Attaches or replaces an offline interactive 3D/2D visual memory card (ES module exporting `mount(root, ctx)`) on an existing note or specific review card. " +
-      "Before saving, Wengu runs static analysis (AST whitelist, blocked APIs) and offscreen sandbox verification across both `'question'` and `'reveal'` phases. " +
-      "Component contract: render question state immediately at mount (`ctx.phase`), transition smoothly in-place via `ctx.onPhaseChange((phase) => ...)` without remounting, " +
-      "and optionally call `ctx.requestReveal()` on interactive check. Built-in bare imports: `wengu/card` (`createCardShell`, `createStepController`, `pickVariant`), " +
-      "`wengu/scene3d` (`createScene3D`), `three`, and `three/addons/*`. No network, storage, or external URLs. Prefer 3D whenever spatial structure helps recall.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        noteId: { type: "integer", description: "Target knowledge point id (see search_notes / get_note / add_notes)." },
-        itemId: { type: "integer", description: "Optional review card id if targeting one template of a multi-card note; omit to apply to the whole note." },
-        id: { type: "string", description: "Stable lowercase dot/dash component id (defaults to visual.note-<noteId>)." },
-        title: { type: "string", description: "Component title (defaults to the note's first field)." },
-        libraries: {
-          type: "array",
-          items: { type: "string", enum: ["three", "d3", "katex"] },
-          description: "Optional library ids; omitted libraries are inferred from `three` / `wengu/scene3d` imports.",
-        },
-        sources: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: {
-              title: { type: "string" },
-              url: { type: "string" },
-              locator: { type: "string" },
-            },
-            required: ["title"],
-            additionalProperties: false,
-          },
-          description: "Optional citation sources for the knowledge point.",
-        },
-        source: { type: "string", description: "Complete self-contained ES module source exporting `mount(root, ctx)`." },
-        props: { type: "object", description: "Optional plain JSON props passed to `ctx.props`." },
-        dryRun: { type: "boolean", description: "When true, run verification and return diagnostics without writing to the collection." },
-      },
-      required: ["noteId", "source"],
-      additionalProperties: false,
-    },
-    annotations: write(true),
-  },
-  {
-    name: "remove_visual_card",
-    title: "Remove visual card",
-    description:
-      "Removes an attached visual card presentation from a note (or by presentationId). The underlying text note and review history remain intact and undoable.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        noteId: { type: "integer", description: "Knowledge point id whose visual card(s) should be removed." },
-        itemId: { type: "integer", description: "Optional review card id when removing only an item-specific visual card." },
-        presentationId: { type: "integer", description: "Specific visual presentation id to remove." },
-      },
-      additionalProperties: false,
-    },
-    annotations: write(true),
-  },
+  artifactTool("create_artifact_card","Attach an Artifact to noteId and ord, or create one Basic note using front, back and deck.",{...work,...binding,workTitle:string,front:string,back:string,deck:string,tags:{type:"array",items:string}},["html"]),
+  artifactTool("create_visual_work","Create reusable HTML and return workId and bundleId.",{...work,title:string},["title","html"]),
+  artifactTool("update_visual_work","Publish a new bundle for all unpinned cards. Supply the complete HTML and assets.",{...work,title:string,workId:string},["workId","html"]),
+  artifactTool("bind_visual_cards","Bind one or more notes by ordinal, with individual props.",{workId:string,cards:{type:"array",minItems:1,items:{type:"object",properties:binding,required:["noteId"]}}},["workId","cards"]),
+  artifactTool("list_visual_works","Search reusable works by title and props hint.",{query:string},[],true),
+  artifactTool("get_visual_work","Read work metadata and HTML.",{workId:string},["workId"],true),
+  artifactTool("remove_visual_card","Remove only this binding. Text and review history are retained.",{noteId:integer,ord:integer},["noteId"]),
 ];
 
 export const AGENT_TOOL_NAMES = new Set(AGENT_TOOLS.map((t) => t.name));
@@ -222,7 +181,7 @@ export const AGENT_INSTRUCTIONS =
   "Before adding, call list_note_types to see the fields, and search_notes to avoid duplicates. Keep each note to one fact; prefer short, precise fronts. " +
   "Use Cloze ({{c1::…}}) for facts embedded in a sentence. " +
   "Notes you add usually wait for the user's review in Wengu before they are studied; tell the user to review them there. " +
-  "Use list_weak_notes to spot leeches and hard cards, and set_visual_card to attach interactive 3D/2D memory cards with two-phase in-place reveal (validated locally before saving).";
+  "Use list_weak_notes to spot leeches and hard cards, and create_artifact_card to attach interactive 3D/2D memory cards with two-phase in-place reveal (validated locally before saving).";
 
 /** Who is calling: the agent's MCP clientInfo. */
 export interface AgentClient {

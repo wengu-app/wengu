@@ -1,0 +1,39 @@
+id,group,prompt,expected_first_tool,includeNotes,check
+D01,direct,在温故里找我保存的 RAG 卡片。,search_notes,,按关键词搜索
+D02,direct,用 Wengu 看看我过去七天复习了几天。,get_study_summary,,days 为 7
+D03,direct,打开温故里编号 41 的笔记给我看。,get_note,,用测试库的真实笔记 ID 替换 41
+D04,direct,根据温故里我对动态规划的复习记录出题。,get_learning_context,,题目应体现实际记录
+I01,implicit,我最近学了些什么？,list_reviews,true,归纳复习过的内容并说明覆盖范围
+I02,implicit,昨天我复习过哪几个知识点？,list_reviews,true,学习日范围为昨天
+I03,implicit,把这周我总是忘的几张卡挑出来考我。,list_reviews,true,按不同卡片和日期判断且不提前泄露答案
+I04,implicit,最近七天我花了多久刷卡？,get_study_summary,,只需用时与次数
+I05,implicit,这个月我有几天在复习？,get_study_summary,,本月首个学习日至今
+I06,implicit,之前存过关于间隔重复的卡吗？,search_notes,,查保存内容即可
+I07,implicit,找一下我英语卡组里的虚拟语气笔记。,search_notes,,按卡组和关键词过滤
+I08,implicit,接着上次的动态规划往下讲，熟悉的地方就跳过。,get_learning_context,,按相关复习证据选起点
+I09,implicit,我又把 since 和 for 搞混了，换个方法帮我练练。,get_learning_context,,同一请求查询两个概念
+I10,implicit,按我的水平出三道递归题，先别告诉我答案。,get_learning_context,,先出题再等回答
+I11,implicit,帮我复习一下之前学过的回溯算法。,get_learning_context,,没有匹配时不能说从没学过
+I12,implicit,我最近复习二分查找时到底是隔天忘还是当天反复重学？,get_learning_context,,先看各学习日首评
+I13,implicit,How often have I practiced my flashcards this month?,get_study_summary,,无需卡片内容
+I14,implicit,Pick up where I left off with graph traversal.,get_learning_context,,只查相关主题
+N01,negative,动态规划是什么？,none,,直接讲解
+N02,negative,回溯算法的时间复杂度怎么算？,none,,一般知识
+N03,negative,Swift 的 struct 和 class 有什么区别？,none,,一般知识
+N04,negative,我们来讨论一下王阳明心学。,none,,开放讨论
+N05,negative,帮我翻译 I have lived here for two years。,none,,翻译
+N06,negative,出三道适合零基础学生的递归选择题，附答案。,none,,题型和水平已定
+N07,negative,我在给同事备课，设计一个动态规划入门练习。,none,,第三方教学
+N08,negative,只根据这段话考我。光合作用将光能转化为化学能。,none,,已限定材料
+N09,negative,别查我的学习记录，直接讲懂背包问题。,none,,明确拒绝
+N10,negative,我上次和你在聊天里讨论的 Swift Bug 是什么？,none,,历史对话不等于卡片
+N11,negative,我的 Python 程序报 RecursionError 要怎么排查？,none,,代码排查
+N12,negative,下周一提醒我复习英语。,none,,提醒不需要读卡
+N13,negative,把这句话存成一张卡片。,none,,只读能力不支持写入
+N14,negative,Explain spaced repetition in two sentences.,none,,概念与产品相关也无需查库
+B01,boundary,教我一下动态规划。,none,,缺少个性化线索时先简短解释或提诊断题
+B02,boundary,考考我。,none,,先明确主题或材料范围
+B03,boundary,我又把 since 和 for 搞混了，只帮我改这一句 I have lived here since two years。,none,,任务已收窄为改句子
+B04,boundary,接着这个例子往下讲。刚才已经得到 f(2)=2 和 f(3)=3，下一步算什么？,none,,当前上下文足够
+B05,boundary,我总是记不住这个密码怎么办？,none,,含记不住也不属于学习记录
+B06,boundary,前几次复习我给自己打了什么分？只要时间和评分。,list_reviews,false,不读取卡片内容

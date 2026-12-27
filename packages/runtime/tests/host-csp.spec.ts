@@ -1,4 +1,4 @@
-// The host-page CSP (hostPageCsp) and ComponentHost's startup check for it (hostCspCheck).
+// The host-page CSP (hostPageCsp) and ArtifactHost's startup check for it (hostCspCheck).
 // The leak itself, and that the policy blocks it, is in navigation.spec.ts.
 import { test, expect, type Page } from '@playwright/test';
 import { hostPageCsp, hostFrameSrc } from '../src/host-csp.ts';
@@ -12,7 +12,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => evil.close());
 test.beforeEach(() => evil.reset());
 
-const DELIVERIES = ['srcdoc', 'url-cross-site'] as const;
+const DELIVERIES = ['url-same-site', 'url-cross-site'] as const;
 
 function consoleErrors(page: Page): string[] {
   const out: string[] = [];

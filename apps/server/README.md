@@ -37,9 +37,22 @@ cards.example.com {
 
 首次连接时若两端已有不同的资料，先导出次设备的卡组，在主设备导入合并后同步，再用空白浏览器配置或新设备连接。已绑定的资料库拒绝更换为其他库或倒退的服务器历史。遇到冲突先分别导出备份，保留原资料库和服务端数据目录。详见[协议与一致性规则](../../docs/sync.md)。
 
+## 允许远程 Agent 只读查询（可选）
+
+默认关闭。设置 `WENGU_MCP_ORIGIN=https://cards.example.com` 后重新部署，改成自己的 HTTPS 根地址，不带尾斜杠。Compose 已传递该变量。反向代理须保留原始 Host、查询串、Authorization、MCP 请求头和 OAuth 回调。禁止缓存、记录请求体或认证头。
+
+```sh
+WENGU_MCP_ORIGIN=https://cards.example.com ./apps/server/deploy.sh
+curl -fsS https://cards.example.com/.well-known/oauth-protected-resource
+```
+
+在 Agent 中选择 OAuth，填写 `https://cards.example.com/mcp`。只在自己的温故授权页输入同步密钥。打开本站 `/oauth/connections` 可查看和撤销连接。授权覆盖资料库内全部卡组，可分别勾选卡片内容与学习记录。授权记录单独保存于 `WENGU_DATA/oauth.sqlite`，在线备份不包含这些授权。恢复备份后重新连接。关闭入口会阻止请求，如需永久取消已有授权，请先撤销。
+
+内置 ChatGPT 客户端配置。其他支持 PKCE 的公开客户端可通过环境变量 `WENGU_MCP_CLIENTS` 预注册，例如 `{"study-client":{"name":"Study Client","redirect_uri":"https://client.example.com/callback"}}`。回调必须为精确 HTTPS 地址，不接收通配符、查询串和片段。详见[工具、权限、接入和测试](../../docs/remote-mcp.md)。
+
 ## 单文件运行与测试
 
-从仓库根目录用 Node 24、pnpm 12.21.0 和 Go 1.24 或更高版本构建。编译完成后只需分发一个二进制文件。运行时默认绑定 127.0.0.1:8080，使用当前目录下的 wengu-data。可通过 WENGU_HOST、PORT 和 WENGU_DATA 改写。访问密钥由环境提供，至少 24 个字符，推荐 32 字节随机值。
+从仓库根目录用 Node 24、pnpm 12.21.0 和 Go 1.25 或更高版本构建。编译完成后只需分发一个二进制文件。运行时默认绑定 127.0.0.1:8080，使用当前目录下的 wengu-data。可通过 WENGU_HOST、PORT 和 WENGU_DATA 改写。访问密钥由环境提供，至少 24 个字符，推荐 32 字节随机值。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -50,13 +63,19 @@ export WENGU_TOKEN="$(openssl rand -hex 32)"
 
 单个附件和单个同步批次各限 128 MiB。大库首次同步会传完整基线。仅运行一个写入进程。同步记录存入 SQLite，每批无损压缩，历史包含被删除的旧内容。未提供端到端加密。
 
+## Artifact v2 同步
+
+`GET /api/v1/head` 返回能力、必需特性和字节上限。账号模式下，单个文件上限为 32 MiB，附件总额为 100 MB。同一资料库当前媒体、视觉包及卡面预览图引用的同一 SHA-256 只计一次。提交事务按新快照验算配额，覆盖旧文件时可立即释放其额度。账号已超额时允许维持或降低用量的提交。账号的待提交与待回收文件合计达到 200 MB 后暂停新增上传。上传未绑定或最后一次解除引用后，文件保留 30 天。期间重新引用会取消清理。自部署单库模式也执行延迟清理。
+
+`POST /api/v1/blobs/batch` 接收最多 512 个 SHA-256 小写十六进制字符串组成的 JSON 数组。响应为以哈希为键、Base64 内容为值的 JSON 对象，编码后不超过 4 MiB。缺失或无法放入本次响应的文件会省略。大文件可单独请求 `GET /api/v1/blobs/{hash}`。
+
 ## 附件存储与备份
 
 默认使用本地磁盘。选用腾讯云 COS 时，在服务端同时设置以下四个环境变量。Docker Compose 会转交这些变量。密钥用部署平台的密钥管理功能或权限为 600 的配置文件保存，放在仓库外。
 
 - `WENGU_COS_BUCKET` 填含 APPID 后缀的完整桶名。
 - `WENGU_COS_REGION` 填桶的地域，例如 `ap-guangzhou`。
-- `WENGU_COS_SECRET_ID` 和 `WENGU_COS_SECRET_KEY` 使用专用子账号的 API 密钥，只授予私有桶内 `wengu/*` 的 `GetObject`、`PutObject` 权限。无需公开读写或配置跨域。
+- `WENGU_COS_SECRET_ID` 和 `WENGU_COS_SECRET_KEY` 使用专用子账号的 API 密钥，只授予私有桶内 `wengu/*` 的 `GetObject`、`PutObject` 和延迟清理所需的 `DeleteObject` 权限。无需公开读写或配置跨域。
 
 从逐文件存储首次升级前，先停服并复制整个 `WENGU_DATA` 目录，包括隐藏文件和本地附件。首次启动会导入原有批次并保留原文件。启用 COS 时，逐个上传本地附件并读回校验，成功后才切换索引。中断后使用相同配置重启即可继续。新附件仅保存在桶内，旧程序无法读取新数据库。
 

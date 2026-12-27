@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { allowedSpecifiers } from '../src/libraries.ts';
 import { analyzeModule, manifestId, parseModelOutput, staticCheck } from '../src/static-check.ts';
@@ -6,7 +5,8 @@ import type { KnowledgePoint, ModelOutput, ReviewStep } from '../src/types.ts';
 
 const allowed = allowedSpecifiers();
 const kp: KnowledgePoint = { id: 'test.angles', title: '角', subject: '数学', content: '...' };
-const good = readFileSync(new URL('./fixtures/good.js', import.meta.url), 'utf8');
+const good = `<button id="opt-a">A</button><button id="opt-b">B</button>
+<script>document.onclick=e=>wengu.reportInteraction({outcome:e.target.id==='opt-a'?'correct':'incorrect'})</script>`;
 const click = (selector: string): ReviewStep => ({ action: 'click', selector, x: null, y: null, x2: null, y2: null, value: null });
 const out = (source: string, extra: Partial<ModelOutput> = {}): ModelOutput => ({
   title: '角的大小',
@@ -18,49 +18,21 @@ const out = (source: string, extra: Partial<ModelOutput> = {}): ModelOutput => (
 const codes = (fs: Array<{ code: string }>) => fs.map((f) => f.code);
 
 describe('analyzeModule', () => {
-  it('accepts a module with an exported mount and allowed imports', () => {
-    const src = `import * as THREE from 'three';\nimport { OrbitControls } from 'three/addons/controls/OrbitControls.js';\nimport * as d3 from 'd3';\nimport katex from 'katex';\nexport async function mount(root, ctx) {}`;
-    const r = analyzeModule(src, allowed);
+  it('accepts HTML and deduplicates library imports and addons', () => {
+    const r = analyzeModule(`<script type="module">
+      import * as THREE from 'three';
+      import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+      import * as d3 from 'd3';
+      import katex from 'katex';
+    </script>`, allowed);
     expect(r.findings).toEqual([]);
-    expect(r.info?.imports).toEqual(['three', 'three/addons/controls/OrbitControls.js', 'd3', 'katex']);
+    expect(r.info.imports).toEqual(['three', 'd3', 'katex']);
   });
 
-  it('accepts `export const mount` and `export { mount }`', () => {
-    expect(analyzeModule('export const mount = (root) => {};', allowed).info?.exportsMount).toBe(true);
-    expect(analyzeModule('function mount() {}\nexport { mount };', allowed).info?.exportsMount).toBe(true);
-  });
-
-  it('reports syntax errors with position', () => {
-    const r = analyzeModule('export function mount(root, ctx) {', allowed);
-    expect(codes(r.findings)).toEqual(['syntax-error']);
-    expect(r.findings[0]!.message).toMatch(/\(1:\d+\)/);
-  });
-
-  it('requires a mount export', () => {
-    expect(codes(analyzeModule('export function render() {}', allowed).findings)).toEqual(['no-mount-export']);
-  });
-
-  it('rejects imports the host does not provide, with a hint for three/examples paths', () => {
-    const r = analyzeModule(
-      `import x from 'lodash';\nimport { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';\nimport y from 'https://cdn.example/x.js';\nexport function mount() {}`,
-      allowed,
-    );
-    expect(codes(r.findings)).toEqual(['import-not-allowed', 'import-not-allowed', 'import-not-allowed']);
-    expect(r.findings[1]!.message).toContain("use 'three/addons/controls/OrbitControls.js'");
-  });
-
-  it('rejects computed dynamic imports', () => {
-    expect(codes(analyzeModule(`export async function mount() { const m = 'd3'; await import(m); }`, allowed).findings)).toEqual(['dynamic-import']);
-  });
-
-  it('flags APIs the sandbox blocks, but not same-named properties', () => {
-    const src = `export function mount(root, ctx) {
-      fetch('/x'); localStorage.setItem('a', 1); alert('hi'); window.open('x'); document.cookie = 'a'; location.href = 'x';
-      const o = { fetch: 1, localStorage: 2 }; o.fetch; o.alert(); ctx.prompt;
-    }`;
-    const r = analyzeModule(src, allowed);
-    expect(codes(r.findings).filter((c) => c === 'blocked-api')).toHaveLength(6);
-    expect(r.findings.map((f) => f.message).join('\n')).toMatch(/fetch.*\n.*localStorage.*\n.*alert.*\n.*window\.open.*\n.*document\.cookie.*\n.*location/s);
+  it.each(['plain text', '<script>const =</script>', '<script src="x"></script>',
+    '<script type="module">import x from "lodash"</script>',
+    '<script>fetch("/x")</script>', '<iframe></iframe>'])('rejects %s', html => {
+    expect(codes(analyzeModule(html, allowed).findings)).toContain('invalid-artifact');
   });
 });
 
@@ -71,7 +43,7 @@ describe('staticCheck', () => {
     expect(r.candidate?.manifest).toEqual({
       id: 'gen.test.angles',
       title: '角的大小',
-      apiVersion: 1,
+      apiVersion: 2,
       libraries: [],
       knowledgePoints: ['test.angles'],
       sources: [],
@@ -80,18 +52,18 @@ describe('staticCheck', () => {
   });
 
   it('derives libraries from imports', () => {
-    const r = staticCheck(kp, out(`import * as d3 from 'd3';\nexport function mount(r, ctx) { ctx.mode; ctx.submitResult }`), { modes: ['learn', 'review'], allowed });
+    const r = staticCheck(kp, out(`<script type="module">import * as d3 from 'd3';</script>${good}`), { modes: ['learn', 'review'], allowed });
     expect(r.candidate?.manifest.libraries).toEqual(['d3']);
   });
 
-  it('requires submitResult and a review test when review mode is requested', () => {
-    const r = staticCheck(kp, out('export function mount(root, ctx) { ctx.mode }', { reviewTest: null }), { modes: ['learn', 'review'], allowed });
+  it('requires reportInteraction and a review test when review mode is requested', () => {
+    const r = staticCheck(kp, out('<p>Learn</p>', { reviewTest: null }), { modes: ['learn', 'review'], allowed });
     expect(r.candidate).toBeNull();
     expect(codes(r.findings)).toEqual(['no-submit-result', 'review-test-missing']);
   });
 
   it('does not require them for learn-only components', () => {
-    const r = staticCheck(kp, out('export function mount(root, ctx) { ctx.mode }', { reviewTest: null }), { modes: ['learn'], allowed });
+    const r = staticCheck(kp, out('<p>Learn</p>', { reviewTest: null }), { modes: ['learn'], allowed });
     expect(r.candidate).not.toBeNull();
   });
 

@@ -90,7 +90,7 @@ describe('repair loop', () => {
     const parts = judgeReq.messages[0]!.content;
     expect(Array.isArray(parts) && parts.some((p) => p.type === 'image')).toBe(true);
 
-    expect(readFileSync(path.join(out, 'component.js'), 'utf8')).toBe(good);
+    expect(readFileSync(path.join(out, 'artifact.html'), 'utf8')).toBe(good);
     expect(existsSync(path.join(out, 'screenshots/learn-light.png'))).toBe(true);
   });
 
@@ -185,15 +185,15 @@ describe('report format', () => {
     expect(onDisk.finalAttempt).toBe(2);
     expect(onDisk.totals).toMatchObject({ inputTokens: 3000, outputTokens: 1500, reasoningTokens: 300, calls: 3, costUsd: 0.006 });
     expect(onDisk.totals.wallMs).toBeGreaterThanOrEqual(0);
-    expect(onDisk.files).toEqual({ source: 'component.js', manifest: 'manifest.json', props: 'props.json', screenshots: ['screenshots/learn-light.png'] });
+    expect(onDisk.files).toEqual({ source: 'artifact.html', manifest: 'manifest.json', props: 'props.json', screenshots: ['screenshots/learn-light.png'] });
     const [a1, a2] = onDisk.attempts;
-    expect(a1).toMatchObject({ n: 1, passed: false, sourceFile: 'attempts/1/component.js' });
+    expect(a1).toMatchObject({ n: 1, passed: false, sourceFile: 'attempts/1/artifact.html' });
     expect(a1!.calls.map((c) => c.purpose)).toEqual(['generate']);
     expect(a2!.calls.map((c) => c.purpose)).toEqual(['generate', 'judge']);
     expect(a2!.calls[0]).toMatchObject({ model: 'mock-model', usage: { inputTokens: 1000, cachedInputTokens: 0, outputTokens: 500, reasoningTokens: 100 } });
     expect(a2!.judge?.scores.conveysIdea).toBe(5);
     expect(a2!.sandbox?.screenshots[0]!.file).toBe('attempts/2/learn-light.png');
-    expect(JSON.parse(readFileSync(path.join(out, 'manifest.json'), 'utf8'))).toMatchObject({ id: 'gen.test.angles', apiVersion: 1 });
+    expect(JSON.parse(readFileSync(path.join(out, 'manifest.json'), 'utf8'))).toMatchObject({ id: 'gen.test.angles', apiVersion: 2 });
     expect(JSON.parse(readFileSync(path.join(out, 'props.json'), 'utf8'))).toEqual({
       knowledgePointId: 'test.angles',
       title: '角',

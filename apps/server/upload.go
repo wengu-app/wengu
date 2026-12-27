@@ -10,6 +10,7 @@ import (
 )
 
 const (
+	blobLimit     = 32 << 20
 	historyLimit  = 200_000_000
 	dailyUpload   = 500_000_000
 	dailyDownload = 1_000_000_000
@@ -22,7 +23,7 @@ func (s *store) readUpload(w http.ResponseWriter, r *http.Request) ([]byte, bool
 	if s.quota != nil {
 		max = 8 << 20
 		if r.Method == "PUT" {
-			max = 32 << 20
+			max = blobLimit
 		}
 	}
 	if r.ContentLength > max {

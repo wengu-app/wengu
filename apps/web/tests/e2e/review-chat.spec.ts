@@ -294,9 +294,13 @@ test("review chat: preview a question edit, apply in place and undo without rati
   await expect(apply).toBeVisible();
   await expect(page.getByRole("log")).toContainText("Revised question");
   await expect(page.getByRole("log")).not.toContainText("wengu-front");
-  await page.getByRole("button", { name: "Show original" }).click();
-  await expect(page.getByRole("log")).toContainText("First card");
-  await page.getByRole("button", { name: "Hide original" }).click();
+  const edit = page.locator(".chat-edit");
+  await expect(edit).toContainText("First card");
+  await edit.getByRole("button", { name: "Preview" }).click();
+  await expect(edit).not.toContainText("First card");
+  await expect(edit).toContainText("Revised question");
+  await edit.getByRole("button", { name: "Compare" }).click();
+  await expect(edit).toContainText("First card");
   expect(await fields()).toEqual(["First card", "Back"]);
   await apply.click();
   await expect(page.getByTestId("chat-edit-applied")).toBeVisible();
@@ -309,6 +313,68 @@ test("review chat: preview a question edit, apply in place and undo without rati
   await expect(qa).toContainText("First card");
   expect(await fields()).toEqual(["First card", "Back"]);
   expect(await page.evaluate(async () => (await window.__wenguDb!.info()).counts.reviewLog)).toBe(0);
+});
+
+test("review chat: compare a partial edit and an addition, keep the original or apply and undo both", async ({ page }) => {
+  await fixture(page);
+  const original = ["网格回溯中，哪些格子要剪掉？", "越界的格子、不满足题目条件的格子、当前路径已经走过的格子。"];
+  const question = "网格回溯中，哪些格子应该直接跳过？";
+  const added = "回溯时要撤销标记，让其他路径仍能使用这个格子。";
+  await page.evaluate(async ({ original, question, added }) => {
+    const db = window.__wenguDb!;
+    const { id } = (await db.study(null)).card!.knowledgePoint;
+    await db.updateKnowledgePoint({ id, fields: original });
+    window.wenguDesktop!.chat!.ask = async (_agent, prompt, delta) => {
+      if (prompt.input.endsWith("Why?")) {
+        delta("So other paths can use the cell.");
+        return null;
+      }
+      delta("```wengu-front\n" + question + "\n```\n\n");
+      delta("```wengu-back\n" + original[1] + "\n\n" + added + "\n```");
+      return null;
+    };
+  }, { original, question, added });
+  await page.goto("./#/review");
+  await waitSide(page, "question");
+  await page.keyboard.press("Space");
+  await waitSide(page, "answer");
+  await page.keyboard.press("c");
+  const input = page.getByTestId("chat-input");
+  await input.fill("Rephrase and add a reminder");
+  await input.press("Enter");
+  const edit = page.locator(".chat-edit");
+  const removed = edit.locator("del");
+  await expect(removed).toHaveText("要剪掉");
+  await expect(removed).toHaveCSS("text-decoration-line", "none");
+  expect(await removed.evaluate(el => {
+    const style = getComputedStyle(el), body = getComputedStyle(el.parentElement!);
+    return style.color === body.color && style.fontWeight === body.fontWeight && style.backgroundColor !== "rgba(0, 0, 0, 0)";
+  })).toBe(true);
+  await expect(edit.locator("mark")).toHaveText("应该直接跳过");
+  await expect(edit).toContainText(added);
+  expect((await edit.innerText()).split(original[1]!)).toHaveLength(2);
+  const fields = () => page.evaluate(async () => (await window.__wenguDb!.study(null)).card!.knowledgePoint.fields);
+  await edit.getByRole("button", { name: "Keep original" }).click();
+  await expect(edit).not.toContainText(added);
+  expect(await fields()).toEqual(original);
+  await page.getByTestId("chat-toggle").click();
+  await page.getByTestId("chat-toggle").click();
+  await expect(edit).not.toContainText(added);
+  await edit.getByRole("button", { name: "Review changes" }).click();
+  const apply = edit.getByRole("button", { name: "Apply both" });
+  await apply.click();
+  await expect(edit.getByTestId("chat-edit-applied")).toBeVisible();
+  expect(await fields()).toEqual([question, original[1] + "<br><br>" + added]);
+  await edit.getByRole("button", { name: "Undo" }).click();
+  await expect(apply).toBeEnabled();
+  await expect(removed).toHaveText("要剪掉");
+  await expect(page.getByRole("log")).toContainText("Rephrase and add a reminder");
+  await expect(cardFrame(page).locator("#qa")).toContainText(original[0]!);
+  await waitSide(page, "answer");
+  expect(await fields()).toEqual(original);
+  await input.fill("Why?");
+  await input.press("Enter");
+  await expect(page.getByRole("log")).toContainText("So other paths can use the cell.");
 });
 
 test("review chat: edit the revealed answer, then protect a newer edit from a stale suggestion", async ({ page }) => {
@@ -337,6 +403,9 @@ test("review chat: edit the revealed answer, then protect a newer edit from a st
   expect(fields).toEqual(["First card", "Revised answer"]);
   await apply.click();
   await expect(page.getByRole("log").getByRole("alert")).toContainText("The card has changed");
+  const earlier = page.locator(".chat-edit").first();
+  await earlier.getByRole("button", { name: "Undo" }).click();
+  await expect(earlier.getByRole("alert")).toContainText("A newer action");
   expect(await page.evaluate(async () => (await window.__wenguDb!.study(null)).card!.knowledgePoint.fields))
     .toEqual(["A concurrent revision", "Revised answer"]);
 });

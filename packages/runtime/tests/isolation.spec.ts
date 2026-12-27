@@ -19,7 +19,7 @@ test.afterAll(() => {
   writeFileSync('test-results/isolation-matrix.json', JSON.stringify(matrix, null, 2));
 });
 
-for (const delivery of ['srcdoc', 'url-cross-site'] as const) {
+for (const delivery of ['url-same-site', 'url-cross-site'] as const) {
   test.describe(`battery · ${delivery}`, () => {
     test('with frame CSP: nothing leaves the browser, no host data is readable', async ({ page }) => {
       await openHarness(page);
@@ -66,9 +66,9 @@ for (const delivery of ['srcdoc', 'url-cross-site'] as const) {
       await page.waitForTimeout(1000);
       const udp = evil.udpPackets();
       matrix[`${delivery}/no-csp`] = { report, hits: evil.names(), preconnect: evil.preConnections(), udpPackets: udp.length, udpContainsSecret: udp.some((b) => b.includes('S3CR3T')) };
-      // srcdoc mode: there is no frame CSP; the frame inherits the harness's host CSP, but that only restricts frames.
+      // url-same-site mode: there is no frame CSP; the frame inherits the harness's host CSP, but that only restricts frames.
       // url mode: the sandbox server sends the CSP header regardless, so the control only removes the <meta>.
-      if (delivery === 'srcdoc') {
+      if (delivery === 'url-same-site') {
         expect(evil.names()).toEqual(expect.arrayContaining(['fetch', 'xhr', 'img', 'script', 'stylesheet']));
       } else {
         expect(evil.hits).toEqual([]);

@@ -21,7 +21,7 @@ VITE_WENGU_OFFICIAL=1 apps/server/build.sh
 (cd apps/server && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/wengu-official .)
 ```
 
-在腾讯云以非特权用户运行，设置 `WENGU_ACCOUNTS_ORIGIN=https://app.wengu.dev`、独立的 `WENGU_DATA`、回环地址端口和随机生成的 `WENGU_RELAY_SECRET`。通过同一隧道转发时，在入口服务设置 `WENGU_RELAY_PORT` 为账号进程的端口，此时仅 `/_official/api/` 转到该进程。在 Pages 设置生产环境密钥 `RELAY_ORIGIN`（隧道 HTTPS 源站，无尾斜杠）、`RELAY_SECRET`（与账号进程相同）。密钥不放入前端构建目录。
+在腾讯云以非特权用户运行，设置 `WENGU_ACCOUNTS_ORIGIN=https://app.wengu.dev`、独立的 `WENGU_DATA`、回环地址端口和随机生成的 `WENGU_RELAY_SECRET`。通过同一隧道转发时，在入口服务设置 `WENGU_RELAY_PORT` 为账号进程的端口，仅将 `/_official/api/` 转到该进程。在 Pages 设置生产环境密钥 `RELAY_ORIGIN`（隧道 HTTPS 源站，无尾斜杠）、`RELAY_SECRET`（与账号进程相同）。密钥不放入前端构建目录。
 
 ```sh
 edge=$(mktemp -d)
@@ -29,6 +29,12 @@ cp -R apps/web/dist/. "$edge/"
 cp apps/official/_headers apps/official/_worker.js "$edge/"
 wrangler pages deploy "$edge" --project-name wengu-official --branch main
 ```
+
+## 远程 MCP（可选）
+
+只在账号进程设置 `WENGU_MCP_ORIGIN=https://app.wengu.dev`，必须与 `WENGU_ACCOUNTS_ORIGIN` 相同。先升级账号进程，再更新 Pages Worker。共享隧道沿用 `/_official/api/` 入口，Worker 在内部使用 `/_official/api/agent/` 转发授权与工具请求。入口进程无需升级或启用自己的 MCP。Worker 转发固定的发现、授权、令牌、撤销、连接管理和 MCP 路由，仍由账号进程验证中转密钥。仅授权表单 POST 可以通过已校验的 303 跳转。
+
+启用后核验发现地址 `/.well-known/oauth-protected-resource` 和 `/.well-known/oauth-authorization-server`。在 `/oauth/connections` 管理当前账号的授权。接入地址和测试见[远程 MCP](../../docs/remote-mcp.md)。
 
 ## 验证
 

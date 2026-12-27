@@ -1,135 +1,78 @@
-/**
- * End-to-end M2 Step 4 verification:
- *   1. Starts real Wengu desktop app with MCP agent access enabled.
- *   2. Calls real `wengu-mcp` (`add_notes` + `set_visual_card`) for all 4 high-school starter visual cards,
- *      forcing every card through static analysis and offscreen two-phase sandbox verification.
- *   3. Reviews all 4 cards end-to-end in `#/review` (`question` -> `Space` in-place reveal -> rating `4`),
- *      verifying in-place reveal (no iframe reload), SVG step progression, plain-text fallback toggle,
- *      and clean completion.
- *   4. When `WENGU_STARTER_SHOTS=<dir>` is set, captures high-resolution question/reveal screenshots of all 4 cards.
- */
 import { expect, test } from "@playwright/test";
+import { fileURLToPath } from "node:url";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
+import { importFile, launch, useTestSettings, waitSide } from "./launch.ts";
 
-import { loadStarterCards, STARTER_DECK } from "../../../examples/visual-cards/manifest.mjs";
-import { launch, waitSide, type Running } from "./launch.ts";
-import { agentCommand, startMcp } from "./mcp-client.ts";
-
-let app: Running;
-test.afterEach(async () => {
-  await app?.close();
-});
-
-const DETERMINISTIC_VARIANTS: Record<string, Record<string, unknown>> = {
-  "geo.solstice": { variant: "summer" },
-  "phy.lorentz-force": { variant: "neg-in" },
-  "chem.vsepr-angles": { variant: "NH3" },
-};
-
-const SHOT_SLUGS: Record<string, string> = {
-  "geo.solstice": "01-geo-solstice",
-  "bio.action-potential": "02-bio-action-potential",
-  "phy.lorentz-force": "03-phy-lorentz-force",
-  "chem.vsepr-angles": "04-chem-vsepr",
-};
-
-test("starter visual cards pass MCP self-check and complete full two-phase review flow", async () => {
+test("native starter package reviews all ten cards in place and spaces shared targets", async () => {
   test.setTimeout(120_000);
-  const shotsDir = process.env.WENGU_STARTER_SHOTS;
-  if (shotsDir) mkdirSync(shotsDir, { recursive: true });
-
-  app = await launch({
+  const app = await launch({
     args: process.platform === "linux" ? ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [],
   });
   const { page } = app;
-  await page.setViewportSize({ width: 1200, height: 820 });
-  await page.waitForLoadState("domcontentloaded");
-  await page.evaluate(() => {
-    localStorage.setItem("wengu.debug", "1");
-    localStorage.setItem("wengu.settings.v1", JSON.stringify({ lang: "zh", theme: "light", agentReview: "auto" }));
+  page.on("pageerror", (e) => console.error(e.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error" || msg.text().includes("Artifact unavailable")) console.error(msg.text().slice(0, 300));
   });
-  await page.reload();
-
-  await page.evaluate(() => (location.hash = "#/settings"));
-  await page.getByTestId("agent-access").check();
-  const mcp = await startMcp(await agentCommand(app.userDataDir));
-
-  const cards = loadStarterCards();
+  const shots = process.env.WENGU_STARTER_SHOTS;
+  if (shots) mkdirSync(shots, { recursive: true });
   try {
-    const added = await mcp.call("add_notes", {
-      deck: STARTER_DECK,
-      notes: cards.map((c) => ({ fields: { Front: c.front, Back: c.back }, tags: c.tags })),
-    });
-    expect(added.isError).toBe(false);
-    const addedRows = (added.data as { added: { id: number }[] }).added;
-    expect(addedRows).toHaveLength(cards.length);
-
-    for (let i = 0; i < cards.length; i++) {
-      const card = cards[i]!;
-      const noteId = addedRows[i]!.id;
-      const saved = await mcp.call("set_visual_card", {
-        noteId,
-        id: card.id,
-        title: card.title,
-        libraries: card.libraries,
-        sources: card.sources,
-        source: card.source,
-        props: DETERMINISTIC_VARIANTS[card.id] ?? card.defaultProps,
-      });
-      expect(saved.isError, `set_visual_card failed for ${card.id}: ${saved.text}`).toBe(false);
-      expect(saved.data).toMatchObject({ noteId, verified: true, replaced: false });
+    await useTestSettings(page);
+    await importFile(page, fileURLToPath(new URL("../../../examples/visual-cards/starter-10.wgpkg", import.meta.url)));
+    await page.evaluate(() => (location.hash = "#/review"));
+    const frame = page.frameLocator(".visual-card iframe");
+    const main = frame.locator("main[data-card]");
+    const order: string[] = [];
+    for (let i = 0; i < 10; i++) {
+      await waitSide(page, "question");
+      await expect(main).toHaveAttribute("data-phase", "question");
+      const file = await main.getAttribute("data-card");
+      if (file === "lattice") await expect(main).toHaveAttribute("data-loaded", "true");
+      const name = file + ((await main.getAttribute("data-target")) ?? "");
+      order.push(name);
+      if (file === "normal") await frame.getByRole("button", { name: "2σ" }).click();
+      if (file === "harmonics") await expect(frame.locator(".katex")).toBeVisible();
+      if (file === "search") {
+        await page.waitForTimeout(450);
+        await page.getByRole("button", { name: "Enable keyboard" }).click();
+        await page.keyboard.press("Space");
+        await expect(page.getByText(/Rated Again/)).toBeVisible();
+        await page.locator(".toast-action", { hasText: "Undo" }).click();
+        await expect(main).toHaveAttribute("data-card", "search");
+      }
+      const token = await main.evaluate((e) => (e.dataset.token = Math.random().toString()));
+      if (shots) await page.screenshot({ path: path.join(shots, name + "-question.png") });
+      await page.keyboard.press("Space");
+      await waitSide(page, "answer");
+      await expect(main).toHaveAttribute("data-phase", "reveal");
+      await expect(main).toHaveAttribute("data-token", token);
+      await expect(main.locator("footer .answer")).toBeVisible();
+      if (shots) await page.screenshot({ path: path.join(shots, name + "-answer.png") });
+      if (file === "roots") {
+        await page.getByTestId("visual-toggle").click();
+        await expect(page.getByTestId("card-frame")).not.toHaveClass(/is-hidden/);
+        await expect(page.frameLocator('[data-testid="card-frame"]').locator("#qa")).toContainText("运输");
+        await page.getByTestId("visual-toggle").click();
+        await expect(page.getByTestId("visual-card")).toBeVisible();
+        await expect(main).toHaveAttribute("data-phase", "reveal");
+      }
+      await page.keyboard.press("Digit4");
     }
+    await expect(page.getByTestId("done")).toBeVisible();
+    expect(Math.abs(order.indexOf("latticecorner") - order.indexOf("latticecenter"))).toBeGreaterThan(1);
+    expect(order.sort()).toEqual([
+      "axon",
+      "force",
+      "harmonics",
+      "latticecenter",
+      "latticecorner",
+      "normal",
+      "pendulum",
+      "roots",
+      "search",
+      "solstice",
+    ]);
   } finally {
-    await mcp.close();
+    await app.close();
   }
-
-  await page.evaluate(() => (location.hash = "#/review"));
-  if (shotsDir) await expect(page.locator(".toast")).toHaveCount(0, { timeout: 10_000 });
-
-  for (let i = 0; i < cards.length; i++) {
-    const card = cards[i]!;
-    await waitSide(page, "question");
-    await expect(page.getByTestId("visual-card")).toBeVisible();
-    const vFrame = page.frameLocator('[data-testid="visual-card"] iframe');
-    await expect(vFrame.locator(".wg-card")).toHaveAttribute("data-phase", "question");
-    await page.waitForTimeout(650);
-
-    if (shotsDir) {
-      await page.screenshot({ path: path.join(shotsDir, `step4-${SHOT_SLUGS[card.id]}-question.png`) });
-    }
-
-    await page.keyboard.press("Space");
-    await waitSide(page, "answer");
-    await expect(vFrame.locator(".wg-card")).toHaveAttribute("data-phase", "reveal");
-    await page.waitForTimeout(550);
-
-    if (card.id === "bio.action-potential") {
-      await expect(vFrame.locator(".wg-steps-counter")).toHaveText("2 / 3");
-      await expect(vFrame.locator(".wg-card-feedback.show")).toBeVisible();
-    } else if (card.id === "chem.vsepr-angles") {
-      await expect(vFrame.locator(".chem-compare")).toBeVisible();
-      await expect(vFrame.locator(".chem-col.is-active")).toContainText("NH₃");
-    } else {
-      await expect(vFrame.locator(".wg-card-feedback.show")).toBeVisible();
-    }
-
-    if (shotsDir) {
-      await page.screenshot({ path: path.join(shotsDir, `step4-${SHOT_SLUGS[card.id]}-reveal.png`) });
-    }
-
-    // Verify lossless plain-text fallback toggle on the first card.
-    if (i === 0) {
-      await page.getByTestId("visual-toggle").click();
-      await expect(page.getByTestId("visual-card")).toHaveCount(0);
-      await expect(page.getByTestId("card-frame")).not.toHaveClass(/is-hidden/);
-      await page.getByTestId("visual-toggle").click();
-      await expect(page.getByTestId("visual-card")).toBeVisible();
-      await expect(vFrame.locator(".wg-card")).toHaveAttribute("data-phase", "reveal");
-    }
-
-    await page.keyboard.press("Digit4");
-  }
-
-  await expect(page.getByTestId("done")).toBeVisible();
 });

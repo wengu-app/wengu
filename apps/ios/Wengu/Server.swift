@@ -6,6 +6,7 @@ struct SyncHead: Codable, Equatable {
     let rev: Int
     let tip: String
     var mediaBytes: Int? = nil
+    var capabilities: [String]? = nil
 }
 
 enum ServerError: LocalizedError {
@@ -138,7 +139,7 @@ extension Connection {
         let origin = account?.server.origin ?? URL(string: official)!
         let blob = step.path.wholeMatch(of: /blobs\/[a-f0-9]{64}/) != nil
         let auth = ["auth/login", "auth/logout", "auth/register"].contains(step.path)
-        guard blob || auth || ["head", "commits", "events"].contains(step.path) ||
+        guard blob || auth || ["head", "commits", "events", "blobs/batch"].contains(step.path) ||
                 step.path.wholeMatch(of: /commits\/[1-9][0-9]*/) != nil else { throw ServerError.address }
         var request = URLRequest(url: origin.appending(path: "api/v1/" + step.path))
         request.httpMethod = step.method
@@ -154,7 +155,7 @@ extension Connection {
             request.setValue("Bearer " + account.server.token, forHTTPHeaderField: "Authorization")
         }
         if let body = step.body {
-            request.httpBody = blob ? Data(base64Encoded: body) : Data(body.utf8)
+            request.httpBody = Data(body.utf8)
             guard request.httpBody != nil else { throw ServerError.incompatible }
         }
         return request
@@ -170,14 +171,31 @@ extension Connection {
         return URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
     }
 
-    private static func send(_ step: SyncStep.Request, using account: Connection?) async throws -> (HTTPReply, String?) {
+    private static func send(_ step: SyncStep.Request, using account: Connection?, files: BlobFiles? = nil) async throws -> (HTTPReply, String?) {
         let request = try makeRequest(step, using: account)
-        let blob = step.path.hasPrefix("blobs/")
+        let blob = step.path.wholeMatch(of: /blobs\/[a-f0-9]{64}/) != nil
         let session = transport()
         defer { session.invalidateAndCancel() }
-        let (data, raw) = try await session.data(for: request)
+        let data: Data
+        let raw: URLResponse
+        if blob, let files, step.method == "GET" {
+            let (url, response) = try await session.download(for: request)
+            defer { try? FileManager.default.removeItem(at: url) }
+            if (response as? HTTPURLResponse)?.statusCode == 200 {
+                try files.install(url, hash: String(step.path.dropFirst(6)))
+            }
+            data = Data()
+            raw = response
+        } else if blob, let files, step.method == "PUT" {
+            let hash = String(step.path.dropFirst(6))
+            let url = try files.file(hash)
+            try files.verify(url, hash)
+            (data, raw) = try await session.upload(for: request, fromFile: url)
+        } else {
+            (data, raw) = try await session.data(for: request)
+        }
         guard let http = raw as? HTTPURLResponse else { throw ServerError.incompatible }
-        let value = blob ? data.base64EncodedString() : String(data: data, encoding: .utf8)
+        let value = String(data: data, encoding: .utf8)
         return (HTTPReply(status: http.statusCode, body: value ?? ""), http.value(forHTTPHeaderField: "Set-Cookie"))
     }
 
@@ -214,11 +232,21 @@ extension Connection {
         }
     }
 
+    func hydrate(engine: MobileEngine) async throws {
+        var step: SyncStep = try await engine.call(Command(op: "hydrate", batch: head.capabilities?.contains("blobs-batch") == true))
+        while let request = step.request {
+            try Task.checkCancellation()
+            let (response, _) = try await Self.send(request, using: self, files: engine.files)
+            try Task.checkCancellation()
+            step = try await engine.call(Command(op: "resumeHydration", response: response))
+        }
+    }
+
     func synchronize(engine: MobileEngine) async throws -> Connection {
         var step: SyncStep = try await engine.call(Command(op: "sync", space: head.space))
         while let request = step.request {
             try Task.checkCancellation()
-            let (response, _) = try await Self.send(request, using: self)
+            let (response, _) = try await Self.send(request, using: self, files: engine.files)
             step = try await engine.call(Command(op: "resume", response: response))
         }
         guard let result = step.head, result.space == head.space else { throw ServerError.incompatible }

@@ -33,7 +33,7 @@ func TestStore(t *testing.T) {
 	check("GET", "blobs/invalid", "", token, 400)
 	hash := fmt.Sprintf("%x", sha256.Sum256([]byte("media")))
 	blob := "blobs/" + hash
-	change := json.RawMessage(fmt.Sprintf(`["media","logo.png",{"hash":"%s"}]`, hash))
+	change := json.RawMessage(fmt.Sprintf(`["media","logo.png",{"hash":"%s","size":5}]`, hash))
 	b := Batch{V: 1, Space: s.head.Space, ID: "12345678-1234-1234-1234-123456789012", Changes: []json.RawMessage{change}}
 	raw, _ := json.Marshal(b)
 	check("POST", "commits", string(raw), token, 422)

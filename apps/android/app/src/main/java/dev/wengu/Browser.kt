@@ -2,7 +2,6 @@ package dev.wengu
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
-import android.util.Base64
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.*
 import kotlinx.serialization.encodeToString
@@ -160,11 +159,10 @@ fun Editor(store: Store, library: Library) {
             val mime = resolver.getType(uri).orEmpty()
             val suffix = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
             require(suffix != null && (mime.startsWith("audio/") || mime.startsWith("image/"))) { "请选择图片或音频" }
-            val data = withContext(Dispatchers.IO) {
-                Base64.encodeToString(checkNotNull(resolver.openInputStream(uri)).use { it.readBytes() }, Base64.NO_WRAP)
-            }
-            val name = JSONObject(store.engine.request(JSONObject().put("op", "media")
-                .put("name", "${java.util.UUID.randomUUID()}.$suffix").put("body", data))).getString("name")
+            val name = store.engine.importStream(JSONObject().put("op", "media")
+                .put("name", "${java.util.UUID.randomUUID()}.$suffix")) {
+                checkNotNull(resolver.openInputStream(uri))
+            }.getString("name")
             rich = true
             question += if (mime.startsWith("audio/")) "[sound:$name]" else "<img src=\"$name\">"
         }

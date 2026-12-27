@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -161,20 +163,24 @@ func (s *store) blob(w http.ResponseWriter, r *http.Request) {
 		}
 		cost := mediaCost(len(raw), s.remote != nil)
 		if q := s.quota; q != nil {
+			// The upload lock serializes the check and registration for this space.
+			var pending int64
+			if err := s.db.QueryRow(`SELECT coalesce(sum(size),0) FROM pending_media
+                JOIN media USING(space,hash) WHERE space=?`, s.head.Space).Scan(&pending); err != nil {
+				w.WriteHeader(500)
+				return
+			}
+			if pending+int64(len(raw)) > 2*userLimit {
+				http.Error(w, "media_limit", 507)
+				return
+			}
 			// Even empty objects consume bucket operations and index space.
 			if q.objects >= 100_000 {
 				w.WriteHeader(507)
 				return
 			}
-			q.disk.Lock()
-			over := q.used+int64(len(raw)) > userLimit
-			q.disk.Unlock()
-			if over {
-				http.Error(w, "media_limit", 507)
-				return
-			}
 		}
-		if !s.quota.reserve(int64(len(raw)), cost) {
+		if !s.quota.reserve(0, cost) {
 			w.WriteHeader(507)
 			return
 		}
@@ -187,7 +193,7 @@ func (s *store) blob(w http.ResponseWriter, r *http.Request) {
 			err = s.recordMedia(hash, len(raw), cost)
 		}
 		if err != nil {
-			s.quota.release(int64(len(raw)), cost)
+			s.quota.release(0, cost)
 			w.WriteHeader(502)
 			return
 		}
@@ -224,4 +230,94 @@ func (s *store) blob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(raw))
+}
+
+const batchBytes = 4 << 20
+
+// JSON hash array -> hash/base64 map. Skip absent and oversized objects.
+// Account for base64 expansion, quotes, punctuation and braces before reading.
+func (s *store) blobBatch(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	raw, ok := s.readUpload(w, r)
+	if !ok {
+		return
+	}
+	var hashes []string
+	if json.Unmarshal(raw, &hashes) != nil || len(hashes) == 0 || len(hashes) > 512 {
+		w.WriteHeader(400)
+		return
+	}
+	for _, hash := range hashes {
+		if !hashPattern.MatchString(hash) {
+			w.WriteHeader(400)
+			return
+		}
+	}
+	if !s.acquire(r.Context()) {
+		return
+	}
+	defer s.releaseDownload()
+	type object struct {
+		size    int64
+		backend string
+	}
+	planned := make(map[string]object)
+	remaining := batchBytes - 2
+	for _, hash := range hashes {
+		if _, ok := planned[hash]; ok {
+			continue
+		}
+		var size int64
+		var backend string
+		err := s.db.QueryRow("SELECT size,backend FROM media WHERE space=? AND hash=?", s.head.Space, hash).Scan(&size, &backend)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil || size < 0 {
+			w.WriteHeader(500)
+			return
+		}
+		if size > batchBytes {
+			continue
+		}
+		cost := len(hash) + 6 + base64.StdEncoding.EncodedLen(int(size))
+		if len(planned) == 0 {
+			cost--
+		} // no leading comma
+		if cost > remaining {
+			continue
+		}
+		planned[hash] = object{size, backend}
+		remaining -= cost
+	}
+	if !s.charge(w, 0, int64(batchBytes-remaining)) {
+		return
+	}
+	out := make(map[string][]byte, len(planned))
+	for hash, obj := range planned {
+		size, backend := obj.size, obj.backend
+		var err error
+		var data []byte
+		if backend == "" {
+			data, err = os.ReadFile(filepath.Join(s.dir, "blobs", hash))
+			if err == nil && (int64(len(data)) != size || !matches(data, hash)) {
+				err = errInvalid
+			}
+		} else {
+			data, err = s.remote.read(r.Context(), objectKey(s.head.Space, hash), hash, size)
+		}
+		if err != nil {
+			w.WriteHeader(502)
+			return
+		}
+		out[hash] = data
+	}
+	encoded, err := json.Marshal(out)
+	if err != nil {
+		w.WriteHeader(500)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(encoded)
 }

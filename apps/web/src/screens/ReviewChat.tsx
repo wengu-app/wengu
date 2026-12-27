@@ -3,7 +3,7 @@ import type { KnowledgePoint, ReviewCard } from "@wengu/core";
 
 import type { FrameController } from "../card/frameController.ts";
 import { useApp } from "../lib/app.tsx";
-import { chatFields, proposedEdit, type CardEdit } from "../lib/chatFields.ts";
+import { chatFields, proposedEdit, type CardEdit, type ChatEditAction, type ChatEditResult } from "../lib/chatFields.ts";
 import { host } from "../lib/desktop.ts";
 import { useLang, useT } from "../lib/i18n.ts";
 import { maxCardText, maxQuestion, pendingEditText, reviewPrompt, type ChatProvider, type ChatError, type ChatSide, type ChatTurn, type ReviewChatBridge } from "../lib/reviewChat.ts";
@@ -15,13 +15,13 @@ import { Icon } from "../ui/Icon.tsx";
 import { Select } from "../ui/Select.tsx";
 import { ChatPreferences } from "./Settings.tsx";
 import { ChatApiDialog } from "./ChatApiDialog.tsx";
-import { ChatEditPreview } from "./ChatEditPreview.tsx";
+import { ChatEditPreview, type EditView } from "./ChatEditPreview.tsx";
 
 type Props = {
   sessionKey: number;
   autoFocus: boolean;
   card: ReviewCard;
-  onApply(base: KnowledgePoint, fields: string[]): Promise<string | null>;
+  onEdit(base: KnowledgePoint, action: ChatEditAction): Promise<ChatEditResult>;
   bridge: ReviewChatBridge;
   open: boolean;
   side: "question" | "answer";
@@ -117,9 +117,9 @@ export function ReviewChat(props: Props) {
   );
 }
 
-type Turn = ChatTurn & { edit?: CardEdit };
+type Turn = ChatTurn & { edit?: CardEdit; editView?: EditView };
 
-function Conversation({ bridge, open, side, frame, onClose, card, autoFocus, onApply, agents, override, setOverride }: Props & {
+function Conversation({ bridge, open, side, frame, onClose, card, autoFocus, onEdit, agents, override, setOverride }: Props & {
   agents: ReturnType<typeof useChatAgents>;
   override: ChatProvider | undefined;
   setOverride(value: ChatProvider | undefined): void;
@@ -141,6 +141,7 @@ function Conversation({ bridge, open, side, frame, onClose, card, autoFocus, onA
   const [draft, setDraft] = useState("");
   const [threads, setThreads] = useState<Record<string, Turn[]>>({});
   const [saving, setSaving] = useState(false);
+  const [undoable, setUndoable] = useState<{ edit: CardEdit; stepId: number } | null>(null);
   const history = (thread ? threads[thread] : undefined) ?? [];
   const [pending, setPending] = useState<Turn | null>(null);
   const [error, setError] = useState<Exclude<ChatError, "cancelled"> | "noText" | null>(null);
@@ -239,7 +240,7 @@ function Conversation({ bridge, open, side, frame, onClose, card, autoFocus, onA
       if (failure === "noText") setAttach(false);
       setDraft(current => current || question);
     } else {
-      setThreads({ ...threads, [thread]: [...history, turn] });
+      setThreads(prev => ({ ...prev, [thread]: [...(prev[thread] ?? []), turn] }));
     }
   }
 
@@ -287,16 +288,27 @@ function Conversation({ bridge, open, side, frame, onClose, card, autoFocus, onA
               const { edit } = turn;
               const message = edit?.message ?? turn.answer;
               return (
-                <div key={i} className="chat-turn">
+                <div key={thread + ":" + i} className="chat-turn">
                   <p className="chat-question" dir="auto">{turn.question}</p>
                   {message && <div className="chat-reply" dir="auto">
                     <Suspense fallback={message}><Reply text={message} /></Suspense>
                   </div>}
-                  {edit ? <ChatEditPreview edit={edit} current={card.knowledgePoint} disabled={!!pending || saving || !frame}
-                    onApply={async fields => {
+                  {edit && thread ? <ChatEditPreview edit={edit} current={card.knowledgePoint} disabled={!!pending || saving || !frame}
+                    mode={turn.editView ?? "compare"}
+                    setMode={editView => setThreads(prev => ({
+                      ...prev, [thread]: prev[thread]!.map(t => t.edit === edit ? { ...t, editView } : t),
+                    }))}
+                    undoStepId={undoable?.edit === edit ? undoable.stepId : null}
+                    onChange={async action => {
                       setSaving(true);
-                      try { return await onApply(edit.base, fields); }
-                      finally { setSaving(false); }
+                      try {
+                        const result = await onEdit(card.knowledgePoint, action);
+                        if ("error" in result) return result.error;
+                        setUndoable(result.undoStepId === null ? null : { edit, stepId: result.undoStepId });
+                        return null;
+                      } finally {
+                        setSaving(false);
+                      }
                     }} /> : !message && <p className="chat-wait" role="status">
                     <WaitingMark />
                     {t("chat.wait", { name: names[agent] })}

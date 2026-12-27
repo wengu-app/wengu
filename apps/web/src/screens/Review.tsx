@@ -2,16 +2,18 @@ import { DesktopUpdate } from "../ui/DesktopUpdate.tsx";
 import { macDesktop, useMacAction } from "../lib/desktop.ts";
 import { reviewChatBridge } from "../lib/browserChat.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { KnowledgePoint, Presentation, QueueCounts, Rating, RatingName, ReviewCard, Stats, StudyState, VisualPresentation } from "@wengu/core";
+import type { Interaction, KnowledgePoint, Presentation, QueueCounts, Rating, RatingName, ReviewCard, Stats, StudyState, VisualPresentation } from "@wengu/core";
 import type { ShortcutKey } from "@wengu/runtime";
 
 import { CardFrame } from "../card/CardFrame.tsx";
-import { VisualCard } from "../card/VisualCard.tsx";
+import {preloadVisual} from "../card/visualLibs.ts";
+import { Poster, VisualCard } from "../card/VisualCard.tsx";
 import type { FrameController } from "../card/frameController.ts";
 import { ankiTemplateOf, frameCard, prepareFor, visualForItem, visualOf } from "../card/prepare.ts";
 import type { FrameKey } from "../frame/protocol.ts";
 import { backLabel, navigate, useApp } from "../lib/app.tsx";
 import type { PreparedCard } from "../lib/cardPrep.ts";
+import type { ChatEditAction, ChatEditResult } from "../lib/chatFields.ts";
 import { formatDuration, formatNumber, formatTime } from "../lib/format.ts";
 import { synchronize } from "../lib/sync.ts";
 import { opensDialog, undoLabelText, useLang, useT, type MessageKey } from "../lib/i18n.ts";
@@ -95,6 +97,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
   const [ctlReady, setCtlReady] = useState(false);
 
   const ctl = useRef<FrameController | null>(null);
+  const attempt=useRef<{seed:string;result?:Interaction}>({seed:""});
   const cardKeySeq = useRef(0);
   const viewRef = useRef(view);
   viewRef.current = view;
@@ -121,9 +124,11 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
       t0?: number,
       textFallback = false,
       keepCardKey?: number,
+      restoreSeed?: string,
     ) => {
       const c = ctl.current;
       const visual = visualOf(card);
+      if(visual&&keepCardKey===undefined)attempt.current={seed:restoreSeed ?? crypto.randomUUID()};
       const tpl = ankiTemplateOf(card);
       if (!visual && (!c || !tpl)) {
         setView({ kind: "error", message: `unsupported presentation: ${card.presentation.kind}` });
@@ -181,6 +186,8 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
 
   const showState = useCallback(
     async (s: StudyState, t0?: number) => {
+      const upcoming=s.upNext&&visualOf(s.upNext);
+      if(upcoming)preloadVisual(db,upcoming);
       if (s.card) {
         await showCard(s.card, s.counts, s.undoLabel, "question", t0);
         return;
@@ -281,19 +288,45 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
   }, [media, audio, t]);
 
   const rate = useCallback(
-    async (rating: Rating) => {
+    async (rating: Rating,automatic=false) => {
       const v = viewRef.current;
-      if (v.kind !== "card" || v.side !== "answer" || busy.current) return;
+      if (v.kind !== "card" || (!automatic && v.side !== "answer") || busy.current) return;
       busy.current = true;
       const t0 = performance.now();
       try {
         const takenMs = Math.round(t0 - shownAt.current);
         history.current.push(v.card);
         if (history.current.length > 50) history.current.shift();
-        const next = await db.answer({ itemId: v.card.item.id, rating, takenMs, deckId });
+        const {seed,result}=attempt.current;
+        const interaction=v.visual&&result?{...result,seed,autoRate:automatic,workId:v.visual.workId,bundleId:v.visual.bundleId}:undefined;
+        const next = await db.answer({ itemId: v.card.item.id, rating, takenMs, deckId,interaction });
         window.__wenguPerf?.answerRpc.push(performance.now() - t0);
         setAnswered((n) => n + 1);
         await showState(next, t0);
+        if(automatic){
+          const step=next.undoStepId;
+          const revert = async (manual: boolean) => {
+            if (busy.current || step == null) return;
+            busy.current = true;
+            try {
+              const restored = await db.undo({ expectedStepId: step, deckId });
+              if (!restored) return;
+              history.current.pop();
+              setAnswered(n => Math.max(0, n - 1));
+              const { counts, undoLabel } = restored.state;
+              await showCard(v.card, counts, undoLabel, manual ? "answer" : "question", undefined, manual, undefined, seed);
+              if (manual) attempt.current.result = result;
+              void synchronize(db, appRef.current.changed);
+            } catch (e) {
+              appRef.current.toast(e instanceof Error ? e.message : String(e));
+            } finally {
+              busy.current = false;
+            }
+          };
+          appRef.current.toast(lang==="zh"?(rating===3?"回答正确 · 已自动评为「良好」":"回答错误 · 已自动评为「重来」"):(rating===3?"Correct · Rated Good":"Incorrect · Rated Again"),
+            {label:t("common.undo"),run:()=>void revert(false)},
+            {label:lang==="zh"?"手动改判":"Rate manually",run:()=>void revert(true)});
+        }
         void synchronize(db, appRef.current.changed);
       } catch (e) {
         setView({ kind: "error", message: e instanceof Error ? e.message : String(e) });
@@ -301,7 +334,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
         busy.current = false;
       }
     },
-    [db, deckId, showState],
+    [db, deckId, showState, showCard, lang, t],
   );
 
   const undo = useCallback(async () => {
@@ -370,18 +403,18 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
     void audio.play(v.side === "question" ? v.prepared.questionAv : v.prepared.answerAv);
   }, [audio]);
 
-  const afterEdit = useCallback(async (keepChat = false) => {
+  const afterEdit = useCallback(async (keepChat = false, undoLabel: string | null = "Edit") => {
     const v = viewRef.current;
     setEditing(null);
     if (v.kind !== "card") return;
     const [rendered, kp, visuals] = await Promise.all([
       db.renderItem(v.card.item.id),
       db.getKnowledgePoint(v.card.knowledgePoint.id),
-      db.listPresentations(v.card.knowledgePoint.id),
+      db.listVisualCards(v.card.knowledgePoint.id),
     ]);
     media.invalidate();
     if (!kp) return void load();
-    const visual = visualForItem(visuals, v.card.item.id);
+    const visual = visualForItem(visuals, v.card.item.ord);
     const presentation: Presentation = visual ?? rendered;
     const presentations: Presentation[] = visual ? [visual, rendered] : [rendered];
     const card: ReviewCard = {
@@ -390,22 +423,28 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
       presentations,
       knowledgePoint: { ...v.card.knowledgePoint, fields: kp.fields, tags: kp.tags, modifiedAt: kp.modifiedAt },
     };
-    await showCard(card, v.counts, "Edit", v.side, undefined, v.textFallback, keepChat ? v.cardKey : undefined);
+    await showCard(card, v.counts, undoLabel, v.side, undefined, v.textFallback, keepChat ? v.cardKey : undefined);
   }, [db, media, showCard, load]);
 
   // Only an explicit click in the current review can commit a proposed replacement.
-  async function applyChatEdit(base: KnowledgePoint, fields: string[]): Promise<string | null> {
+  async function changeChatCard(base: KnowledgePoint, action: ChatEditAction): Promise<ChatEditResult> {
     const v = viewRef.current;
-    if (busy.current || v.kind !== "card" || v.card.knowledgePoint !== base) return t("chat.editStale");
-    if (app.drafts.notes.has(base.id)) return t("chat.editDraft");
+    if (busy.current || v.kind !== "card" || v.card.knowledgePoint !== base) return { error: t("chat.editStale") };
+    if (app.drafts.notes.has(base.id)) return { error: t("chat.editDraft") };
     busy.current = true;
     try {
+      if ("undoStepId" in action) {
+        const result = await db.undo({ expectedStepId: action.undoStepId, deckId });
+        if (!result) return { error: t("chat.undoStale") };
+        await Promise.all([app.changed(), afterEdit(true, result.state.undoLabel)]);
+        return { undoStepId: null };
+      }
       const { id, guid, noteTypeId } = base;
-      await db.updateKnowledgePoint({ id, fields, expected: { guid, noteTypeId, fields: base.fields } });
+      const { undoStepId } = await db.updateKnowledgePoint({ id, fields: action.fields, expected: { guid, noteTypeId, fields: base.fields } });
       await Promise.all([app.changed(), afterEdit(true)]);
-      return null;
+      return { undoStepId };
     } catch (error) {
-      return t(error instanceof Error && error.message.includes("Note changed since preview") ? "chat.editStale" : "chat.editFailed");
+      return { error: t(error instanceof Error && error.message.includes("Note changed since preview") ? "chat.editStale" : "chat.editFailed") };
     } finally {
       busy.current = false;
     }
@@ -655,10 +694,20 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
       <div className="review-body">
         <div className="review-stage">
           <div className={`paper ${view.kind === "card" ? "" : "is-hidden"}`}>
+            {view.kind==="card"&&view.visual&&view.textFallback&&<Poster hash={view.side==="question"?view.visual.posterFront:view.visual.posterBack}/>}
             <CardFrame onController={onController} className={view.kind === "card" && !showingVisual ? "" : "is-hidden"} />
             {showingVisual && view.visual && (
               <VisualCard
                 key={view.cardKey}
+                itemId={view.card.item.id} template={ankiTemplateOf(view.card)} tags={view.card.knowledgePoint.tags}
+                seed={attempt.current.seed}
+                onResult={(result, permitted)=>{
+                  if (viewRef.current !== view || busy.current || view.side !== "question" || document.querySelector("dialog[open]")) return;
+                  attempt.current.result=result;
+                  if (permitted && result.autoRate && performance.now() - shownAt.current >= 400 && result.outcome !== "completed")
+                    void rate(result.outcome==="correct"?3:1,true);
+                  else reveal();
+                }}
                 presentation={view.visual}
                 phase={view.side === "answer" ? "reveal" : "question"}
                 onRequestReveal={reveal}
@@ -723,7 +772,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
 
       {chatBridge && (chatOpen || chatForCard) && view.kind === "card" && (
         <ReviewChat sessionKey={view.cardKey} autoFocus={chatForCard} open={chatOpen} bridge={chatBridge} side={view.side}
-          card={view.card} onApply={applyChatEdit} frame={showingVisual ? null : ctl.current} onClose={closeChat} />
+          card={view.card} onEdit={changeChatCard} frame={showingVisual ? null : ctl.current} onClose={closeChat} />
       )}
       {infoOpen && card && <CardInfo card={card} onClose={() => setInfoOpen(false)} />}
       {editing !== null && <EditNoteDialog noteId={editing} onClose={() => setEditing(null)} onSaved={() => void afterEdit()} />}

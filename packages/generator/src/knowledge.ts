@@ -1,4 +1,4 @@
-import type { Mode } from '@wengu/runtime';
+import type {Mode} from './types.ts';
 import type { GenerationInput, KnowledgePoint } from './types.ts';
 
 const MODES: Mode[] = ['learn', 'review'];

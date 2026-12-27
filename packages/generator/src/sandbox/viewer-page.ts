@@ -1,15 +1,5 @@
-// Interactive viewer for generated components (served by server.ts as /viewer.js). Lists every component directory
-// under the served root, mounts the chosen one in the real sandbox, and lets you switch mode and theme.
-import {
-  ComponentHost,
-  themeFor,
-  tokensToCssVariables,
-  type ColorScheme,
-  type ComponentManifest,
-  type LibraryBundle,
-  type Mode,
-} from '@wengu/runtime';
-
+import {ArtifactHost,type LibraryBundle,type HostEvent,type ArtifactTheme as ColorScheme} from '@wengu/runtime';
+import type {Mode,ComponentManifest} from '../types.ts';
 declare global {
   interface Window {
     WG_CONFIG: { sandboxUrl: string };
@@ -26,7 +16,7 @@ interface Entry {
 }
 
 const libraries: Record<string, LibraryBundle> = {};
-let host: ComponentHost | null = null;
+let host: ArtifactHost | null = null;
 const params = new URLSearchParams(location.search);
 let scheme: ColorScheme = params.get('theme') === 'dark' ? 'dark' : 'light';
 let mode: Mode = params.get('mode') === 'review' ? 'review' : 'learn';
@@ -36,7 +26,6 @@ const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as
 
 function applyPageTheme() {
   const de = document.documentElement;
-  for (const [k, v] of Object.entries(tokensToCssVariables(themeFor(scheme).tokens))) de.style.setProperty(k, v);
   de.style.colorScheme = scheme;
   $('#theme').textContent = scheme === 'light' ? '深色 / dark' : '浅色 / light';
 }
@@ -57,7 +46,7 @@ async function mount() {
   for (const id of e.manifest.libraries) {
     if (!libraries[id]) libraries[id] = (await (await fetch(`/libs/${id}.json`)).json()) as LibraryBundle;
   }
-  const source = await (await fetch(`/components/${encodeURIComponent(e.name)}/component.js`)).text();
+  const source = await (await fetch(`/components/${encodeURIComponent(e.name)}/artifact.html`)).text();
   const propsRes = await fetch(`/components/${encodeURIComponent(e.name)}/props.json`);
   const props = propsRes.ok ? ((await propsRes.json()) as Record<string, string>) : {};
   if (!e.manifest.modes.includes(mode)) mode = e.manifest.modes[0]!;
@@ -65,19 +54,15 @@ async function mount() {
   ($('#mode') as HTMLButtonElement).disabled = e.manifest.modes.length < 2;
   const slot = $('#slot');
   slot.replaceChildren();
-  host = new ComponentHost({
+  host = new ArtifactHost({
     container: slot,
-    component: { manifest: e.manifest, source },
-    libraries,
-    props,
-    theme: themeFor(scheme),
-    mode,
-    delivery: { kind: 'url', url: window.WG_CONFIG.sandboxUrl },
+    url:window.WG_CONFIG.sandboxUrl,
+    artifact:{html:source,theme:scheme,seed:'preview',props,libraries:e.manifest.libraries.map(id=>libraries[id]!),phase:mode==='learn'?'reveal':'question',context:'preview',note:{front:'',back:'',ord:0,tags:[]}},
     hostCspCheck: 'enforce',
     onEvent: (ev) => {
       switch (ev.type) {
         case 'ready':
-          log(`ready · mount ${ev.mountMs.toFixed(0)} ms`, 'ok');
+          log("Ready", 'ok');
           break;
         case 'result':
           log(`result · ${ev.result.outcome}${ev.result.detail ? ' · ' + ev.result.detail : ''}`, ev.result.outcome === 'correct' ? 'ok' : 'bad');
@@ -87,13 +72,11 @@ async function mount() {
           log(`error[${ev.phase}] ${ev.message}`, 'bad');
           break;
         case 'killed':
-          log(`killed (${ev.reason}) ${ev.detail}`, 'bad');
+          log(`killed (${ev.reason})`, 'bad');
           break;
-        case 'violation':
-          log(`violation · ${ev.reason}`, 'warn');
-          break;
+        case 'reveal-request':host?.setPhase('reveal');break;
         case 'unprotected':
-          log(`unprotected host page · ${ev.detail}`, 'bad');
+          log(`unprotected host page ·`, 'bad');
           break;
       }
     },
@@ -118,7 +101,7 @@ async function main() {
       current = e;
       for (const x of nav.querySelectorAll('.item')) x.classList.toggle('active', x === b);
       $('#title').textContent = e.manifest.title;
-      $('#meta').innerHTML = `<a href="/components/${encodeURIComponent(e.name)}/report.json" target="_blank">report.json</a> · <a href="/components/${encodeURIComponent(e.name)}/component.js" target="_blank">component.js</a>${e.model ? ` · ${e.model}` : ''}`;
+      $('#meta').innerHTML = `<a href="/components/${encodeURIComponent(e.name)}/report.json" target="_blank">report.json</a> · <a href="/components/${encodeURIComponent(e.name)}/artifact.html" target="_blank">artifact.html</a>${e.model ? ` · ${e.model}` : ''}`;
       void mount();
     };
     nav.append(b);
@@ -128,7 +111,7 @@ async function main() {
   $('#theme').onclick = () => {
     scheme = scheme === 'light' ? 'dark' : 'light';
     applyPageTheme();
-    host?.setTheme(themeFor(scheme));
+    host?.setTheme(scheme);
   };
   $('#mode').onclick = () => {
     mode = mode === 'learn' ? 'review' : 'learn';

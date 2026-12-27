@@ -1,0 +1,17 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "wengu",
+  "version": "1.1.0",
+  "description": "温故（Wengu）帮你查找卡片、回顾学过的内容和复习进度。想接着上次学、总把两个概念弄混，或想按自己的水平练习时，ChatGPT 可以参考你的复习记录，决定从哪里讲、下一题考什么。普通问答或只需当前材料的任务无需查阅。仅读取你授权的内容。",
+  "homepage": "https://wengu.dev/",
+  "keywords": ["flashcards", "spaced repetition", "review history", "personalized practice", "温故", "间隔复习"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Wengu · 温故",
+        "shortDescription": "接着上次学，针对容易忘的地方练习",
+        "longDescription": "查找自己的卡片，回顾最近复习了什么、花了多久。比如你又把 since 和 for 搞混了，温故能提供相关卡片和历次自评，帮助 ChatGPT 决定先讲哪个区别、用哪道新题考你。只读访问已授权的卡片和学习记录。"
+      }
+    }
+  }
+}

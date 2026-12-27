@@ -33,24 +33,58 @@ export function decode(text: string): Uint8Array {
   return bytes;
 }
 
-// Blobs live outside the synchronized row set. Only the names and hashes in
-// media participate in commits. Both native drivers support bound TEXT.
+// The bridge only accepts SHA-256 addresses and an engine-private staging
+// file. Base64 chunks are bounded even during migration of old SQL rows.
+declare function nativeBlob(request:string):string;
+export const chunkSize = 48 * 1024;
+export function fileCall(op:string,key:string,offset=0,data=""):string {
+  const result=JSON.parse(nativeBlob(JSON.stringify([op,key,offset,data])));
+  if (result.error) throw Error(result.error);
+  return result.value;
+}
+export function readFile(key:string) {
+  const size=Number(fileCall("size",key));
+  if (size < 0) throw Error("找不到本机附件");
+  const bytes=new Uint8Array(size);
+  for(let i=0;i<size;i+=chunkSize) {
+    const part=decode(fileCall("read",key,i));
+    if(part.length!==Math.min(chunkSize,size-i)) throw Error("附件读取不完整");
+    bytes.set(part,i);
+  }
+  return bytes;
+}
+export function writeFile(key:string,bytes:Uint8Array) {
+  fileCall("start",key);
+  for(let i=0;i<bytes.length;i+=chunkSize)
+    fileCall("append",key,i,encode(bytes.subarray(i,i+chunkSize)));
+  fileCall("finish",key,bytes.length);
+}
+
 export class DeviceMedia implements MediaStore {
   readonly kind = "device";
-  constructor(private db: SqlDatabase) {
-    db.exec("CREATE TABLE IF NOT EXISTS device_blobs(hash TEXT PRIMARY KEY, content TEXT NOT NULL)");
+  constructor(db:SqlDatabase) {
+    if(!db.value("SELECT 1 FROM sqlite_master WHERE type='table' AND name='device_blobs'"))return;
+    for(const {hash,n} of db.all<{hash:string;n:number}>("SELECT hash,length(content) n FROM device_blobs")){
+      fileCall("start",hash);
+      let offset=0;
+      for(let i=0;i<n;i+=65536){
+        const data=String(db.value("SELECT substr(content,?,65536) FROM device_blobs WHERE hash=?",[i+1,hash]));
+        fileCall("append",hash,offset,data);
+        offset+=decode(data).length;
+      }
+      // Only remove the old row after atomic installation and digest verification.
+      fileCall("finish",hash,offset);
+      db.run("DELETE FROM device_blobs WHERE hash=?",[hash]);
+    }
+    db.exec("DROP TABLE device_blobs");
   }
-  async has(hash: string) { return !!this.db.value("SELECT 1 FROM device_blobs WHERE hash=?", [hash]); }
-  async put(hash: string, data: Uint8Array) {
-    this.db.run("INSERT OR IGNORE INTO device_blobs VALUES (?,?)", [hash, encode(data)]);
+  size(hash:string) { return Number(fileCall("size",hash)); }
+  async has(hash:string) {return this.size(hash)>=0}
+  async put(hash:string,data:Uint8Array) {writeFile(hash,data)}
+  async bytes(hash:string) {return this.size(hash)<0?null:readFile(hash)}
+  async get(hash:string,type?:string) {
+    const data=await this.bytes(hash);
+    return data ? new Blob([data as Uint8Array<ArrayBuffer>],{type}) : null;
   }
-  async bytes(hash: string) {
-    const value = this.db.value("SELECT content FROM device_blobs WHERE hash=?", [hash]);
-    return typeof value === "string" ? decode(value) : null;
-  }
-  async get(hash: string, type?: string) {
-    const data = await this.bytes(hash);
-    return data ? new Blob([data as Uint8Array<ArrayBuffer>], { type }) : null;
-  }
-  async delete(hash: string) { this.db.run("DELETE FROM device_blobs WHERE hash=?", [hash]); }
+  async delete(hash:string) {fileCall("delete",hash)}
 }

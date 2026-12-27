@@ -1,8 +1,5 @@
-// Browser side of the self-check (bundled by server.ts, served as /host.js on a page that carries hostPageCsp()).
-// Playwright drives it through `window.wg`. Uses the runtime's real ComponentHost with `url` delivery from a
-// cross-site sandbox origin, so the frame gets its own process and the watchdog can see a hung component.
-import { ComponentHost, themeFor, type ComponentManifest, type HostEvent, type LibraryBundle, type Mode } from '@wengu/runtime';
-
+import {ArtifactHost,type LibraryBundle,type HostEvent,type ArtifactTheme as ColorScheme} from '@wengu/runtime';
+import type {Mode,ComponentManifest} from '../types.ts';
 declare global {
   interface Window {
     wg: typeof wg;
@@ -11,7 +8,7 @@ declare global {
 }
 
 let libraries: Record<string, LibraryBundle> = {};
-let host: ComponentHost | null = null;
+let host: ArtifactHost | null = null;
 let events: Array<HostEvent & { t: number }> = [];
 
 async function loadLibraries(ids: string[]) {
@@ -29,14 +26,10 @@ const wg = {
     await loadLibraries(o.manifest.libraries);
     const slot = document.getElementById('slot')!;
     slot.replaceChildren();
-    host = new ComponentHost({
+    host = new ArtifactHost({
       container: slot,
-      component: { manifest: o.manifest, source: o.source },
-      libraries,
-      props: o.props,
-      theme: themeFor(o.scheme),
-      mode: o.mode,
-      delivery: { kind: 'url', url: window.WG_CONFIG.sandboxUrl },
+      url:window.WG_CONFIG.sandboxUrl,
+      artifact:{html:o.source,theme:o.scheme,seed:'verify',props:o.props,libraries:o.manifest.libraries.map(id=>libraries[id]!),phase:o.mode==='learn'?'reveal':'question',context:'verify',note:{front:'',back:'',ord:0,tags:[]}},
       hostCspCheck: 'enforce',
       onEvent: (e) => {
         events.push({ ...e, t: performance.now() });
@@ -45,7 +38,7 @@ const wg = {
     });
   },
   setTheme(scheme: 'light' | 'dark') {
-    host?.setTheme(themeFor(scheme));
+    host?.setTheme(scheme);
     document.body.dataset.scheme = scheme;
   },
   status: () => host?.status ?? 'none',

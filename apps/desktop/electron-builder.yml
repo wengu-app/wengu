@@ -47,6 +47,12 @@ electronFuses:
   resetAdHocDarwinSignature: true
 
 fileAssociations:
+  - ext: wgpkg
+    name: Wengu Deck Package
+    description: Wengu deck package
+    mimeType: application/x-wgpkg
+    role: Viewer
+    rank: Owner
   - ext: apkg
     name: Anki Deck Package
     description: Anki deck package

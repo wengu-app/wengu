@@ -58,7 +58,7 @@ struct StartView: View {
                 guard case let .success(url) = selection else { return }
                 Task {
                     do {
-                        let result = try await store.importPackage(readPickedFile(url))
+                        let result = try await store.importPackage(readPickedFile(url), format: url.pathExtension.lowercased())
                         if let issues = result.warnings, !issues.isEmpty { store.error = issues.joined(separator: "\n") }
                     } catch { store.error = error.localizedDescription }
                 }
@@ -66,7 +66,7 @@ struct StartView: View {
             .alert("复制本机卡组？", isPresented: $confirmCopy) {
                 Button("复制并同步") { Task { await store.copyLocal() } }
                 Button("取消", role: .cancel) {}
-            } message: { Text("将以 Anki 格式复制卡片、复习记录和附件到当前账号并上传。原来的本机资料会保留。") }
+            } message: { Text("将以温故格式复制卡片、复习记录和附件到当前账号并上传。原来的本机资料会保留。") }
             .task(id: store.connection?.head.space) {
                 // An empty account still receives decks created on another device.
                 guard let connection = store.connection, connection.enabled else { return }
@@ -104,7 +104,7 @@ struct StartView: View {
                 StartRow("制作第一张卡", "写下一个问题和答案，温故会安排复习。", "plus.rectangle", primary: true)
             }.buttonStyle(.plain).accessibilityIdentifier("firstCard")
             Button { importing = true } label: {
-                StartRow("导入 Anki 卡组", "带上原来的图片、音频和复习记录。", "square.and.arrow.down")
+                StartRow("导入温故或 Anki 卡组", "带上原来的图片、音频和复习记录。", "square.and.arrow.down")
             }.buttonStyle(.plain)
             if store.connection == nil {
                 NavigationLink("已有温故卡组？去同步") { AccountSettings(starting: true) }

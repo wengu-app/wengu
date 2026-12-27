@@ -44,11 +44,12 @@ export function disconnect() {
 const decoder = new TextDecoder();
 async function request(config: Connection, path: string, method: SyncRequest["method"] = "GET", body?: string | Uint8Array) {
   const result = await host.request({ ...config, method, path, body });
+  if (path === "blobs/batch" && (result.status === 404 || result.status === 405)) return null;
   if (result.status === 401) throw new Error("auth");
   if (result.status === 429) throw new Error("limited");
   if (result.status === 507) throw new Error(decoder.decode(result.bytes).trim() === "media_limit" ? "mediaLimit" : "quota");
   if (result.status === 413) throw new Error(path.startsWith("blobs/") ? "attachmentLarge" : "large");
-  if (result.status === 409 && method === "POST" || result.status === 404 && method === "HEAD") return null;
+  if (result.status === 409 && method === "POST" || result.status === 404 && (method === "HEAD" || method === "GET" && path.startsWith("blobs/"))) return null;
   if (result.status < 200 || result.status >= 300) throw new Error("Sync failed");
   return result.bytes;
 }
@@ -57,7 +58,8 @@ async function get<T>(config: Connection, path: string): Promise<T> {
 }
 
 async function media(db: WenguClient, config: Connection, batch: SyncBatch, upload: boolean, checked?: Map<string, boolean>) {
-  const hashes = mediaHashes(batch);
+  const hashes = mediaHashes(batch, upload);
+  const missing: string[] = [];
   let added = 0;
   // Bound the number of simultaneous reads of large attachments.
   const copy = async () => {
@@ -70,11 +72,62 @@ async function media(db: WenguClient, config: Connection, batch: SyncBatch, uplo
         const size = data.byteLength;
         await request(config, path, "PUT", data);
         added += size;
-      } else if (!data) await db.syncBlob(hash, (await request(config, path))!);
+      } else if (!data) {
+        const bytes = await request(config, path);
+        if (bytes) await db.syncBlob(hash, bytes);
+        else missing.push(hash);
+      }
     }
   };
   await Promise.all([copy(), copy(), copy()]);
-  return added;
+  return {added, missing};
+}
+
+// The engine orders entry documents and assets by study priority. Never
+// refresh a mounted card as bytes arrive. The next mount reads the cache.
+let hydrating: Connection | undefined;
+async function hydrate(db: WenguClient, config: Connection, head: SyncHead) {
+  if (hydrating === config) return;
+  hydrating = config;
+  try {
+    const pending = await db.pendingVisualBlobs();
+    let batch = head.capabilities?.includes("blobs-batch");
+    for (let i = 0; i < pending.length && config === state.config;) {
+      const first = pending[i]!;
+      if (!batch || first.size > 512 * 1024) {
+        i++;
+        const bytes = await request(config, "blobs/" + first.hash);
+        if (bytes && config === state.config) await db.syncBlob(first.hash, bytes);
+        continue;
+      }
+      // Reserve full JSON and base64 costs so responses never need pagination.
+      const hashes: string[] = [];
+      let budget = (4 << 20) - 2;
+      while (i < pending.length && hashes.length < 512) {
+        const {hash, size} = pending[i]!;
+        const cost = 70 + 4 * Math.ceil(size / 3);
+        if (size > 512 * 1024 || cost > budget) break;
+        hashes.push(hash);
+        budget -= cost;
+        i++;
+      }
+      const bytes = await request(config, "blobs/batch", "POST", JSON.stringify(hashes));
+      if (!bytes) {
+        batch = false;
+        i -= hashes.length;
+        continue;
+      }
+      const blobs: Record<string,string> = JSON.parse(decoder.decode(bytes));
+      for (const hash of hashes) {
+        if (config !== state.config) return;
+        const data = blobs[hash];
+        if (typeof data === "string") await db.syncBlob(hash, Uint8Array.from(atob(data), c => c.charCodeAt(0)));
+      }
+    }
+    if (config === state.config) await db.pruneBlobCache();
+  } finally {
+    if (hydrating === config) hydrating = undefined;
+  }
 }
 
 const editing = () => /^#\/(review|make|browse)(\/|\?|$)/.test(location.hash) || !!document.querySelector("dialog[open]");
@@ -109,10 +162,10 @@ export async function synchronize(db: WenguClient, changed: (structure: boolean)
       for (let rev = cursor.rev + 1; rev <= head.rev; rev++) {
         const batch = await get<SyncBatch>(config, "commits/" + rev);
         if (batch.base !== rev - 1 || rev === head.rev && batch.id !== head.tip) throw new Error("Sync history mismatch");
-        await media(db, config, batch, false);
+        const {missing} = await media(db, config, batch, false);
         // Don't replace the active card or the note underneath an editor.
         if (!state.restoring && editing()) return set({ status: "waiting" });
-        if (await db.syncApply(batch)) refresh = true;
+        if (await db.syncApply(batch, rev < head.rev ? missing : [])) refresh = true;
       }
       let outgoing = await db.syncPrepare();
       let blocked: MediaBlock | undefined;
@@ -128,13 +181,26 @@ export async function synchronize(db: WenguClient, changed: (structure: boolean)
         blocked = step.value;
         if (blocked) outgoing = await db.syncPrepare(outgoing.id);
       }
-      if (outgoing) {
-        const added = await media(db, config, outgoing, true, checked);
-        if (head.mediaBytes !== undefined) set({ mediaBytes: head.mediaBytes + added });
-        for (const body of commitBodies(outgoing, head)) {
-          if (!await request(config, "commits", "POST", body)) continue retry;
+      while (outgoing) {
+        let added = 0;
+        try {
+          ({added} = await media(db, config, outgoing, true, checked));
+          for (const body of commitBodies(outgoing, head)) {
+            if (!await request(config, "commits", "POST", body)) continue retry;
+          }
+        } catch (error) {
+          if (blocked || !(error instanceof Error) || error.message !== "mediaLimit" || !mediaHashes(outgoing).length) throw error;
+          blocked = "mediaLimit";
+          outgoing = await db.syncPrepare(outgoing.id);
+          continue;
         }
         await db.syncApply(outgoing);
+        if (head.mediaBytes !== undefined) {
+          const mediaBytes = head.capabilities?.includes("visual-artifacts-v2")
+            ? (await get<SyncHead>(config, "head")).mediaBytes : head.mediaBytes + added;
+          set({mediaBytes});
+        }
+        break;
       }
       applied.set(config, head.rev + (outgoing ? 1 : 0));
       if (refresh) { await changed(true); refresh = false; }
@@ -145,6 +211,8 @@ export async function synchronize(db: WenguClient, changed: (structure: boolean)
         return false;
       }
       set({ status: "done", time: Date.now(), rev: applied.get(config)!, restoring: false });
+      // Offline or throttled requests stay pending for the next sync.
+      void hydrate(db, config, head).catch(() => {});
       return true;
     }
     throw new Error("Sync conflict");

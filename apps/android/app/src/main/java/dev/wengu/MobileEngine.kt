@@ -2,7 +2,6 @@ package dev.wengu
 
 import android.content.Context
 import android.util.Base64
-import java.security.MessageDigest
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.dokar.quickjs.QuickJs
@@ -19,6 +18,7 @@ import org.json.JSONObject
 
 // Only packaged JS runs here. Neither card content nor server data becomes script source.
 class MobileEngine(context: Context, private val path: String) : Closeable {
+    internal val files = BlobFiles(context.cacheDir, path)
     private val archiveFile = context.cacheDir.resolve(java.util.UUID.randomUUID().toString())
     private var archive: SQLiteConnection? = null
     private fun closeArchive() {
@@ -111,10 +111,7 @@ class MobileEngine(context: Context, private val path: String) : Closeable {
                 random.nextBytes(bytes)
                 bytes.joinToString(",", "[", "]") { (it.toInt() and 255).toString() }
             }
-            runtime.function<String, String>("nativeDigest") {
-                val bytes = MessageDigest.getInstance("SHA-256").digest(Base64.decode(it, Base64.NO_WRAP))
-                Base64.encodeToString(bytes, Base64.NO_WRAP)
-            }
+            runtime.function<String, String>("nativeBlob") { files.respond(it) }
             runtime.function<String, String>("nativeInput") { input }
             runtime.evaluate<Boolean>(source + "\n;true", "wengu.js")
             js = runtime
@@ -139,11 +136,33 @@ class MobileEngine(context: Context, private val path: String) : Closeable {
         }
     }
 
+    private val transferLock = Mutex()
+
+    suspend fun importStream(command: JSONObject, open: () -> java.io.InputStream) = withContext(Dispatchers.IO) {
+        transferLock.withLock {
+            try {
+                open().use { input -> files.transfer.outputStream().use { input.copyTo(it) } }
+                JSONObject(request(command))
+            } finally { files.transfer.delete() }
+        }
+    }
+
+    suspend fun exportStream(command: JSONObject, open: () -> java.io.OutputStream) = withContext(Dispatchers.IO) {
+        transferLock.withLock {
+            try {
+                val result = JSONObject(request(command.put("staged", true)))
+                files.transfer.inputStream().use { input -> open().use { input.copyTo(it) } }
+                result
+            } finally { files.transfer.delete() }
+        }
+    }
+
     // Queue destruction after any pending call, on the runtime's own thread.
     override fun close() {
         CoroutineScope(thread).launch {
             lock.withLock {
                 closeArchive()
+                files.close()
                 js?.close()
                 db?.close()
                 thread.close()

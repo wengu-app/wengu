@@ -1,7 +1,7 @@
 import type { NoteType } from "@wengu/core";
 import { expect, test } from "vitest";
 
-import { chatFieldHtml, chatFields, proposedEdit } from "./chatFields.ts";
+import { chatFieldHtml, chatFields, chatOriginal, proposedEdit } from "./chatFields.ts";
 import { maxCardText } from "./reviewChat.ts";
 
 const basic: NoteType = {
@@ -14,6 +14,12 @@ const basic: NoteType = {
     { name: "Card 2", ord: 1, questionFormat: "{{Back}}", answerFormat: "{{FrontSide}}<hr id=answer>{{Front}}" },
   ],
 };
+
+test("edit comparisons preserve paragraphs, literal markup and entities as text", () => {
+  expect(chatOriginal("<div><b>A</b>&nbsp;&amp; B</div><div>&lt;br&gt;<br><br>C</div>"))
+    .toBe("A & B\n<br>\n\nC");
+  expect(chatOriginal("&#99999999;")).toBe("&#99999999;");
+});
 
 test("chat edits target the displayed template, including the reverse and imported field order", () => {
   expect(chatFields(basic, 0, ["Q", "A"])).toEqual({ front: 0, back: 1 });

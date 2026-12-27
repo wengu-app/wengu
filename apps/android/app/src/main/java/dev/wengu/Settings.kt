@@ -45,7 +45,7 @@ fun Settings(store: Store) {
         val active = store.connection
         Caption(active?.email ?: active?.address ?: "仅在本机 · ${store.library?.total ?: 0} 张卡片")
         if (active?.email != null) {
-            Caption(active.head.mediaBytes?.let { "附件已用 %.1f / 100 MB".format(it / 1048576.0) } ?: "附件空间 100 MB")
+            Caption(active.head.mediaBytes?.let { "附件已用 %.1f / 100 MB".format(it / 1000000.0) } ?: "附件空间 100 MB")
         }
         val actions = buildList {
             if (active == null || active.email != null) add(Triple(Page.Account, "温故账号", Icons.Outlined.Person))

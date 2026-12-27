@@ -33,6 +33,7 @@ struct StudyView: View {
     @State private var explaining = false
     @State private var busy = false
     @State private var revealed = false
+    @State private var interaction: ArtifactResult?
     @State private var start = ContinuousClock.now
     private var loaded: Bool { session != nil }
     private var done: Int { session?.done ?? 0 }
@@ -46,7 +47,14 @@ struct StudyView: View {
                     .accessibilityLabel("本轮进度")
                 if let card = session?.card {
                     if session?.rich == true {
-                        RichCard(id: card.id, type: card.typeId, revealed: revealed, reveal: reveal).id(session?.token)
+                        let token = session?.token
+                        RichCard(id: card.id, type: card.typeId, revealed: revealed, reveal: reveal) { event in
+                            guard !busy, !revealed, session?.token == token else { return }
+                            interaction = event
+                            if event.autoRate && event.outcome != "completed" && start.duration(to: .now) >= .milliseconds(400) {
+                                rate(card, event.outcome == "correct" ? .good : .again, automatic: true)
+                            } else { reveal() }
+                        }.id(token)
                     } else { face(card).id(card.id) }
                     controls(card)
                         .frame(minHeight: 76)
@@ -122,6 +130,8 @@ struct StudyView: View {
         defer { busy = false }
         do {
             session = try await store.engine.call(command)
+            if command.op != "start" { store.studyChanged() }
+            interaction = nil
             revealed = showAnswer
             start = .now
         } catch {
@@ -219,11 +229,13 @@ struct StudyView: View {
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { revealed = true }
     }
 
-    private func rate(_ card: Card, _ rating: Rating) {
-        guard revealed, let session, session.card?.id == card.id else { return }
+    private func rate(_ card: Card, _ rating: Rating, automatic: Bool = false) {
+        guard revealed || automatic, let session, session.card?.id == card.id else { return }
         let elapsed = start.duration(to: .now).components
         let ms = Int(elapsed.seconds * 1_000 + elapsed.attoseconds / 1_000_000_000_000_000)
-        Task { await apply(Command(op: "answer", token: session.token, rating: rating, takenMs: ms)) }
+        var event = interaction
+        event?.autoRate = automatic
+        Task { await apply(Command(op: "answer", token: session.token, rating: rating, takenMs: ms, interaction: event)) }
     }
 
     private func undo() {

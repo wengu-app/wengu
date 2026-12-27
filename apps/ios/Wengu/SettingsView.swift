@@ -27,7 +27,7 @@ struct SettingsView: View {
                         Text(active.email ?? active.server.origin.absoluteString)
                         if active.email != nil {
                             if let used = active.head.mediaBytes {
-                                Text(String(format: "附件已用 %.1f / 100 MB", Double(used) / 1048576)).font(.footnote)
+                                Text(String(format: "附件已用 %.1f / 100 MB", Double(used) / 1_000_000)).font(.footnote)
                             } else { Text("附件空间 100 MB").font(.footnote) }
                         }
                     } else { Text("仅在本机 · \(store.library.total) 张卡片").foregroundStyle(Color.muted) }

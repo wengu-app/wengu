@@ -58,3 +58,11 @@ val bundleEngine by tasks.registering(Exec::class) {
 }
 android.sourceSets.getByName("main").assets.srcDir(mobileAssets)
 tasks.named("preBuild").configure { dependsOn(bundleEngine) }
+
+// Exercise the same package shipped by Web, only in the instrumentation APK.
+val artifactFixtures by tasks.registering(Sync::class) {
+    from(rootProject.file("../web/public/starter-10.wgpkg"))
+    into(layout.buildDirectory.dir("generated/artifactFixtures"))
+}
+android.sourceSets.getByName("androidTest").assets.srcDir(layout.buildDirectory.dir("generated/artifactFixtures"))
+tasks.matching { it.name == "mergeDebugAndroidTestAssets" }.configureEach { dependsOn(artifactFixtures) }

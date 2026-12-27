@@ -6,7 +6,7 @@
 
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { Mode } from '@wengu/runtime';
+import type {Mode} from './types.ts';
 import type { ContentPart, ModelProvider, ReasoningEffort } from './provider/types.ts';
 import type { CallRecord, Candidate, Finding, JudgeVerdict, KnowledgePoint, SandboxReport, Screenshot } from './types.ts';
 

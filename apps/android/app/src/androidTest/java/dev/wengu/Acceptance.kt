@@ -16,7 +16,11 @@ class Acceptance {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             kotlinx.coroutines.runBlocking {
                 MobileEngine(context, context.filesDir.resolve("library.sqlite").path).use {
-                    it.request(org.json.JSONObject().put("op", "open").put("testing", true))
+                    if (InstrumentationRegistry.getArguments().getString("scene") == "artifact") {
+                        it.importStream(org.json.JSONObject().put("op","import").put("format","wgpkg")) {
+                            InstrumentationRegistry.getInstrumentation().context.assets.open("starter-10.wgpkg")
+                        }
+                    } else it.request(org.json.JSONObject().put("op", "open").put("testing", true))
                 }
             }
         }
@@ -99,13 +103,18 @@ class Acceptance {
         icon("返回")
         tap("仅在本机使用")
         see("制作第一张卡")
-        see("导入 Anki 卡组")
+        see("导入温故或 Anki 卡组")
         capture("empty")
         tap("制作第一张卡")
         enter("front", "水的化学式是什么？")
         enter("back", "H₂O")
         tap("保存")
         see("开始复习")
+        tap("统计")
+        see("复习节律")
+        see("近 16 周暂无复习记录")
+        capture("emptystats")
+        tap("今日")
         tap("开始复习")
         tap("显示答案")
         see("H₂O")
@@ -275,7 +284,7 @@ class Acceptance {
         pause()
     }
 
-    private fun rendered(side: String) {
+    private fun rendered(side: String, artifact: Boolean = false) {
         fun find(view: android.view.View): android.webkit.WebView? {
             if (view is android.webkit.WebView) return view
             if (view is android.view.ViewGroup) {
@@ -288,7 +297,8 @@ class Acceptance {
             ui.runOnUiThread {
                 val web = find(ui.activity.window.decorView)
                 if (web?.title == "wengu-$side") {
-                    web.evaluateJavascript("document.querySelector('iframe')?.getBoundingClientRect().height || 0") {
+                    val check = if (artifact) "document.querySelector('button')?.textContent === '切换到文字' && " else ""
+                    web.evaluateJavascript(check + "document.querySelector('iframe')?.getBoundingClientRect().height || 0") {
                         height.set(it.toDoubleOrNull()?.toInt() ?: 0)
                     }
                 }
@@ -296,6 +306,19 @@ class Acceptance {
             height.get() >= 200
         }
         pause(900)
+    }
+
+    @Test fun artifact() {
+        ready()
+        tap("开始复习")
+        rendered("question", artifact = true)
+        capture("artifact")
+        tap("显示答案")
+        rendered("answer", artifact = true)
+        capture("artifactanswer")
+        tap("良好")
+        icon("撤销评分")
+        rendered("answer", artifact = true)
     }
 
     @Test fun rich() {

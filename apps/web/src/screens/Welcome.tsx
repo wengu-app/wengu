@@ -1,3 +1,4 @@
+import {Starter} from "./Starter.tsx";
 import { useState } from "react";
 import { connectWengu } from "@wengu/core";
 import { accounts, hosted, profile } from "../lib/account.ts";
@@ -55,14 +56,14 @@ function CopyLocal() {
     const worker = new Worker(new URL("../db.worker.ts", import.meta.url), { type: "module" });
     try {
       const source = await connectWengu(worker, {});
-      let archive: Uint8Array;
+      let archive: Blob;
       try {
-        archive = await source.exportApkg({ includeScheduling: true, includeMedia: true });
+        archive = await source.exportWgpkg({ scope: "backup", includeScheduling: true, includeMedia: true });
       } finally { await source.close(); }
       if (!await checkEmptyAccount(db, changed)) throw Error();
       const { knowledgePoints, decks } = (await db.info()).counts;
       if (knowledgePoints || decks) throw Error();
-      const result = await db.importAnki(archive);
+      const result = await db.importWgpkg(archive);
       await changed(true);
       if (result.warnings.length) toast(result.warnings.join(" · "));
       await synchronize(db, changed);
@@ -124,6 +125,7 @@ export function Welcome({ first = false, server = false, chooseLocal }: {
           }} />
           <Dialog open={setup} title={t("start.agent")} onClose={() => setSetup(false)}><AgentSection compact /></Dialog>
         </>}
+        {import.meta.env.DEV&&<Starter/>}
       </div>
     </div>
   );

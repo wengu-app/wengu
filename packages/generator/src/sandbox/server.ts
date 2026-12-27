@@ -87,11 +87,11 @@ interface ListedComponent {
   model: string | null;
 }
 
-/** Component directories: any directory (up to two levels deep) with component.js + manifest.json. */
+/** Component directories: any directory (up to two levels deep) with artifact.html + manifest.json. */
 function listComponents(root: string): Array<{ name: string; dir: string }> {
   const out: Array<{ name: string; dir: string }> = [];
   const visit = (dir: string, rel: string, depth: number) => {
-    if (existsSync(path.join(dir, 'component.js')) && existsSync(path.join(dir, 'manifest.json'))) out.push({ name: rel || '.', dir });
+    if (existsSync(path.join(dir, 'artifact.html')) && existsSync(path.join(dir, 'manifest.json'))) out.push({ name: rel || '.', dir });
     if (depth >= 2) return;
     for (const d of readdirSync(dir).sort()) {
       if (d.startsWith('.') || d === 'attempts' || d === 'node_modules') continue;
@@ -176,7 +176,7 @@ export async function startServers(opts: { componentsDir?: string; appPort?: num
           if (!file.startsWith(componentsDir + path.sep) || !existsSync(file) || !statSync(file).isFile()) return send(404, 'text/plain', 'not found');
           // Component source is served as plain text: it is only ever executed inside the sandbox, never by this page.
           const ext = path.extname(file);
-          const type = ext === '.js' ? 'text/plain; charset=utf-8' : (TYPES[ext] ?? 'application/octet-stream');
+          const type = ext === '.html' || ext === '.js' ? 'text/plain; charset=utf-8' : (TYPES[ext] ?? 'application/octet-stream');
           return send(200, type, readFileSync(file), { 'x-content-type-options': 'nosniff' });
         }
         send(404, 'text/plain', 'not found');

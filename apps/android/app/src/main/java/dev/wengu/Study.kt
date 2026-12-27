@@ -75,7 +75,17 @@ fun Study(store: Store, library: Library) {
             }
         }
         key(session.token) {
-            if (session.rich) RichCard(store, card.id, card.typeId, store.revealed, Modifier.fillMaxWidth().weight(1f)) { reveal() }
+            var interaction by remember { mutableStateOf<org.json.JSONObject?>(null) }
+            if (session.rich) RichCard(store, card.id, card.typeId, store.revealed, Modifier.fillMaxWidth().weight(1f),
+                result = { event ->
+                    if (store.session == session && !store.saving && !store.revealed) {
+                        interaction = event
+                        val outcome = event.getString("outcome")
+                        if (event.optBoolean("autoRate") && outcome != "completed") {
+                            store.rate(session.token, if (outcome == "correct") Grade.Good else Grade.Again, event)
+                        } else reveal()
+                    }
+                }) { reveal() }
             else BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).clickable(enabled = !store.revealed) { reveal() }) {
                 val top = (maxHeight * .16f).coerceAtMost(132.dp)
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = top, bottom = 28.dp),
@@ -105,7 +115,7 @@ fun Study(store: Store, library: Library) {
                 if (!store.revealed) Primary("显示答案") { reveal() }
                 else Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     Grade.entries.forEach { grade ->
-                        Surface(onClick = { store.rate(session.token, grade) }, enabled = !store.saving,
+                        Surface(onClick = { store.rate(session.token, grade, interaction?.put("autoRate", false)) }, enabled = !store.saving,
                             modifier = Modifier.weight(1f), shape = CircleShape, color = palette.surface,
                             shadowElevation = 2.dp, border = BorderStroke(1.dp, palette.outlineVariant)) {
                             Column(Modifier.heightIn(min = 64.dp).padding(vertical = 7.dp),

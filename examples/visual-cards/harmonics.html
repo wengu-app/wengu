@@ -1,0 +1,97 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>10 / FOURIER SERIES</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:var(--wg-text);--muted:var(--wg-muted);--rule:var(--wg-border);--paper:var(--wg-bg);--accent:#b33d56;--wash:color-mix(in srgb,var(--accent) 9%,var(--paper));color-scheme:light}
+:root[data-theme=dark]{--accent:#ff98ab;color-scheme:dark}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 system-ui,sans-serif}
+main{max-width:860px;margin:auto;padding:clamp(16px,3vw,30px) clamp(16px,5vw,46px)}
+header,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;font:600 11px/1.4 ui-monospace,monospace;letter-spacing:.14em;color:var(--accent)}
+h1{font-size:clamp(19px,3.4vw,27px);letter-spacing:-.035em;line-height:1.35;margin:14px 0 16px;text-wrap:balance}
+button,input{accent-color:var(--accent);cursor:pointer}
+button{font:600 14px/1.3 system-ui;color:var(--ink);background:transparent;padding:9px 14px;border:1px solid var(--rule);border-radius:9px;touch-action:manipulation}
+button:hover,button[aria-pressed=true]{background:var(--wash);color:var(--accent);border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+svg,canvas{display:block;max-width:100%}
+svg text{fill:currentColor}
+.controls{justify-content:center;margin:12px 0;gap:8px}
+footer{line-height:1.6;margin-top:14px;padding:12px 0 0;border-top:1px solid var(--rule);color:var(--muted);font-size:14px}
+strong,b,output{color:var(--accent)}
+[data-phase=question] .answer,[data-phase=reveal] .hint{display:none}
+.answer{color:var(--ink)}
+
+#formula{font-size:clamp(13px,2.7vw,19px);text-align:center;min-height:63px;display:grid;place-items:center}
+svg{width:100%;background:var(--wash);border-radius:16px}
+#listen{font-variant-numeric:tabular-nums}
+input{width:min(30vw,200px)}
+
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<main data-card="harmonics">
+<header><span>10 / FOURIER SERIES</span><span>声 学  ·  180 Hz</span></header>
+<h1>要把正弦波叠成对称方波，应加入哪些谐波？</h1>
+<div id="formula"></div>
+<svg viewBox="0 0 680 207" aria-label="方波目标与谐波叠加结果">
+<path stroke="var(--rule)" d="M0 103H680M170 8V198M340 8V198M510 8V198"/>
+<path d="M0 36H170V170H340V36H510V170H680" stroke="var(--muted)" stroke-dasharray="5 5" fill="none"/>
+<g id="partials"></g><path id="wave" stroke-width="3" stroke="var(--accent)" fill="none"/>
+</svg>
+<div class="controls"><button id="listen">▷ 试听 2 秒</button><input aria-label="谐波项数" type="range" min="1" max="12" value="2"><output></output></div>
+<footer><span class="hint">虚线为目标，细线为各分量。调节项数，观察波形并试听音色变化。</span>
+<span class="answer"><b>只叠加奇次谐波。</b>频率是基频的 1、3、5… 倍，振幅依次为基波的 1、⅓、⅕… 。跳变附近的过冲称为吉布斯现象。</span></footer>
+</main>
+<script type="module">
+const $ = selector => document.querySelector(selector);
+const root = $('main');
+function phase(p) {root.dataset.phase=p}
+phase(wengu.phase);
+wengu.onPhaseChange(phase);
+
+import katex from 'katex';
+let audio,voice,gain;
+const count=()=>Number($('input').value);
+function coefficients(){
+ const a=new Float32Array(count()*2);
+ for(let n=1;n<a.length;n+=2)a[n]=4/(Math.PI*n);
+ return a;
+}
+function tune(){
+ const a=coefficients();
+ voice.setPeriodicWave(audio.createPeriodicWave(new Float32Array(a.length),a,{disableNormalization:true}));
+}
+function render(){
+ const a=coefficients();
+ $('output').value=count()+' 项';
+ katex.render(wengu.phase==='reveal'?String.raw`f_N(x)=\frac4\pi\sum_{k=1}^{N}\frac{\sin((2k-1)x)}{2k-1}`:String.raw`f_{${count()}}(x)=\frac4\pi\left(\sin x+\cdots\right)`,$('#formula'));
+ const sum=new Float64Array(681);
+ const path=s=>Array.from(s,(v,i)=>(i?'L':'M')+i+' '+(103-67*v).toFixed(2)).join('');
+ let partials='';
+ for(let n=1;n<a.length;n+=2){
+  const series=Float64Array.from(sum,(_,i)=>a[n]*Math.sin(i*Math.PI*n/170));
+  series.forEach((v,i)=>sum[i]+=v);
+  partials+='<path stroke="#d79b53" opacity=".44" fill="none" d="'+path(series)+'"/>';
+ }
+ $('#partials').innerHTML=partials;$('#wave').setAttribute('d',path(sum));
+ if(voice)tune();
+}
+const play=$('#listen');
+play.disabled=wengu.context==='verify';
+play.onclick=async()=>{
+ if(wengu.context==='verify'||voice)return;
+ play.disabled=true;
+ audio??=new AudioContext();
+ await audio.resume();
+ const now=audio.currentTime;
+ voice=audio.createOscillator();gain=audio.createGain();
+ voice.frequency.value=180;tune();
+ gain.gain.setValueAtTime(0,now);gain.gain.linearRampToValueAtTime(.065,now+.035);
+ gain.gain.setValueAtTime(.065,now+1.94);gain.gain.linearRampToValueAtTime(0,now+2);
+ voice.connect(gain).connect(audio.destination);
+ voice.onended=()=>{voice.disconnect();gain.disconnect();voice=null;play.disabled=false;play.textContent='▷ 试听 2 秒'};
+ voice.start();voice.stop(now+2.01);play.disabled=true;play.textContent='播放中…';
+};
+$('input').oninput=render;render();wengu.onPhaseChange(render);
+
+</script>

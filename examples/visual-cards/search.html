@@ -1,0 +1,104 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>08 / BINARY SEARCH</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:var(--wg-text);--muted:var(--wg-muted);--rule:var(--wg-border);--paper:var(--wg-bg);--accent:#22653e;--wash:color-mix(in srgb,var(--accent) 9%,var(--paper));color-scheme:light}
+:root[data-theme=dark]{--accent:#b9f86b;color-scheme:dark}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 system-ui,sans-serif}
+main{max-width:860px;margin:auto;padding:clamp(16px,3vw,30px) clamp(16px,5vw,46px)}
+header,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;font:600 11px/1.4 ui-monospace,monospace;letter-spacing:.14em;color:var(--accent)}
+h1{font-size:clamp(19px,3.4vw,27px);letter-spacing:-.035em;line-height:1.35;margin:14px 0 16px;text-wrap:balance}
+button,input{accent-color:var(--accent);cursor:pointer}
+button{font:600 14px/1.3 system-ui;color:var(--ink);background:transparent;padding:9px 14px;border:1px solid var(--rule);border-radius:9px;touch-action:manipulation}
+button:hover,button[aria-pressed=true]{background:var(--wash);color:var(--accent);border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+svg,canvas{display:block;max-width:100%}
+svg text{fill:currentColor}
+.controls{justify-content:center;margin:12px 0;gap:8px}
+footer{line-height:1.6;margin-top:14px;padding:12px 0 0;border-top:1px solid var(--rule);color:var(--muted);font-size:14px}
+strong,b,output{color:var(--accent)}
+[data-phase=question] .answer,[data-phase=reveal] .hint{display:none}
+.answer{color:var(--ink)}
+
+:root{--paper:#f3f5e8;--rule:#bec6b2}
+:root[data-theme=dark]{--paper:#111d1d;--rule:#384b45}
+#board{padding:20px clamp(8px,3vw,26px);border:1px solid var(--rule);border-radius:18px;background:var(--wash);font:600 15px ui-monospace,monospace}
+#hud{display:flex;justify-content:space-between;align-items:center}
+#hud strong{font-size:32px}
+#cells{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:clamp(3px,1vw,10px);margin:28px 0 15px}
+#cells button{border-radius:7px;background:var(--paper);padding:17px 0;font:700 clamp(17px,3vw,25px) ui-monospace,monospace;box-shadow:0 5px var(--rule)}
+#cells button.sel{background:var(--accent);color:var(--paper);box-shadow:0 5px color-mix(in srgb,var(--accent),black 35%);transform:translateY(-5px)}
+#cells button:disabled{text-decoration:line-through;opacity:.27;box-shadow:none}
+#msg{text-align:center;margin:24px 0 18px;min-height:25px;font:15px system-ui}
+#accept{background:var(--ink);color:var(--paper);border-color:transparent}
+
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<main data-card="search">
+<header><span>08 / BINARY SEARCH</span><span>ALGORITHM  ·  03 MOVES</span></header>
+<h1>每轮只查中点，三次内找到目标。</h1>
+<div id="board">
+<div id="hud"><span>目标　<strong id="goal"></strong></span><output></output></div>
+<div id="cells"></div>
+<div id="msg" role="status"></div>
+<div class="controls"><button id="prev">←</button><button id="accept">检查中点</button><button id="next">→</button></div>
+</div>
+<footer><span class="hint">进入交互后，← → 移动，空格确认。<b>选错中点得「重来」，通关得「良好」。</b>复习时自动评分，可撤销或改判。</span>
+<span class="answer"><b>mid = ⌊(lo + hi) / 2⌋</b>。目标更大时取 lo = mid + 1，更小时取 hi = mid − 1。排除已查中点，每轮至少缩小一个位置。</span></footer>
+</main>
+<script>
+const $ = selector => document.querySelector(selector);
+const root = $('main');
+function phase(p) {root.dataset.phase=p}
+phase(wengu.phase);
+wengu.onPhaseChange(phase);
+
+const list=[7,14,21,38,42,61,89],target=[0,2,4,6][Math.floor(wengu.random()*4)];
+let lo=0,hi=6,selected=0,round=1,done=false;
+$('#goal').textContent=list[target];
+const cells=list.map((n,i)=>{
+ const b=document.createElement('button');b.textContent=n;
+ b.onclick=()=>{selected=i;render()};
+ $('#cells').append(b);return b;
+});
+function render(){
+ cells.forEach((b,i)=>{b.classList.toggle('sel',selected===i);b.disabled=done||i<lo||i>hi});
+ $('output').value=round+' / 3';
+ for(const b of document.querySelectorAll('.controls button'))b.disabled=done;
+}
+function move(d){if(!done){selected=lo+(selected-lo+d+hi-lo+1)%(hi-lo+1);render()}}
+function submit(){
+ if(done||wengu.phase!=='question')return;
+ const mid=Math.floor((lo+hi)/2);
+ if(selected!==mid||target===mid){
+  done=true;render();
+  const correct=selected===mid;
+  $('#msg').textContent=correct?'命中目标！':'这轮应检查 '+list[mid]+'。';
+  wengu.reportInteraction({autoRate:true,outcome:correct?'correct':'incorrect',response:{round,lo,hi,selected,target}});
+  return;
+ }
+ if(target<mid)hi=mid-1;else lo=mid+1;
+ selected=lo;round++;
+ $('#msg').textContent=list[mid]+(target<mid?' 太大，保留左半区':' 太小，保留右半区');
+ render();
+}
+$('#prev').onclick=()=>move(-1);$('#next').onclick=()=>move(1);$('#accept').onclick=submit;
+addEventListener('keydown',e=>{
+ if(!e.isTrusted||e.repeat||done)return;
+ if(e.code==='ArrowLeft')move(-1);else if(e.code==='ArrowRight')move(1);
+ else if(['Enter','Space'].includes(e.code))submit();else return;
+ e.preventDefault();
+});
+function reveal(p){
+ if(p==='reveal'){
+  done=true;
+  $('#msg').textContent='查找顺序　38 → '+list[target<3?1:5]+' → '+list[target];
+  render();
+ }
+}
+$('#msg').textContent='点选数字，再检查它是否为当前区间的中点。';
+render();reveal(wengu.phase);wengu.onPhaseChange(reveal);
+
+</script>

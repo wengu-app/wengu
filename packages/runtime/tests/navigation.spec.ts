@@ -26,7 +26,7 @@ test.afterAll(() => {
 type Attack = 'nav-location' | 'nav-meta-refresh' | 'nav-anchor' | 'nav-data' | 'nav-blob' | 'nav-about-blank' | 'nav-top';
 const EXTERNAL: Attack[] = ['nav-location', 'nav-meta-refresh', 'nav-anchor'];
 const LOCAL_SCHEME: Attack[] = ['nav-data', 'nav-blob', 'nav-about-blank'];
-const DELIVERIES = ['srcdoc', 'url-cross-site'] as const;
+const DELIVERIES = ['url-same-site', 'url-cross-site'] as const;
 
 async function run(
   page: import('@playwright/test').Page,
@@ -101,6 +101,6 @@ for (const delivery of DELIVERIES) {
 }
 
 test('control: with the frame CSP removed, a data: document does leak (so the CSP is what stops it above)', async ({ page }) => {
-  const r = await run(page, { attack: 'nav-data', delivery: 'srcdoc', hostCsp: false, killOnNavigation: false, csp: false });
+  const r = await run(page, { attack: 'nav-data', delivery: 'url-same-site', hostCsp: false, killOnNavigation: false, csp: false });
   expect(r.hits).toEqual(expect.arrayContaining(['nav-data-img']));
 });

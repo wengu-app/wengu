@@ -1,0 +1,81 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>09 / PROBABILITY</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:var(--wg-text);--muted:var(--wg-muted);--rule:var(--wg-border);--paper:var(--wg-bg);--accent:#7045bb;--wash:color-mix(in srgb,var(--accent) 9%,var(--paper));color-scheme:light}
+:root[data-theme=dark]{--accent:#c4a4ff;color-scheme:dark}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 system-ui,sans-serif}
+main{max-width:860px;margin:auto;padding:clamp(16px,3vw,30px) clamp(16px,5vw,46px)}
+header,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;font:600 11px/1.4 ui-monospace,monospace;letter-spacing:.14em;color:var(--accent)}
+h1{font-size:clamp(19px,3.4vw,27px);letter-spacing:-.035em;line-height:1.35;margin:14px 0 16px;text-wrap:balance}
+button,input{accent-color:var(--accent);cursor:pointer}
+button{font:600 14px/1.3 system-ui;color:var(--ink);background:transparent;padding:9px 14px;border:1px solid var(--rule);border-radius:9px;touch-action:manipulation}
+button:hover,button[aria-pressed=true]{background:var(--wash);color:var(--accent);border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+svg,canvas{display:block;max-width:100%}
+svg text{fill:currentColor}
+.controls{justify-content:center;margin:12px 0;gap:8px}
+footer{line-height:1.6;margin-top:14px;padding:12px 0 0;border-top:1px solid var(--rule);color:var(--muted);font-size:14px}
+strong,b,output{color:var(--accent)}
+[data-phase=question] .answer,[data-phase=reveal] .hint{display:none}
+.answer{color:var(--ink)}
+
+#readout{display:flex;align-items:baseline;justify-content:space-between;font:500 15px ui-monospace,monospace}
+#area{font:500 clamp(36px,7vw,61px) Georgia,serif;letter-spacing:-.045em}
+svg{width:100%;touch-action:none;cursor:ew-resize}
+input{width:40%}
+
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<main data-card="normal">
+<header><span>09 / PROBABILITY</span><span>NORMAL  ·  N(0, 1)</span></header>
+<h1>均值两侧各取 2σ，能覆盖多少概率？</h1>
+<div id="readout"><output id="area"></output><span id="interval"></span></div>
+<svg viewBox="0 0 680 225" role="img" aria-label="正态分布密度图，可拖动区间边界"></svg>
+<div class="controls"><input aria-label="半宽，以标准差为单位" type="range" min="0" max="3.5" step=".01" value="1"><button>1σ</button><button>2σ</button><button>3σ</button></div>
+<footer><span class="hint">拖动曲线上的圆点，或点击标准差倍数。阴影面积表示落入区间的概率。</span>
+<span class="answer"><b>约 95.45%。</b>1σ、2σ、3σ 分别覆盖约 68.27%、95.45%、99.73%。2σ 外每侧只剩约 2.28%。</span></footer>
+</main>
+<script type="module">
+const $ = selector => document.querySelector(selector);
+const root = $('main');
+function phase(p) {root.dataset.phase=p}
+phase(wengu.phase);
+wengu.onPhaseChange(phase);
+
+import * as d3 from 'd3';
+const svg=d3.select('svg'),x=d3.scaleLinear([-4,4],[22,658]),y=d3.scaleLinear([0,.42],[191,12]);
+const pdf=z=>Math.exp(-z*z/2)/Math.sqrt(2*Math.PI);
+const domain=d3.range(-400,401).map(n=>n/100);
+const curve=d3.line().x(x).y(z=>y(pdf(z)));
+const area=d3.area().x(x).y0(y(0)).y1(z=>y(pdf(z)));
+const grad=svg.append('defs').append('linearGradient').attr('id','fill').attr('x2','0%').attr('y2','100%');
+for(const [offset,opacity] of [[0,.8],[1,.12]])grad.append('stop').attr('offset',offset).attr('stop-color','var(--accent)').attr('stop-opacity',opacity);
+svg.append('g').attr('transform','translate(0,191)').call(d3.axisBottom(x).ticks(8).tickSize(-167).tickFormat(d=>d===0?'μ':d+'σ')).attr('font-size',15)
+ .call(g=>g.selectAll('.tick line').attr('opacity',.16)).call(g=>g.selectAll('text').attr('dy','1.1em'));
+const shade=svg.append('path').attr('fill','url(#fill)');
+svg.append('path').attr('d',curve(domain)).attr('stroke','var(--accent)').attr('stroke-width',3).attr('fill','none');
+const ends=svg.selectAll('.end').data([-1,1]).join('g');
+ends.append('line').attr('y2',191).attr('stroke','currentColor').attr('stroke-dasharray','5 4');
+ends.append('circle').attr('r',7).attr('fill','var(--paper)').attr('stroke','var(--accent)').attr('stroke-width',3);
+function update(width){
+ $('input').value=width;
+ const k=Number($('input').value);
+ shade.attr('d',area(domain.filter(v=>Math.abs(v)<=k)));
+ ends.attr('transform',d=>'translate('+x(d*k)+',0)');
+ ends.select('line').attr('y1',y(pdf(k)));ends.select('circle').attr('cy',y(pdf(k)));
+ // Composite Simpson quadrature over the symmetric interval.
+ const step=k/200;
+ const sum=d3.sum(d3.range(201),i=>pdf(i*step)*(i===0||i===200?1:i%2?4:2));
+ $('#area').value=(200*sum*step/3).toFixed(2)+'%';
+ $('#interval').textContent='μ ± '+k.toFixed(2)+'σ';
+ document.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i+1===k));
+}
+svg.call(d3.drag().on('start drag',e=>update(Math.abs(x.invert(e.x)))));
+$('input').oninput=e=>update(e.target.value);
+document.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>update(i+1));
+update(wengu.phase==='reveal'?2:1);wengu.onPhaseChange(()=>update(2));
+
+</script>

@@ -29,11 +29,15 @@ struct Statistics: View {
                                 Divider()
                                 Text("到期预测 · 今天起 31 天").font(.title3.bold())
                                 let peak = max(1, report.upcoming.max() ?? 0)
-                                HStack(alignment: .bottom, spacing: 3) {
-                                    ForEach(Array(report.upcoming.enumerated()), id: \.offset) { index, count in
-                                        RoundedRectangle(cornerRadius: 3).fill(index == 0 ? Color.seal : Color.blueInk)
-                                            .frame(height: 1 + 95 * CGFloat(count) / CGFloat(peak))
-                                            .accessibilityLabel("\(index) 天后 \(count) 张")
+                                if !report.upcoming.contains(where: { $0 > 0 }) {
+                                    Text("未来 31 天暂无到期卡片").foregroundStyle(Color.muted)
+                                } else {
+                                    HStack(alignment: .bottom, spacing: 3) {
+                                        ForEach(Array(report.upcoming.enumerated()), id: \.offset) { index, count in
+                                            RoundedRectangle(cornerRadius: 3).fill(index == 0 ? Color.seal : Color.blueInk)
+                                                .frame(height: count == 0 ? 0 : max(1, 96 * CGFloat(count) / CGFloat(peak)))
+                                                .accessibilityLabel("\(index) 天后 \(count) 张")
+                                        }
                                     }
                                 }
                                 ForEach(report.lines, id: \.self) { Text($0) }
@@ -56,9 +60,20 @@ struct Statistics: View {
             }
             .task(id: "\(store.revision):\(deckID ?? 0)") {
                 while !Task.isCancelled {
-                    do { report = try await store.engine.call(Command(op: "stats", deckId: deckID)) }
+                    do {
+                        let next: Report = try await store.engine.call(Command(op: "stats", deckId: deckID))
+                        guard !Task.isCancelled else { return }
+                        report = next
+                    }
                     catch { store.error = error.localizedDescription; return }
                     do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                }
+            }
+            .task(id: store.connection?.enabled) {
+                guard store.connection?.enabled == true else { return }
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .seconds(15)) } catch { return }
+                    await store.sync()
                 }
             }
             .navigationTitle("统计").foregroundStyle(Color.ink)
@@ -72,30 +87,34 @@ struct Statistics: View {
                 Spacer()
                 Text("近 16 周").font(.subheadline).foregroundStyle(Color.muted)
             }
-            VStack(spacing: 10) {
-                HStack(spacing: 4) {
-                    ForEach(0..<16, id: \.self) { week in
-                        VStack(spacing: 4) {
-                            ForEach(0..<7, id: \.self) { day in
-                                let offset = 7 * week + day
-                                let date = days[offset].date
-                                let count = days[offset].reviews
-                                RoundedRectangle(cornerRadius: 3)
-                                    .fill(Color.ink.opacity(shade(count)))
-                                    .aspectRatio(1, contentMode: .fit)
-                                    .overlay {
-                                        if offset == days.count - 1 { RoundedRectangle(cornerRadius: 3).stroke(Color.seal, lineWidth: 1.5) }
-                                    }
-                                    .accessibilityLabel("\(date, style: .date) 复习 \(count) 次")
+            if !days.contains(where: { $0.reviews > 0 }) {
+                Text("近 16 周暂无复习记录").foregroundStyle(Color.muted)
+            } else {
+                VStack(spacing: 10) {
+                    HStack(spacing: 4) {
+                        ForEach(0..<16, id: \.self) { week in
+                            VStack(spacing: 4) {
+                                ForEach(0..<7, id: \.self) { day in
+                                    let offset = 7 * week + day
+                                    let date = days[offset].date
+                                    let count = days[offset].reviews
+                                    RoundedRectangle(cornerRadius: 3)
+                                        .fill(Color.ink.opacity(shade(count)))
+                                        .aspectRatio(1, contentMode: .fit)
+                                        .overlay {
+                                            if offset == days.count - 1 { RoundedRectangle(cornerRadius: 3).stroke(Color.seal, lineWidth: 1.5) }
+                                        }
+                                        .accessibilityLabel("\(date, style: .date) 复习 \(count) 次")
+                                }
                             }
                         }
                     }
+                    HStack {
+                        Text(days[0].date, format: .dateTime.month().day())
+                        Spacer()
+                        Text("今天")
+                    }.font(.caption).foregroundStyle(Color.muted)
                 }
-                HStack {
-                    Text(days[0].date, format: .dateTime.month().day())
-                    Spacer()
-                    Text("今天")
-                }.font(.caption).foregroundStyle(Color.muted)
             }
         }
         .frame(maxWidth: .infinity)
@@ -113,7 +132,7 @@ struct Statistics: View {
                     Text("\(count)").monospacedDigit().frame(minWidth: 32, alignment: .trailing)
                 }.accessibilityElement(children: .combine)
             }
-            Text("记住率按近 30 天复习卡中选择「困难」「良好」或「简单」的比例计算。每天凌晨 4 点更新日期。")
+            Text("记住率按近 30 天复习卡中选择「困难」「良好」或「简单」的比例计算。每天 \(report.rolloverHour) 点开始新的学习日。")
                 .font(.footnote).lineSpacing(4).foregroundStyle(Color.muted)
         }
         .frame(maxWidth: .infinity)
@@ -128,7 +147,7 @@ struct Statistics: View {
 
     private func shade(_ count: Int) -> Double {
         switch count {
-        case 0: 0.06
+        case 0: 0
         case 1...3: 0.2
         case 4...6: 0.4
         case 7...9: 0.62

@@ -4,7 +4,7 @@
 import { test, expect } from '@playwright/test';
 import { openHarness, mount, waitForStatus, events } from './helpers.ts';
 
-for (const delivery of ['srcdoc', 'url-cross-site'] as const) {
+for (const delivery of ['url-same-site', 'url-cross-site'] as const) {
   test(`${delivery}: while(true) is detected and killed; the host stays responsive throughout`, async ({ page, browser }) => {
     const cdp = await browser.newBrowserCDPSession();
     const oopif = (await cdp.send('Target.getTargets')).targetInfos;

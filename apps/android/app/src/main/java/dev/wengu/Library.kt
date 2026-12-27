@@ -35,6 +35,6 @@ enum class Grade(val label: String) { Again("重来"), Hard("困难"), Good("良
 )
 @Serializable data class Day(val dayStartMs: Long, val reviews: Int)
 @Serializable data class Report(
-    val today: Int, val month: Int, val history: List<Day>, val ratings: List<Int>, val retention: String,
+    val rolloverHour: Int, val today: Int, val month: Int, val history: List<Day>, val ratings: List<Int>, val retention: String,
     val lines: List<String>, val upcoming: List<Int>,
 )

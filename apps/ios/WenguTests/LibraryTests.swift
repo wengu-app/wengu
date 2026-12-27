@@ -100,6 +100,25 @@ final class LibraryTests: XCTestCase {
         XCTAssertTrue(rendered.payload.contains(data))
     }
 
+    func testNativePackageAndShardedFiles() async throws {
+        let host = MobileEngine(file: nil)
+        let data = Data(repeating: 17, count: 600_000)
+        let _ = try await host.load(data, command: Command(op: "media", name: "large.png"))
+        var card = Card(id: 0, deckId: 0, question: "A<img src='large.png'>", answer: "B")
+        card.rich = true
+        let _: Library = try await host.call(Command(op: "save", card: card))
+        let (file, _) = try await host.export(Command(op: "export", format: "wgpkg", staged: true))
+        let target = MobileEngine(file: nil)
+        _ = try await target.load(file, command: Command(op: "import", format: "wgpkg"))
+        let session: Session = try await target.call(Command(op: "start"))
+        let rendered: Rendered = try await target.call(Command(op: "render", id: try XCTUnwrap(session.card).id))
+        let hash = try XCTUnwrap(rendered.allowed.first)
+        XCTAssertLessThan(rendered.payload.count, 32000)
+        XCTAssertEqual(try Data(contentsOf: target.files.file(hash)), data)
+        XCTAssertThrowsError(try target.files.file("../invalid"))
+        XCTAssertThrowsError(try target.files.verify(target.files.file(hash), String(repeating: "0", count: 64)))
+    }
+
     func testServerOrigin() throws {
         for address in ["http://example.org", "https://example.org/other", "https://example.org?x",
                         "https://user@example.org", "https://example.org/#x", "http://127.0.0.1.example.org"] {

@@ -5,7 +5,8 @@
 
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { LibraryId, Mode } from '@wengu/runtime';
+import type {LibraryId} from '@wengu/runtime';
+import type {Mode} from './types.ts';
 import { judge } from './judge.ts';
 import { allowedSpecifiers } from './libraries.ts';
 import { buildMessages, OUTPUT_SCHEMA, systemPrompt } from './prompt.ts';
@@ -182,10 +183,10 @@ export async function runPipeline(input: GenerationInput, opts: PipelineOptions)
       continue;
     }
     const output = parsed.value;
-    await writeFile(path.join(dir, 'component.js'), output.source);
-    rec.sourceFile = `${rel}component.js`;
+    await writeFile(path.join(dir, 'artifact.html'), output.source);
+    rec.sourceFile = `${rel}artifact.html`;
     rec.design = output.design;
-    await writeFile(path.join(dir, 'output.json'), JSON.stringify({ ...output, source: `(see component.js)` }, null, 2));
+    await writeFile(path.join(dir, 'output.json'), JSON.stringify({ ...output, source: `(see artifact.html)` }, null, 2));
 
     const st = staticCheck(kp, output, { modes, allowed });
     rec.findings.push(...st.findings);
@@ -263,7 +264,7 @@ export async function runPipeline(input: GenerationInput, opts: PipelineOptions)
   final.finalAttempt = pick;
   if (pick !== null) {
     const c = candidates.get(pick)!;
-    await writeFile(path.join(opts.outDir, 'component.js'), c.cand.source);
+    await writeFile(path.join(opts.outDir, 'artifact.html'), c.cand.source);
     await writeFile(path.join(opts.outDir, 'manifest.json'), JSON.stringify(c.cand.manifest, null, 2) + '\n');
     await writeFile(path.join(opts.outDir, 'props.json'), JSON.stringify(props, null, 2) + '\n');
     const shotsDir = path.join(opts.outDir, 'screenshots');
@@ -274,7 +275,7 @@ export async function runPipeline(input: GenerationInput, opts: PipelineOptions)
       await copyFile(path.join(opts.outDir, s.file), path.join(opts.outDir, dest));
       shots.push(dest);
     }
-    final.files = { source: 'component.js', manifest: 'manifest.json', props: 'props.json', screenshots: shots };
+    final.files = { source: 'artifact.html', manifest: 'manifest.json', props: 'props.json', screenshots: shots };
   }
   await saveReport(final);
   return final;

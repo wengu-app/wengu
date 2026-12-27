@@ -134,7 +134,30 @@ actor MobileEngine {
     private var context: JSContext?
     private let file: URL?
 
-    init(file: URL?) { self.file = file }
+    nonisolated let files: BlobFiles
+    init(file: URL?) {
+        self.file = file
+        self.files = BlobFiles(database: file)
+    }
+    deinit { files.clearTemporaryFiles() }
+
+    func load(_ data: Data, command: Command) throws -> ArchiveReply {
+        try data.write(to: files.transfer, options: .atomic)
+        defer { _ = unlink(files.transfer.path) }
+        return try call(command)
+    }
+
+    func export(_ command: Command) throws -> (Data, [String]) {
+        var request = command
+        request.staged = true
+        let result: ArchiveReply = try call(request)
+        guard FileManager.default.fileExists(atPath: files.transfer.path) else {
+            throw EngineFailure(error: "导出文件未生成")
+        }
+        let archive = try Data(contentsOf: files.transfer, options: .mappedIfSafe)
+        _ = unlink(files.transfer.path)
+        return (archive, result.warnings ?? [])
+    }
 
     private func runtime() throws -> JSContext {
         if let context { return context }
@@ -149,11 +172,9 @@ actor MobileEngine {
         let random: @convention(block) (Int) -> String = { size in
             "[" + (0..<size).map { _ in String(UInt8.random(in: .min ... .max)) }.joined(separator: ",") + "]"
         }
-        let digest: @convention(block) (String) -> String = { input in
-            guard let data = Data(base64Encoded: input) else { return "" }
-            return Data(SHA256.hash(data: data)).base64EncodedString()
-        }
-        js.setObject(digest, forKeyedSubscript: "nativeDigest" as NSString)
+        let bridge = BlobBridge(files)
+        let blob: @convention(block) (String) -> String = { bridge.respond($0) }
+        js.setObject(blob, forKeyedSubscript: "nativeBlob" as NSString)
         js.setObject(sql, forKeyedSubscript: "nativeSql" as NSString)
         js.setObject(random, forKeyedSubscript: "nativeRandom" as NSString)
         js.evaluateScript(try String(contentsOf: url, encoding: .utf8))

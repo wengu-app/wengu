@@ -2,6 +2,7 @@ import type { KnowledgePoint, NoteType } from "@wengu/core";
 
 import { analyseTemplateHtml } from "./renderMode.ts";
 import { maxCardText, parseChatEdit, type ChatSide } from "./reviewChat.ts";
+import { decodeEntities } from "./typeans.ts";
 
 // Only unwrap presentation tags. A placeholder inside an attribute is not a text field.
 const wrappers = /<\/?(?:div|p|span|section|center|br|hr|font|b|i|u|strong|em|small|sub|sup|h[1-6]|pre|code|blockquote)\b[^<>{}]*>/gi;
@@ -59,6 +60,17 @@ export interface CardEdit {
   base: KnowledgePoint;
   message: string;
   changes: { side: ChatSide; index: number; text: string; html: string }[];
+}
+
+export type ChatEditAction = { fields: string[] } | { undoStepId: number };
+export type ChatEditResult = { error: string } | { undoStepId: number | null };
+
+/** Keep line breaks when comparing an eligible text field with the proposed plain text. */
+export function chatOriginal(html: string): string {
+  return decodeEntities(html
+    .replace(/<br\b[^>]*>|<\/(?:div|p|section|h[1-6]|pre|blockquote)>/gi, "\n")
+    .replace(wrappers, ""))
+    .replace(/\u00a0/g, " ").replace(/\r\n?/g, "\n").trim();
 }
 
 /** Field indices come only from the local template, never from the model. */

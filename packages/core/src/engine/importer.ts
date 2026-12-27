@@ -58,7 +58,9 @@ function dayBased(type: number, due: number): boolean {
   return type === 2 || ((type === 1 || type === 3) && due < DAY_DUE_LIMIT);
 }
 
-export async function importPackage(e: Engine, pkg: AnkiPackage, options: ImportOptions): Promise<ImportResult> {
+export async function importPackage(e: Engine, pkg: AnkiPackage, options: ImportOptions, finish?:()=>void): Promise<ImportResult> {
+  // Native restores keep existing templates, scheduling presets and decks.
+  const preserveLocal = finish !== undefined;
   const report = progressReporter(options.onProgress);
   const result: ImportResult = {
     noteTypes: { added: 0, reused: 0 },
@@ -140,7 +142,7 @@ export async function importPackage(e: Engine, pkg: AnkiPackage, options: Import
         ntMap.set(nt.id, nt.id);
         result.noteTypes.added++;
       } else if (compatible(ex, nt)) {
-        if (nt.mtime > ex.mtime) e.saveNoteType(nt);
+        if (!preserveLocal && nt.mtime > ex.mtime) e.saveNoteType(nt);
         ntMap.set(nt.id, nt.id);
         result.noteTypes.reused++;
       } else {
@@ -159,7 +161,7 @@ export async function importPackage(e: Engine, pkg: AnkiPackage, options: Import
         e.savePreset(p);
         result.presets.added++;
       } else {
-        if (p.mtime > ex.mtime) e.savePreset(p);
+        if (!preserveLocal && p.mtime > ex.mtime) e.savePreset(p);
         result.presets.reused++;
       }
     }
@@ -173,7 +175,7 @@ export async function importPackage(e: Engine, pkg: AnkiPackage, options: Import
       if (byName !== undefined) {
         deckMap.set(d.id, byName);
         const ex = e.decks.get(byName)!;
-        if (d.mtime > ex.mtime) e.saveDeck({ ...d, id: byName, stats: ex.stats, configId: d.configId !== null && e.presets.has(d.configId) ? d.configId : ex.configId });
+        if (!preserveLocal && d.mtime > ex.mtime) e.saveDeck({ ...d, id: byName, stats: ex.stats, configId: d.configId !== null && e.presets.has(d.configId) ? d.configId : ex.configId });
         result.decks.reused++;
         continue;
       }
@@ -336,6 +338,7 @@ export async function importPackage(e: Engine, pkg: AnkiPackage, options: Import
     const changed =
       result.knowledgePoints.added + result.knowledgePoints.updated + result.reviewItems.added + result.reviewLog.added + result.media.added + result.decks.added + result.noteTypes.added + result.presets.added;
     if (!empty && changed) e.touch();
+    finish?.();
     clearUndo(db);
     void nowSecs;
   });

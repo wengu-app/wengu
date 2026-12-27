@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Mode } from '@wengu/runtime';
+import type {Mode} from '../src/types.ts';
 import { openSandboxEnv, runSandbox, type SandboxEnv } from '../src/sandbox/run.ts';
 import type { Candidate, ReviewTest } from '../src/types.ts';
 
@@ -21,7 +21,7 @@ afterAll(async () => {
 
 function cand(source: string, modes: Mode[] = ['learn', 'review'], rt: ReviewTest | null = reviewTest, libraries: Candidate['manifest']['libraries'] = []): Candidate {
   return {
-    manifest: { id: 'test.c', title: 'test', apiVersion: 1, libraries, knowledgePoints: [], sources: [], modes },
+    manifest: { id: 'test.c', title: 'test', apiVersion: 2, libraries, knowledgePoints: [], sources: [], modes },
     source,
     design: '',
     reviewTest: rt,
@@ -100,7 +100,7 @@ describe('sandbox self-check', () => {
   });
 
   it('rejects a review that submits without interaction, and steps that do not lead to a result', async () => {
-    const early = good.replace("root.append(wrap);", "root.append(wrap); if (ctx.mode === 'review') ctx.submitResult({ outcome: 'correct' });");
+    const early = good.replace("root.append(wrap);", "root.append(wrap); if (ctx.mode === 'review') ctx.reportInteraction({ outcome: 'correct' });");
     const r1 = await run(cand(early));
     expect(errors(r1)).toContain('result-without-interaction@review/light');
 

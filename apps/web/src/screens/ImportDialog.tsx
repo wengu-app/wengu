@@ -10,7 +10,7 @@ import { TransferError } from "./TransferError.tsx";
 import { Icon } from "../ui/Icon.tsx";
 
 export function isAnkiFile(f: File): boolean {
-  return /\.(apkg|colpkg)$/i.test(f.name);
+  return /\.(apkg|colpkg|wgpkg)$/i.test(f.name);
 }
 
 const PHASES: ImportPhase[] = ["reading", "note-types", "decks", "knowledge-points", "review-items", "review-log", "media", "finishing"];
@@ -46,8 +46,7 @@ export function ImportDialog(props: { open: boolean; file: File | null; onClose(
     setState({ kind: "running", progress: null });
     (async () => {
       try {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const result = await db.importAnki(bytes, { onProgress: (p) => setState({ kind: "running", progress: p }) });
+        const result = /\.wgpkg$/i.test(file.name)?await db.importWgpkg(file):await db.importAnki(new Uint8Array(await file.arrayBuffer()), { onProgress: (p) => setState({ kind: "running", progress: p }) });
         await changed(true);
         setState({ kind: "done", result });
       } catch (e) {
@@ -92,6 +91,7 @@ export function ImportDialog(props: { open: boolean; file: File | null; onClose(
         ) : null
       }
     >
+      {file&&/\.wgpkg$/i.test(file.name)&&<p className="callout">{lang==="zh"?"温故包可能包含可执行的交互脚本。打开卡片时，脚本会在离线沙箱中自动运行。请只导入来源可信的卡组。":"Interactive scripts run automatically in an offline sandbox when you open a card. Only import packages you trust."}</p>}
       {running && (
         <div className="import-progress" data-testid="import-progress">
           <p className="import-file">

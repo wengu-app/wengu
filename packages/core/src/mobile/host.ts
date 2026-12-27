@@ -1,6 +1,6 @@
 // Installed before module initialization. Neither embedded engine has a DOM.
-import { encode, decode } from "./bytes.js";
-declare function nativeDigest(data: string): string;
+import { encode, decode, chunkSize, fileCall } from "./bytes.js";
+
 declare function nativeRandom(size: number): string;
 Object.assign(globalThis, {
   performance: { now: () => Date.now() },
@@ -14,7 +14,10 @@ Object.assign(globalThis, {
     subtle: {
       async digest(algorithm: string, data: Uint8Array) {
         if (algorithm !== "SHA-256") throw Error("Unsupported digest");
-        const bytes = decode(nativeDigest(encode(data)));
+        fileCall("digestStart","");
+        for (let i=0;i<data.length;i+=chunkSize)
+          fileCall("digestUpdate","",i,encode(data.subarray(i,i+chunkSize)));
+        const bytes = decode(fileCall("digestFinish",""));
         if (bytes.length !== 32) throw Error("附件校验失败");
         return bytes.buffer;
       },
@@ -38,3 +41,35 @@ Object.assign(globalThis, {
     }
   },
 });
+
+// The package codec uses Blob slices. Keep nested parts as views and only
+// materialize the requested range on engines without the Web File API.
+class MobileBlob {
+  readonly parts: Uint8Array[];
+  readonly size: number;
+  readonly type: string;
+  constructor(parts:(MobileBlob|Uint8Array|ArrayBuffer|string)[]=[],options?:{type?:string}) {
+    this.parts=parts.flatMap(p=>p instanceof MobileBlob?p.parts:
+      [typeof p==="string"?new TextEncoder().encode(p):new Uint8Array(p)]);
+    this.size=this.parts.reduce((n,p)=>n+p.length,0);
+    this.type=options?.type??"";
+  }
+  slice(start=0,end=this.size) {
+    const parts:Uint8Array[]=[];
+    let offset=0;
+    for(const p of this.parts){
+      if(offset>=end)break;
+      if(offset+p.length>start)parts.push(p.subarray(Math.max(0,start-offset),end-offset));
+      offset+=p.length;
+    }
+    return new MobileBlob(parts);
+  }
+  async arrayBuffer(){
+    const bytes=new Uint8Array(this.size);
+    let offset=0;
+    for(const p of this.parts){bytes.set(p,offset);offset+=p.length}
+    return bytes.buffer;
+  }
+  async text(){return new TextDecoder().decode(new Uint8Array(await this.arrayBuffer()))}
+}
+if(typeof Blob==="undefined")Object.assign(globalThis,{Blob:MobileBlob});

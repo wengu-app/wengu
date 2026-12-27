@@ -75,22 +75,10 @@ export interface DeckStatsRow {
   ms_studied: number;
 }
 
-export interface PresentationRow {
-  id: number;
-  kp_id: number;
-  review_item_id: number | null;
-  kind: string;
-  kind_version: number;
-  status: string;
-  payload: string;
-  created_at: number;
-  updated_at: number;
-}
-
-export const PRESENTATION_COLS = "id, kp_id, review_item_id, kind, kind_version, status, payload, created_at, updated_at";
-export const PRESENTATION_INSERT = `INSERT INTO presentations (${PRESENTATION_COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
-export const presentationValues = (r: PresentationRow) =>
-  [r.id, r.kp_id, r.review_item_id, r.kind, r.kind_version, r.status, r.payload, r.created_at, r.updated_at] as const;
+export type LinkRow = import("../sync.js").SyncRow;
+export const LINK_COLS = "slot,kp_id,ord,work_id,pinned_bundle_id,props,poster_front_hash,poster_front_bytes,poster_back_hash,poster_back_bytes,group_key,updated_at";
+export const LINK_INSERT = `INSERT INTO visual_links (${LINK_COLS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`;
+export const linkValues = (r: LinkRow) => LINK_COLS.split(",").map(k=>r[k]!);
 
 /** A deck as cached in memory: the Anki deck (stats from the columns). */
 export type DeckRecord = Deck;

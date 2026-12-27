@@ -19,9 +19,10 @@ import (
 )
 
 var (
-	errInvalid = errors.New("invalid change")
-	errMissing = errors.New("missing attachment")
-	errFull    = errors.New("storage budget exceeded")
+	errInvalid    = errors.New("invalid change")
+	errMissing    = errors.New("missing attachment")
+	errMediaLimit = errors.New("media_limit")
+	errFull       = errors.New("storage budget exceeded")
 )
 
 type storage struct {
@@ -87,7 +88,7 @@ func openStorage(dir string) (*storage, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err = db.Exec(schema); err != nil {
+	if _, err = db.Exec(schema + refSchema); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -162,6 +163,9 @@ func (st *storage) open(dir string) (*store, error) {
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
+	if err = s.initRefs(); err != nil {
+		return nil, err
+	}
 	if st.remote != nil {
 		if err = s.migrateMedia(); err != nil {
 			return nil, err
@@ -224,7 +228,7 @@ func (s *store) importLegacy() error {
 		if err != nil {
 			return err
 		}
-		if err = writeBatch(tx, b, body, revisionCost(raw, body)); err != nil {
+		if err = writeBatch(tx, b, body, revisionCost(raw, body), true); err != nil {
 			return fmt.Errorf("import commit %d: %w", n, err)
 		}
 		s.head.Rev = n
@@ -277,14 +281,24 @@ func (s *store) commit(b Batch, raw []byte) error {
 	if !s.quota.reserve(0, cost) {
 		return errFull
 	}
+	var used, prevUsed int64
 	tx, err := s.db.Begin()
 	if err == nil {
 		defer tx.Rollback()
 		if s.partial != nil {
 			_, err = tx.Exec("DELETE FROM fragments WHERE space=?", b.Space)
 		}
+		if err == nil && s.quota != nil {
+			err = tx.QueryRow(liveBytes, b.Space, b.Space).Scan(&prevUsed)
+		}
 		if err == nil {
-			err = writeBatch(tx, b, body, cost)
+			err = writeBatch(tx, b, body, cost, false)
+		}
+		if err == nil && s.quota != nil {
+			err = tx.QueryRow(liveBytes, b.Space, b.Space).Scan(&used)
+			if err == nil && used > userLimit && used > prevUsed {
+				err = errMediaLimit
+			}
 		}
 		if err == nil {
 			err = tx.Commit()
@@ -293,20 +307,23 @@ func (s *store) commit(b Batch, raw []byte) error {
 	if err != nil {
 		s.quota.release(0, cost)
 	} else if s.quota != nil {
+		s.quota.disk.Lock()
+		s.quota.used = used
+		s.quota.disk.Unlock()
 		s.quota.history += cost
 		s.clearProgress()
 	}
 	return err
 }
 
-func writeBatch(tx *sql.Tx, b Batch, body []byte, cost int64) error {
+func writeBatch(tx *sql.Tx, b Batch, body []byte, cost int64, legacy bool) error {
 	if _, err := tx.Exec("INSERT INTO revisions VALUES(?,?,?,?,?)", b.Space, b.Base+1, b.ID, body, cost); err != nil {
 		return err
 	}
-	return applyChanges(tx, b)
+	return applyChanges(tx, b, legacy)
 }
 
-func applyChanges(tx *sql.Tx, b Batch) error {
+func applyChanges(tx *sql.Tx, b Batch, replay bool) error {
 	upsert, err := tx.Prepare("INSERT INTO current_rows VALUES(?,?,?,?) ON CONFLICT(space,kind,k) DO UPDATE SET value=excluded.value")
 	if err != nil {
 		return err
@@ -329,6 +346,11 @@ func applyChanges(tx *sql.Tx, b Batch) error {
 		} else if _, err := strconv.ParseInt(key, 10, 64); err != nil {
 			return errInvalid
 		}
+		if hasBlobs(kind) && !replay {
+			if err = indexBlobs(tx, b.Space, kind, key, f[2], false); err != nil {
+				return err
+			}
+		}
 		if string(f[2]) == "null" {
 			if _, err = tx.Exec("DELETE FROM current_rows WHERE space=? AND kind=? AND k=?", b.Space, kind, key); err != nil {
 				return err
@@ -337,22 +359,6 @@ func applyChanges(tx *sql.Tx, b Batch) error {
 		}
 		if f[2][0] != '{' {
 			return errInvalid
-		}
-		if kind == "media" {
-			var m struct{ Hash string }
-			if json.Unmarshal(f[2], &m) != nil || !hashPattern.MatchString(m.Hash) {
-				return errInvalid
-			}
-			var found bool
-			if err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM media WHERE space=? AND hash=?)", b.Space, m.Hash).Scan(&found); err != nil {
-				return err
-			}
-			if !found {
-				return errMissing
-			}
-			if _, err = tx.Exec("DELETE FROM pending_media WHERE space=? AND hash=?", b.Space, m.Hash); err != nil {
-				return err
-			}
 		}
 		if _, err = upsert.Exec(b.Space, kind, key, []byte(f[2])); err != nil {
 			return err

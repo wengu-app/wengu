@@ -90,6 +90,17 @@ final class WenguUITests: XCTestCase {
         capture("cards")
     }
 
+    func testTransferFormats() {
+        let app = launch()
+        app.buttons["settings"].tap()
+        app.buttons["导入与导出"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["导出 .apkg"].waitForExistence(timeout: 5))
+        capture("transfer")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "格式")).firstMatch.tap()
+        app.buttons["温故 .wgpkg"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["导出 .wgpkg"].waitForExistence(timeout: 5))
+    }
+
     func testFirstLaunchSources() {
         let app = launch(empty: true)
         XCTAssertTrue(app.buttons["登录或注册"].waitForExistence(timeout: 6))
@@ -117,6 +128,12 @@ final class WenguUITests: XCTestCase {
         back.tap()
         back.typeText("H2O")
         app.buttons["saveCard"].tap()
+        XCTAssertTrue(app.buttons["studyAll"].waitForExistence(timeout: 5))
+        app.buttons["统计"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["复习节律"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["近 16 周暂无复习记录"].exists)
+        capture("stats-empty")
+        app.buttons["今日"].firstMatch.tap()
         XCTAssertTrue(app.buttons["studyAll"].waitForExistence(timeout: 5))
         app.buttons["studyAll"].tap()
         XCTAssertTrue(app.buttons["reveal"].waitForExistence(timeout: 5))

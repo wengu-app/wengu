@@ -23,12 +23,13 @@ const inline = async (entry, define = {}) => (await build({
   absWorkingDir: web, entryPoints: [entry], write: false,
   bundle: true, minify: true, format: "iife", target: "es2020", define, legalComments: "inline",
 })).outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
-const policy = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline' blob: data:; img-src blob: data:; font-src blob: data:; media-src blob: data:";
+const policy = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-src blob:; connect-src wengu-blob: https://localhost; script-src 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline' blob: data:; img-src blob: data:; font-src blob: data:; media-src blob: data:";
 const header = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${policy}">`;
 const script = await inline("src/frame/device.ts", {
   CARD_DATA: JSON.stringify("__WENGU_DATA__"),
   CARD_FRAME: JSON.stringify(header + "<body><script>" + await inline("src/frame/frame.ts") + "</script>"),
-  THREE_BUNDLE: await readFile(resolve(runtime, "generated/libs/three.json"), "utf8"),
+  VISUAL_FRAME: JSON.stringify(await readFile(resolve(runtime,"generated/sandbox.html"),"utf8")),
+  VISUAL_LIBS: JSON.stringify(await Promise.all(["three","d3","katex"].map(async id=>JSON.parse(await readFile(resolve(runtime,"generated/libs/"+id+".json"),"utf8"))))),
   MATH_JAX: JSON.stringify(await readFile(resolve(web, "node_modules/mathjax/es5/tex-svg-full.js"), "utf8")),
 });
 await writeFile(resolve(process.argv[2], "viewer.html"), header + `<style>

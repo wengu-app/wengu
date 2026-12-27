@@ -554,10 +554,10 @@ export function Preview({ detail, item, initialSide = "question", className, vis
   const [side, setSide] = useState<PreviewSide>(initialSide);
   const [mode, setMode] = useState<"text" | "visual">("visual");
   // A visual accepts one submitted result per mount. Going back starts another attempt.
-  const [attempt, setAttempt] = useState(0);
+  const [attempt, setAttempt] = useState(() => crypto.randomUUID());
   const reveal = () => setSide("answer");
   const selectSide = (next: PreviewSide) => {
-    if (side === "answer" && next === "question" && visual && mode === "visual") setAttempt((n) => n + 1);
+    if (side === "answer" && next === "question" && visual && mode === "visual") setAttempt(crypto.randomUUID());
     setSide(next);
   };
   return (
@@ -583,6 +583,8 @@ export function Preview({ detail, item, initialSide = "question", className, vis
       {visual && mode === "visual" ? (
         <VisualCard
           key={attempt}
+          seed={attempt}
+          itemId={item.id} tags={detail.tags}
           presentation={visual}
           phase={side === "answer" ? "reveal" : "question"}
           onRequestReveal={reveal}
@@ -650,7 +652,7 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
   useEffect(() => {
     if (!props.full) return;
     let cancelled = false;
-    void db.listPresentations(noteId).then(
+    void db.listVisualCards(noteId).then(
       (rows) => { if (!cancelled) setVisuals(rows); },
       () => {
         if (cancelled) return;
@@ -780,7 +782,7 @@ export function NoteEditor(props: { noteId: Id; onSaved?(): void; onDeleted?(): 
                     onChange={setPreviewItem} />
                 )}
               </div>
-              <Preview key={selectedItem.id} detail={detail} item={selectedItem} visual={visualForItem(visuals, selectedItem.id)} />
+              <Preview key={selectedItem.id} detail={detail} item={selectedItem} visual={visualForItem(visuals, selectedItem.ord)} />
             </section>
           )}
           <section className="editor-section editor-danger">

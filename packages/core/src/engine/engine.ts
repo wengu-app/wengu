@@ -27,27 +27,19 @@ import type {
   KnowledgePointDetail,
   MediaInfo,
   NoteType,
-  Presentation,
   QueueCounts,
   Rating,
   ReviewCard,
   ScheduleExplanation,
   SearchOptions,
   PresetChanges,
-  RemoveVisualPresentationInput,
   DeleteDeckResult,
-  SetVisualPresentationInput,
-  SetVisualPresentationResult,
   Stats,
   StudyState,
   UndoCode,
   UndoResult,
   UpdateKnowledgePointInput,
   UpdateResult,
-  VisualLibraryId,
-  VisualManifest,
-  VisualPresentation,
-  VisualSourceReference,
   WeakNoteRow,
   WeakNotesQuery,
   WenguApi,
@@ -56,16 +48,13 @@ import * as browse from "./browse.js";
 import { defaultPreset, newDeck, stockNoteType, type StockNoteType } from "./defaults.js";
 import { exportPackage, writeApkg } from "./exporter.js";
 import { importPackage } from "./importer.js";
-import type { DeckStatsRow, ItemRow, KpRow, PresentationRow } from "./rows.js";
+import type { DeckStatsRow, ItemRow, KpRow } from "./rows.js";
 import {
   ITEM_COLS,
-  PRESENTATION_COLS,
-  PRESENTATION_INSERT,
   REVLOG_INSERT,
   itemToPublic,
   kpToPublic,
   noteTypeToPublic,
-  presentationValues,
   restoredQueue,
 } from "./rows.js";
 import type { CardMemory, SchedulingConfig, SchedulingTime } from "./scheduler.js";
@@ -75,7 +64,10 @@ import { mediaReferences, normaliseTags, splitTags } from "./text.js";
 import type { Clock, DayTiming } from "./time.js";
 import { SchedulerDays, dayStartSecs, systemClock } from "./time.js";
 import { mediaHashes, type SyncBatch, type SyncHead } from "../sync.js";
-import { applyBatch, syncPrepare, syncStart } from "./sync.js";
+import * as visual from "./visual.js";
+import { exportNative, importNative } from "./native.js";
+import type { WorkInput, VisualBinding } from "../types.js";
+import { ensureSyncTracking, applyBatch, syncPrepare, syncStart } from "./sync.js";
 import { UndoRecorder, applyUndo } from "./undo.js";
 
 export interface EngineOptions {
@@ -95,88 +87,6 @@ export interface EngineOptions {
 
 const UNDO_LIMIT = 30;
 const DEFAULT_LEARN_AHEAD_SECS = 1200;
-const MAX_VISUAL_SOURCE_LENGTH = 512 * 1024;
-const VISUAL_LIBRARIES: readonly VisualLibraryId[] = ["three", "d3", "katex"];
-
-function isPlainRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
-function validateVisualInput(input: SetVisualPresentationInput): {
-  manifest: VisualManifest;
-  source: string;
-  props: Record<string, unknown>;
-} {
-  const m = input.manifest;
-  if (!isPlainRecord(m)) throw new Error("manifest must be an object");
-  if (typeof m.id !== "string" || !m.id.trim() || m.id.length > 128) throw new Error("manifest.id invalid");
-  if (typeof m.title !== "string" || !m.title.trim() || m.title.length > 200) throw new Error("manifest.title invalid");
-  if (m.apiVersion !== 1) throw new Error(`manifest.apiVersion ${String(m.apiVersion)} not supported`);
-  if (!Array.isArray(m.libraries) || !m.libraries.every((l) => VISUAL_LIBRARIES.includes(l))) {
-    throw new Error("manifest.libraries invalid");
-  }
-  const knowledgePoints = Array.isArray(m.knowledgePoints) ? m.knowledgePoints : [];
-  if (!knowledgePoints.every((k) => typeof k === "string" && k.length <= 200)) {
-    throw new Error("manifest.knowledgePoints invalid");
-  }
-  const sourcesRaw = Array.isArray(m.sources) ? m.sources : [];
-  const sources: VisualSourceReference[] = sourcesRaw.map((s) => {
-    if (!isPlainRecord(s) || typeof s.title !== "string") throw new Error("manifest.sources entry invalid");
-    const ref: VisualSourceReference = { title: s.title.slice(0, 500) };
-    if (typeof s.url === "string") ref.url = s.url.slice(0, 2000);
-    if (typeof s.locator === "string") ref.locator = s.locator.slice(0, 200);
-    return ref;
-  });
-  const modes = Array.isArray(m.modes) ? m.modes.filter((x): x is "learn" | "review" => x === "learn" || x === "review") : [];
-  if (!modes.length) throw new Error("manifest.modes invalid");
-  if (typeof input.source !== "string" || input.source.length === 0 || input.source.length > MAX_VISUAL_SOURCE_LENGTH) {
-    throw new Error("source must be a non-empty string within 512 KB");
-  }
-  const props = input.props ?? {};
-  if (!isPlainRecord(props)) throw new Error("props must be a plain object");
-  return {
-    manifest: {
-      id: m.id.trim(),
-      title: m.title.trim(),
-      apiVersion: 1,
-      libraries: [...new Set(m.libraries)],
-      knowledgePoints: [...knowledgePoints],
-      sources,
-      modes: [...new Set(modes)],
-    },
-    source: input.source,
-    props: structuredClone(props),
-  };
-}
-
-function parseVisualPresentationRow(r: PresentationRow): Presentation {
-  if (r.kind !== "visual-component") {
-    return { kind: "unknown", storedKind: r.kind, id: r.id };
-  }
-  try {
-    const parsed = JSON.parse(r.payload) as unknown;
-    if (!isPlainRecord(parsed) || !isPlainRecord(parsed["manifest"]) || typeof parsed["source"] !== "string") {
-      return { kind: "unknown", storedKind: r.kind, id: r.id };
-    }
-    const manifest = parsed["manifest"] as unknown as VisualManifest;
-    const props = isPlainRecord(parsed["props"]) ? parsed["props"] : {};
-    return {
-      kind: "visual-component",
-      id: r.id,
-      kpId: r.kp_id,
-      reviewItemId: r.review_item_id,
-      kindVersion: r.kind_version,
-      manifest,
-      source: parsed["source"],
-      props,
-      createdAt: r.created_at,
-      updatedAt: r.updated_at,
-    };
-  } catch {
-    return { kind: "unknown", storedKind: r.kind, id: r.id };
-  }
-}
-
 interface Settings {
   lastUnburiedDay?: number;
 }
@@ -209,6 +119,7 @@ export class Engine implements WenguApi {
   static open(db: SqlDatabase, media: MediaStore, opts: EngineOptions = {}): Engine {
     db.exec("PRAGMA foreign_keys = OFF; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -32768;");
     migrate(db);
+    ensureSyncTracking(db);
     const e = new Engine(db, media, opts);
     e.reload();
     return e;
@@ -399,7 +310,7 @@ export class Engine implements WenguApi {
   }
 
   /** A fresh id: a millisecond timestamp not used in `table`. */
-  newId(table: "knowledge_points" | "review_items" | "decks" | "deck_presets" | "note_types" | "presentations"): number {
+  newId(table: "knowledge_points" | "review_items" | "decks" | "deck_presets" | "note_types"): number {
     const max = Number(this.db.value(`SELECT coalesce(max(id), 0) FROM ${table}`) ?? 0);
     return Math.max(this.clock.now(), max + 1);
   }
@@ -452,6 +363,7 @@ export class Engine implements WenguApi {
 
   syncStart(head: SyncHead) {
     this.crtSecs();
+    this.flushBlobReads();
     return syncStart(this.db, head);
   }
 
@@ -462,11 +374,14 @@ export class Engine implements WenguApi {
     if (!data) return this.media.bytes(hash);
     if (await sha256Hex(data) !== hash) throw new Error("Invalid media content");
     await this.media.put(hash, data);
+    this.db.run("UPDATE blob_cache SET state='ready',last_used=? WHERE hash=?", [this.clock.now(),hash]);
     return null;
   }
 
-  async syncApply(batch: SyncBatch) {
-    for (const hash of mediaHashes(batch)) if (!await this.media.has(hash)) throw new Error("Missing media");
+  async syncApply(batch: SyncBatch, retired: string[] = []) {
+    // During replay, the server can already have collected older file versions.
+    const skipped = new Set(retired);
+    for (const hash of mediaHashes(batch,false)) if (!skipped.has(hash) && !await this.media.has(hash)) throw new Error("Missing media");
     try {
       return this.db.transaction(() => {
         const changed = applyBatch(this.db, batch);
@@ -743,8 +658,13 @@ export class Engine implements WenguApi {
         this.db.run("UPDATE review_items SET deck_id = odid, due = odue, odid = 0, odue = 0, mtime = ?, usn = -1 WHERE id = ?", [nowSecs, r.id]);
       }
       // Items whose home is a deleted deck: deleted (wherever they are), with knowledge points left empty.
-      const doomed = this.db.all<{ id: number; kp_id: number }>(`SELECT id, kp_id FROM review_items WHERE deck_id IN (${list}) OR odid IN (${list})`);
+      const doomed = this.db.all<{ id: number; kp_id: number; ord:number }>(`SELECT id, kp_id, ord FROM review_items WHERE deck_id IN (${list}) OR odid IN (${list})`);
       for (const r of doomed) {
+        const slot = r.kp_id+":"+r.ord;
+        if(this.db.value("SELECT 1 FROM visual_links WHERE slot=?",[slot])){
+          undo.link(slot);
+          this.db.run("DELETE FROM visual_links WHERE slot=?",[slot]);
+        }
         undo.item(r.id);
         this.db.run("DELETE FROM review_items WHERE id = ?", [r.id]);
       }
@@ -752,9 +672,9 @@ export class Engine implements WenguApi {
       for (const kpId of new Set(doomed.map((r) => r.kp_id))) {
         if (this.db.value("SELECT 1 FROM review_items WHERE kp_id = ? LIMIT 1", [kpId])) continue;
         undo.kp(kpId);
-        for (const p of this.db.values("SELECT id FROM presentations WHERE kp_id = ?", [kpId])) undo.presentation(Number(p[0]));
+        for (const p of this.db.values("SELECT slot FROM visual_links WHERE kp_id = ?", [kpId])) undo.link(String(p[0]));
         this.db.run("DELETE FROM knowledge_point_tags WHERE kp_id = ?", [kpId]);
-        this.db.run("DELETE FROM presentations WHERE kp_id = ?", [kpId]);
+        this.db.run("DELETE FROM visual_links WHERE kp_id = ?", [kpId]);
         this.db.run("DELETE FROM knowledge_points WHERE id = ?", [kpId]);
         kps++;
       }
@@ -887,11 +807,21 @@ export class Engine implements WenguApi {
     counts: QueueCounts,
     exclude = -1,
     studiedOffset = 0,
+    avoid?:string,
   ): { row: ItemRow | null; nextLearningDueAt: number | null } {
+    if(avoid === undefined){
+      const group = exclude !== -1
+        ? this.db.value("SELECT group_key FROM review_items r JOIN visual_links l USING(kp_id,ord) WHERE r.id=?",[exclude])
+        : this.db.value("SELECT group_key FROM (SELECT card_id FROM revlog WHERE id>=? ORDER BY id DESC LIMIT 1) h JOIN review_items r ON r.id=h.card_id JOIN visual_links l USING(kp_id,ord)",[this.schedulerDays().dayStart(t.today)]);
+      if(typeof group==="string"){
+        const alt=this.pickNext(deckId,t,counts,exclude,studiedOffset,group);
+        if(alt.row) return alt;
+      }
+    }
     const nowSecs = Math.floor(t.nowMs / 1000);
     const decks = this.allDecksOf(deckId);
     const first = (cond: string, params: number[], order: string) =>
-      this.firstRow(`${cond} AND id != ? ORDER BY ${order} LIMIT 1`, [...params, exclude]);
+      this.firstRow(`${cond} AND id != ? ${avoid ? "AND NOT EXISTS(SELECT 1 FROM visual_links l WHERE l.kp_id=review_items.kp_id AND l.ord=review_items.ord AND l.group_key=?)":""} ORDER BY ${order} LIMIT 1`, [...params, exclude,...(avoid?[avoid]:[])]);
     const pickMin = (rows: (ItemRow | undefined)[]) =>
       rows.reduce<ItemRow | null>((best, r) => (r && (!best || r.due < best.due || (r.due === best.due && r.id < best.id)) ? r : best), null);
 
@@ -1043,120 +973,47 @@ export class Engine implements WenguApi {
     return this.renderRow(row, this.getKpRow(row.kp_id)!);
   }
 
-  /** Stored presentations of other kinds for an item (item-specific first, then KP-wide). */
-  storedPresentations(row: ItemRow): Presentation[] {
-    return this.db
-      .all<PresentationRow>(
-        `SELECT ${PRESENTATION_COLS} FROM presentations
-         WHERE kp_id = ? AND (review_item_id IS NULL OR review_item_id = ?) AND status = 'active'
-         ORDER BY CASE WHEN review_item_id = ? THEN 0 ELSE 1 END, updated_at DESC, id DESC`,
-        [row.kp_id, row.id, row.id],
-      )
-      .map(parseVisualPresentationRow);
-  }
-
-  listPresentations(kpId: Id): VisualPresentation[] {
-    return this.db
-      .all<PresentationRow>(
-        `SELECT ${PRESENTATION_COLS} FROM presentations
-         WHERE kp_id = ? AND kind = 'visual-component' AND status = 'active'
-         ORDER BY CASE WHEN review_item_id IS NULL THEN 1 ELSE 0 END, updated_at DESC, id DESC`,
-        [kpId],
-      )
-      .map(parseVisualPresentationRow)
-      .filter((p): p is VisualPresentation => p.kind === "visual-component");
-  }
-
-  setVisualPresentation(input: SetVisualPresentationInput): SetVisualPresentationResult {
-    const kp = this.getKpRow(input.kpId);
-    if (!kp) throw new Error(`no knowledge point ${input.kpId}`);
-    const itemId = input.reviewItemId ?? null;
-    if (itemId !== null) {
-      const item = this.getItemRow(itemId);
-      if (!item || item.kp_id !== input.kpId) throw new Error(`review item ${itemId} does not belong to knowledge point ${input.kpId}`);
-    }
-    const { manifest, source, props } = validateVisualInput(input);
-    const payload = JSON.stringify({ manifest, source, props });
-    const existing = itemId === null
-      ? this.db.get<{ id: number }>(
-          "SELECT id FROM presentations WHERE kp_id = ? AND review_item_id IS NULL AND kind = 'visual-component' AND status = 'active' ORDER BY id LIMIT 1",
-          [input.kpId],
-        )
-      : this.db.get<{ id: number }>(
-          "SELECT id FROM presentations WHERE kp_id = ? AND review_item_id = ? AND kind = 'visual-component' AND status = 'active' ORDER BY id LIMIT 1",
-          [input.kpId, itemId],
-        );
-
-    const nowMs = this.clock.now();
-    const { id, replaced } = this.undoable("Set visual card", (undo) => {
-      if (existing) {
-        undo.presentation(existing.id);
-        this.db.run(
-          "UPDATE presentations SET payload = ?, kind_version = 1, updated_at = ? WHERE id = ?",
-          [payload, nowMs, existing.id],
-        );
-        this.touch();
-        return { id: existing.id, replaced: true };
-      }
-      const nextId = this.newId("presentations");
-      undo.presentation(nextId);
-      const row: PresentationRow = {
-        id: nextId,
-        kp_id: input.kpId,
-        review_item_id: itemId,
-        kind: "visual-component",
-        kind_version: 1,
-        status: "active",
-        payload,
-        created_at: nowMs,
-        updated_at: nowMs,
-      };
-      this.db.run(PRESENTATION_INSERT, [...presentationValues(row)]);
-      this.touch();
-      return { id: nextId, replaced: false };
-    });
-    const stepRaw = this.db.value("SELECT MAX(id) FROM undo_steps");
-    const undoStepId = typeof stepRaw === "number" ? stepRaw : null;
-    return { id, replaced, undoStepId };
-  }
-
-  removeVisualPresentation(input: RemoveVisualPresentationInput): number {
-    let rows: { id: number }[];
-    if (input.id !== undefined) {
-      rows = this.db.all<{ id: number }>(
-        "SELECT id FROM presentations WHERE id = ? AND kind = 'visual-component'",
-        [input.id],
-      );
-    } else if (input.kpId !== undefined) {
-      if (input.reviewItemId === undefined) {
-        rows = this.db.all<{ id: number }>(
-          "SELECT id FROM presentations WHERE kp_id = ? AND kind = 'visual-component'",
-          [input.kpId],
-        );
-      } else if (input.reviewItemId === null) {
-        rows = this.db.all<{ id: number }>(
-          "SELECT id FROM presentations WHERE kp_id = ? AND review_item_id IS NULL AND kind = 'visual-component'",
-          [input.kpId],
-        );
-      } else {
-        rows = this.db.all<{ id: number }>(
-          "SELECT id FROM presentations WHERE kp_id = ? AND review_item_id = ? AND kind = 'visual-component'",
-          [input.kpId, input.reviewItemId],
-        );
-      }
-    } else {
-      throw new Error("removeVisualPresentation requires id or kpId");
-    }
-    if (!rows.length) return 0;
-    return this.undoable("Remove visual card", (undo) => {
-      for (const r of rows) {
-        undo.presentation(r.id);
-        this.db.run("DELETE FROM presentations WHERE id = ?", [r.id]);
-      }
-      this.touch();
-      return rows.length;
+  listVisualCards(kpId:number) {return visual.cards(this.db,kpId)}
+  listVisualWorks() {return visual.works(this.db)}
+  saveVisualWork(input:WorkInput) {return visual.save(this,input)}
+  bindVisualCards(workId:string,bindings:VisualBinding[]) {return visual.bind(this,workId,bindings)}
+  removeVisualCard(kpId:number,ord=0) {
+    return this.undoable("Remove visual card",undo=>{
+      const slot = kpId+":"+ord;
+      undo.link(slot);
+      return this.db.run("DELETE FROM visual_links WHERE slot=?", [slot]).changes;
     });
   }
+  async visualBlob(hash:string,mime?:string){
+    if(!/^[a-f0-9]{64}$/.test(hash)) throw Error("Invalid hash");
+    const file = await this.media.get(hash,mime);
+    if (file) this.markBlobUsed(hash);
+    return file;
+  }
+  private readonly blobReads = new Map<string,number>();
+  markBlobUsed(hash:string) { this.blobReads.set(hash,this.clock.now()); }
+  flushBlobReads() {
+    if (!this.blobReads.size) return;
+    this.db.transaction(() => {
+      for (const [hash, time] of this.blobReads)
+        this.db.run("UPDATE blob_cache SET last_used=max(last_used,?) WHERE hash=?",[time,hash]);
+    });
+    this.blobReads.clear();
+  }
+  async pruneBlobCache(maxBytes = 500 * 1024 * 1024) {
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw Error("Invalid cache limit");
+    this.flushBlobReads();
+    return visual.prune(this,maxBytes);
+  }
+  pendingVisualBlobs(){return visual.pending(this)}
+  pinDeckOffline(deckId:number,pinned:boolean){
+    for(const id of this.subtree(deckId)) {
+      if(pinned) this.db.run("INSERT OR REPLACE INTO deck_offline_pins VALUES (?,?)",[id,this.clock.now()]);
+      else this.db.run("DELETE FROM deck_offline_pins WHERE deck_id=?",[id]);
+    }
+  }
+  exportWgpkg(options:ExportOptions={}) {return exportNative(this,options)}
+  importWgpkg(input:Blob|Uint8Array) {return importNative(this,input)}
 
   /** Resolves the FSRS memory state of an item: card data; else review-log replay; else from SM-2 ease/interval. */
   cardMemory(row: ItemRow, cfg: SchedulingConfig): CardMemory {
@@ -1223,12 +1080,9 @@ export class Engine implements WenguApi {
     const kp = this.getKpRow(row.kp_id)!;
     const days = this.schedulerDays();
     const anki = this.renderRow(row, kp);
-    const stored = this.storedPresentations(row);
-    const primaryVisual = stored.find((p): p is VisualPresentation => p.kind === "visual-component");
-    const presentation = primaryVisual ?? anki;
-    const presentations = primaryVisual
-      ? [primaryVisual, anki, ...stored.filter((p) => p !== primaryVisual)]
-      : [anki, ...stored];
+    const primary = visual.cards(this.db,row.kp_id,row.ord)[0];
+    const presentation = primary ?? anki;
+    const presentations = primary ? [primary,anki] : [anki];
     const deck = this.decks.get(row.deck_id);
     return {
       item: itemToPublic(row, (d) => days.dayStart(d)),
@@ -1275,6 +1129,8 @@ export class Engine implements WenguApi {
       const revlogId = Math.max(t.nowMs, lastId + 1);
       undo.revlogInserted(revlogId);
       this.db.run(REVLOG_INSERT, [revlogId, row.id, -1, u.revlog.ease, u.revlog.ivl, u.revlog.lastIvl, u.revlog.factor, taken, u.revlog.kind]);
+
+      if (input.interaction) visual.record(this.db, row, revlogId, input.interaction);
 
       // daily counters on the deck and its parents
       for (const did of [row.deck_id, ...this.ancestors(row.deck_id)]) {
@@ -1325,6 +1181,7 @@ export class Engine implements WenguApi {
     const t2 = performance.now();
     void cfg;
     const state = this.study(input.deckId ?? null);
+    if(input.interaction?.autoRate)state.undoStepId=Number(this.db.value("SELECT max(id) FROM undo_steps"));
     const t3 = performance.now();
     this.answerTimings.push({ computeMs: t1 - t0, writeMs: bodyEnd - t1, commitMs: t2 - bodyEnd, studyMs: t3 - t2 });
     if (this.answerTimings.length > 1000) this.answerTimings.shift();

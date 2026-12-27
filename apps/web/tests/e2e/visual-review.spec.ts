@@ -2,88 +2,21 @@ import { expect, test } from "@playwright/test";
 
 import { cardFrame, openApp, openNote, pick, previewFrame, waitSide } from "./helpers.ts";
 
-const VISUAL_SOURCE = `
-import * as THREE from 'three';
-import { createCardShell, pickVariant } from 'wengu/card';
-import { createScene3D } from 'wengu/scene3d';
-
-export function mount(root, ctx) {
-  const token = Math.random().toString(36).slice(2, 10);
-  document.documentElement.dataset.mountToken = token;
-  document.documentElement.dataset.mountCount = String(Number(document.documentElement.dataset.mountCount || '0') + 1);
-
-  const axis = pickVariant(['z-axis', 'z-axis'], 'stable-seed');
-  const shell = createCardShell(root, ctx, {
-    height: 440,
-    prompt: 'Which d orbital aligns along the ' + axis + '?',
-    subtitle: 'Drag to inspect 3D lobes · Press Space to reveal',
-    hint: 'Click lobe or press Space',
-  });
-  shell.root.tabIndex = 0;
-
-  const s3d = createScene3D(shell.stage, ctx, {
-    height: 440,
-    cameraPosition: [0, 1.4, 4.4],
-    autoRotate: false,
-  });
-
-  const mat = new THREE.MeshStandardMaterial({
-    color: ctx.theme.tokens.color.accent,
-    roughness: 0.35,
-    metalness: 0.1,
-  });
-  const torusMat = new THREE.MeshStandardMaterial({
-    color: ctx.theme.tokens.color.categorical[1] ?? '#d9822b',
-    roughness: 0.4,
-  });
-  const lobeGeo = new THREE.SphereGeometry(0.65, 24, 18);
-  const topLobe = new THREE.Mesh(lobeGeo, mat);
-  topLobe.position.y = 0.72;
-  topLobe.scale.set(0.75, 1.15, 0.75);
-  const botLobe = new THREE.Mesh(lobeGeo, mat);
-  botLobe.position.y = -0.72;
-  botLobe.scale.set(0.75, 1.15, 0.75);
-  const ringGeo = new THREE.TorusGeometry(0.62, 0.14, 16, 40);
-  const ring = new THREE.Mesh(ringGeo, torusMat);
-  ring.rotation.x = Math.PI / 2;
-  s3d.scene.add(topLobe, botLobe, ring);
-
-  const label = s3d.addLabel('3d_{z^2} orbital', [0, 1.55, 0], {
-    visible: ctx.phase === 'reveal',
-  });
-
-  s3d.enablePicking(() => [topLobe, botLobe, ring], {
-    onClick: (hit) => {
-      if (hit) ctx.requestReveal();
-    },
-  });
-
-  const sync = (phase) => {
-    const revealed = phase === 'reveal';
-    label.setVisible(revealed);
-    label.setHighlighted(revealed);
-    if (revealed) {
-      s3d.focusCamera([0.9, 1.6, 3.6], [0, 0.1, 0], 180);
-      shell.showFeedback({
-        title: '3d_z2 orbital',
-        body: 'Two axial lobes along +/-z with a toroidal belly in the xy-plane.',
-        tone: 'success',
-      });
-    } else {
-      shell.hideFeedback();
-    }
+const VISUAL_SOURCE = `<!doctype html>
+<main class="wg-card" style="padding:30px">
+  <button class="wg-card-prompt-title">Which orbital?</button>
+  <p hidden>3d_{z^2} orbital</p>
+</main>
+<script>
+  document.documentElement.dataset.mountToken = Math.random().toString();
+  const render = phase => {
+    document.querySelector("main").dataset.phase = phase;
+    document.querySelector("p").hidden = phase !== "reveal";
   };
-  sync(ctx.phase);
-  ctx.onPhaseChange(sync);
-
-  return () => {
-    lobeGeo.dispose();
-    ringGeo.dispose();
-    mat.dispose();
-    torusMat.dispose();
-  };
-}
-`;
+  render(wengu.phase);
+  wengu.onPhaseChange(render);
+  document.querySelector("button").onclick = () => wengu.requestReveal();
+</script>`;
 
 test("visual card: two-phase in-place reveal, forwarded shortcuts, text fallback toggle, and undo", async ({ page }) => {
   await openApp(page, { lang: "en", theme: "light" });
@@ -100,20 +33,8 @@ test("visual card: two-phase in-place reveal, forwarded shortcuts, text fallback
       fields: ["Which d orbital aligns along the z-axis with a torus?", "The 3d_z2 orbital"],
       tags: ["chemistry", "orbital"],
     });
-    await db.setVisualPresentation({
-      kpId: added.id,
-      manifest: {
-        id: "chem.orbital-3dz2",
-        title: "3d_z2 Orbital",
-        apiVersion: 1,
-        libraries: ["three"],
-        knowledgePoints: ["chem.orbital-3dz2"],
-        sources: [{ title: "Atkins Physical Chemistry" }],
-        modes: ["review"],
-      },
-      source,
-      props: { axis: "z" },
-    });
+    const { workId } = await db.saveVisualWork({ title: "Orbital", html: source });
+    await db.bindVisualCards(workId, [{ kpId: added.id, props: { axis: "z" } }]);
   }, VISUAL_SOURCE);
 
   await page.goto("./#/review");
@@ -126,24 +47,22 @@ test("visual card: two-phase in-place reveal, forwarded shortcuts, text fallback
 
   const vFrame = page.frameLocator('[data-testid="visual-card"] iframe');
   await expect(vFrame.locator(".wg-card")).toHaveAttribute("data-phase", "question");
-  const label = vFrame.locator(".wg-scene3d-label", { hasText: "3d_{z^2} orbital" });
-  await expect(label).toHaveClass(/hidden/);
+  const label = vFrame.locator("p", { hasText: "3d_{z^2} orbital" });
+  await expect(label).toBeHidden();
   const initialToken = await vFrame.locator("html").getAttribute("data-mount-token");
   expect(initialToken).toBeTruthy();
 
-  // The scene owns its clicks. Focus inside it, away from meshes, then use the shortcut.
-  await vFrame.locator("canvas").click({ position: { x: 12, y: 12 } });
+  // Focus the frame, then let the host handle the trusted shortcut.
+  await vFrame.locator("main").click({ position: { x: 12, y: 12 } });
   await waitSide(page, "question");
   await page.keyboard.press("Space");
   await waitSide(page, "answer");
 
   await expect(vFrame.locator(".wg-card")).toHaveAttribute("data-phase", "reveal");
-  await expect(label).not.toHaveClass(/hidden/);
-  await expect(label).toHaveClass(/highlighted/);
-  await expect(vFrame.locator(".wg-card-feedback.show")).toBeVisible();
+  await expect(label).toBeVisible();
+  expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("IFRAME");
   // In-place reveal did not remount the component or reload the iframe.
   expect(await vFrame.locator("html").getAttribute("data-mount-token")).toBe(initialToken);
-  expect(await vFrame.locator("html").getAttribute("data-mount-count")).toBe("1");
   await expect(page.getByTestId("rate-good")).toBeVisible();
 
   // Toggle to lossless plain-text fallback view and back.
@@ -168,7 +87,9 @@ test("visual card: two-phase in-place reveal, forwarded shortcuts, text fallback
   expect(await vFrame.locator("html").getAttribute("data-mount-token")).not.toBe(initialToken);
 
   // The prompt reveals without a keyboard. Then graduate with '4' (Easy).
-  await vFrame.locator(".wg-card-prompt-title").click();
+  const prompt = vFrame.locator(".wg-card-prompt-title");
+  await prompt.hover();
+  await prompt.click();
   await waitSide(page, "answer");
   await vFrame.locator(".wg-card").click({ position: { x: 12, y: 12 } });
   await page.keyboard.press("Digit4");
@@ -191,39 +112,39 @@ test("note preview: repeat an interactive answer, switch views and cards without
     const note = (await db.getKnowledgePoint(id))!;
     const first = note.items[0]!;
     await db.answer({ itemId: first.id, takenMs: 700, rating: 3 });
-    for (const reviewItemId of [null, first.id]) {
-      await db.setVisualPresentation({
+    const { workId } = await db.saveVisualWork({
+      title: "Preview",
+      capabilities: { autoRate: true },
+      html: `<button></button><script>
+        const btn = document.querySelector("button");
+        btn.onclick = () => wengu.reportInteraction({outcome:"correct",autoRate:true});
+        function render(phase) {
+          btn.textContent = wengu.props.label + " " + phase;
+          wengu.setHeight(phase === "reveal" ? 460 : 300);
+        }
+        render(wengu.phase);
+        wengu.onPhaseChange(render);
+      </script>`,
+    });
+    await db.bindVisualCards(
+      workId,
+      note.items.map((item) => ({
         kpId: id,
-        reviewItemId,
-        manifest: {
-          id: "demo.preview", title: "Preview", apiVersion: 1, libraries: [],
-          knowledgePoints: ["demo.preview"], sources: [], modes: ["review"],
-        },
-        props: { label: reviewItemId === null ? "Shared" : "Specific" },
-        source: `
-          export function mount(root, ctx) {
-            const btn = document.createElement("button");
-            root.append(btn);
-            btn.addEventListener("click", () => ctx.submitResult({ outcome: "correct" }));
-            function render(phase) {
-              btn.textContent = ctx.props.label + " " + phase;
-              btn.style.height = phase === "reveal" ? "460px" : "40px";
-            }
-            render(ctx.phase);
-            return ctx.onPhaseChange(render);
-          }`,
-      });
-    }
+        ord: item.ord,
+        props: { label: item.id === first.id ? "Specific" : "Shared" },
+      })),
+    );
     return { id, reverse: note.noteType.templates[note.items[1]!.ord]!.name };
   });
-  const progress = () => page.evaluate(async (id) => {
-    const db = window.__wenguDb!;
-    return {
-      items: (await db.getKnowledgePoint(id))!.items,
-      reviews: (await db.info()).counts.reviewLog,
-      undo: await db.undoInfo(),
-    };
-  }, id);
+  const progress = () =>
+    page.evaluate(async (id) => {
+      const db = window.__wenguDb!;
+      return {
+        items: (await db.getKnowledgePoint(id))!.items,
+        reviews: (await db.info()).counts.reviewLog,
+        undo: await db.undoInfo(),
+      };
+    }, id);
   const before = await progress();
   expect(before.reviews).toBe(1);
   const editor = await openNote(page, "Preview example");
@@ -254,4 +175,63 @@ test("note preview: repeat an interactive answer, switch views and cards without
   await expect(button).toHaveText("Shared question");
   await expect(question).toHaveAttribute("aria-selected", "true");
   expect(await progress()).toEqual(before);
+});
+
+test("interactive grading returns focus, supports undo and manual correction", async ({ page }) => {
+  await openApp(page);
+  await expect(page.getByTestId("welcome")).toBeVisible();
+  await page.evaluate(async () => {
+    const db = window.__wenguDb!;
+    const deckId = await db.createDeck("Auto");
+    const noteTypeId = await db.createStockNoteType("basic");
+    const { id } = await db.addKnowledgePoint({ deckId, noteTypeId, fields: ["Question", "Answer"] });
+    const { workId } = await db.saveVisualWork({
+      title: "Game",
+      capabilities: { autoRate: true, capturesKeys: ["Space"] },
+      html: `<button>correct</button><button>incorrect</button>
+        <script>
+          document.body.dataset.seed = wengu.seed;
+          document.onclick = e => wengu.reportInteraction({outcome:e.target.textContent,autoRate:true});
+        </script>`,
+    });
+    await db.bindVisualCards(workId, [{ kpId: id }]);
+  });
+  await page.goto("./#/review");
+  await waitSide(page, "question");
+  const frame = page.frameLocator(".visual-card iframe");
+  const seed = await frame.locator("body").getAttribute("data-seed");
+  await page.getByRole("button", { name: "Enable keyboard" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Enable keyboard" })).toBeVisible();
+  await page.waitForTimeout(450); // minimum review dwell
+  await frame.getByText("correct", { exact: true }).click();
+  await expect(page.getByText(/Rated Good/)).toBeVisible();
+  await page.locator(".toast-action").filter({ hasText: "Undo" }).first().click();
+  await expect(frame.locator("body")).toHaveAttribute("data-seed", seed!);
+  expect(await page.evaluate(async () => (await window.__wenguDb!.info()).counts.reviewLog)).toBe(0);
+  await page.waitForTimeout(450); // minimum review dwell
+  await frame.getByText("incorrect").click();
+  await expect(page.getByText(/Rated Again/)).toBeVisible();
+  await page.getByRole("button", { name: "Rate manually" }).click();
+  await waitSide(page, "answer");
+  await page.getByTestId("rate-good").click();
+  await waitSide(page, "question");
+  expect(await page.evaluate(async () => (await window.__wenguDb!.info()).counts.reviewLog)).toBe(1);
+});
+
+for (const delay of [0, 650]) test("automatic result without user input only reveals at "+delay+"ms", async ({page})=>{
+  await openApp(page,{lang:"en",theme:"light"});
+  await expect(page.getByTestId("welcome")).toBeVisible();
+  await page.evaluate(async ms=>{
+    const db=window.__wenguDb!;
+    const deckId=await db.createDeck("Safety");
+    const noteTypeId=await db.createStockNoteType("basic");
+    const {id}=await db.addKnowledgePoint({deckId,noteTypeId,fields:["A","B"]});
+    const {workId}=await db.saveVisualWork({title:"Automatic",capabilities:{autoRate:true},
+      html:`<button>Test</button><script>setTimeout(()=>{document.querySelector("button").click();wengu.reportInteraction({outcome:"correct",autoRate:true})},${ms})</script>`});
+    await db.bindVisualCards(workId,[{kpId:id}]);
+  },delay);
+  await page.goto("./#/review");
+  await waitSide(page,"answer");
+  expect(await page.evaluate(async ()=>(await window.__wenguDb!.info()).counts.reviewLog)).toBe(0);
 });

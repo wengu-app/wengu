@@ -414,10 +414,14 @@ describe("browse and edit", () => {
     const noteTypeId = engine.createStockNoteType("basic");
     const { id } = engine.addKnowledgePoint({ noteTypeId, deckId: engine.createDeck("Test"), fields: ["Front", "Back"] });
     const expected = engine.getKnowledgePoint(id)!;
-    engine.updateKnowledgePoint({ id, expected, fields: ["Front", "Updated"] });
+    const { undoStepId } = engine.updateKnowledgePoint({ id, expected, fields: ["Front", "Updated"] });
     expect(() => engine.updateKnowledgePoint({ id, expected, fields: ["Rewrite", "Back"] })).toThrow(/changed/);
     expect(engine.getKnowledgePoint(id)!.fields).toEqual(["Front", "Updated"]);
-    engine.undo();
+    const newer = engine.updateKnowledgePoint({ id, fields: ["Newer", "Updated"] });
+    expect(engine.undo({ expectedStepId: undoStepId })).toBeNull();
+    expect(engine.getKnowledgePoint(id)!.fields).toEqual(["Newer", "Updated"]);
+    expect(engine.undo({ expectedStepId: newer.undoStepId })?.code).toBe("edit");
+    expect(engine.undo({ expectedStepId: undoStepId })?.code).toBe("edit");
     expect(engine.getKnowledgePoint(id)!.fields).toEqual(["Front", "Back"]);
   });
 
@@ -557,103 +561,31 @@ describe("statistics, media, export of one deck", () => {
 });
 
 describe("visual presentations", () => {
-  const sampleManifest = (id: string, title = "Sample Visual") => ({
-    id,
-    title,
-    apiVersion: 1 as const,
-    libraries: ["three" as const],
-    knowledgePoints: ["test.kp"],
-    sources: [{ title: "Unit Test" }],
-    modes: ["review" as const],
-  });
-
-  it("attaches, updates (upserts), prioritizes in study(), removes, and undoes completely", async () => {
-    const { engine, deck } = await freshCollection(0);
-    const revNt = engine.createStockNoteType("basic-reversed");
-    const { id: kpId, itemIds } = engine.addKnowledgePoint({
-      noteTypeId: revNt,
-      deckId: deck,
-      fields: ["Front Q", "Back A"],
-    });
-    expect(itemIds).toHaveLength(2);
-    const [item0, item1] = itemIds as [number, number];
-
-    // Before attaching: Anki template is primary.
+  it("binds an ordinal, shares and pins versions, restores links and undoes interactions",async()=>{
+    const {engine,deck}=await freshCollection(0);
+    const {id:kpId,itemIds}=engine.addKnowledgePoint({deckId:deck,noteTypeId:engine.createStockNoteType("basic-reversed"),fields:["A","B"]});
+    const work=await engine.saveVisualWork({title:"A",html:"<p>A</p>"});
+    engine.bindVisualCards(work.workId,[{kpId,ord:1,pinnedBundleId:work.bundleId}]);
     expect(engine.study(deck).card!.presentation.kind).toBe("anki-template");
-    expect(engine.listPresentations(kpId)).toEqual([]);
-
-    // 1. Attach KP-wide visual component.
-    const r1 = engine.setVisualPresentation({
-      kpId,
-      manifest: sampleManifest("viz.kp", "KP Visual"),
-      source: "export function mount() {}",
-      props: { label: "alpha" },
-    });
-    expect(r1.replaced).toBe(false);
-    expect(r1.undoStepId).toBeGreaterThan(0);
-    expect(engine.undoInfo()).toEqual({ label: "Set visual card", code: "set-visual" });
-
-    let studied = engine.study(deck).card!;
-    expect(studied.presentation.kind).toBe("visual-component");
-    if (studied.presentation.kind === "visual-component") {
-      expect(studied.presentation.manifest.title).toBe("KP Visual");
-      expect(studied.presentation.props).toEqual({ label: "alpha" });
-    }
-    expect(studied.presentations.map((p) => p.kind)).toEqual(["visual-component", "anki-template"]);
-
-    // 2. Attach item-specific visual presentation on item0 -> takes precedence over KP-wide for item0.
-    const r2 = engine.setVisualPresentation({
-      kpId,
-      reviewItemId: item0,
-      manifest: sampleManifest("viz.item0", "Item 0 Visual"),
-      source: "export function mount() { return () => {}; }",
-      props: { item: 0 },
-    });
-    expect(r2.replaced).toBe(false);
-    expect(r2.id).not.toBe(r1.id);
-    expect(engine.listPresentations(kpId)).toHaveLength(2);
-    studied = engine.study(deck).card!;
-    expect(studied.item.id).toBe(item0);
-    expect(studied.presentation.kind).toBe("visual-component");
-    if (studied.presentation.kind === "visual-component") {
-      expect(studied.presentation.manifest.id).toBe("viz.item0");
-    }
-
-    // 3. Upsert existing item0 visual presentation, then undo restores previous payload.
-    const r3 = engine.setVisualPresentation({
-      kpId,
-      reviewItemId: item0,
-      manifest: sampleManifest("viz.item0", "Item 0 Updated"),
-      source: "export function mount(root) { root.textContent = 'v2'; }",
-      props: { item: 2 },
-    });
-    expect(r3.replaced).toBe(true);
-    expect(r3.id).toBe(r2.id);
-    if (engine.study(deck).card!.presentation.kind === "visual-component") {
-      expect((engine.study(deck).card!.presentation as { manifest: { title: string } }).manifest.title).toBe("Item 0 Updated");
-    }
-    expect(engine.undo()!.code).toBe("set-visual");
-    if (engine.study(deck).card!.presentation.kind === "visual-component") {
-      expect((engine.study(deck).card!.presentation as { manifest: { title: string } }).manifest.title).toBe("Item 0 Visual");
-    }
-
-    // Undo removing item0-specific visual card -> falls back to KP-wide visual card.
-    expect(engine.removeVisualPresentation({ kpId, reviewItemId: item0 })).toBe(1);
-    expect(engine.undoInfo()?.code).toBe("remove-visual");
-    expect(engine.listPresentations(kpId)).toHaveLength(1);
-    if (engine.study(deck).card!.presentation.kind === "visual-component") {
-      expect((engine.study(deck).card!.presentation as { manifest: { id: string } }).manifest.id).toBe("viz.kp");
-    }
-    // Redo/undo restore item0 visual card:
-    expect(engine.undo()!.code).toBe("remove-visual");
-    expect(engine.listPresentations(kpId)).toHaveLength(2);
-
-    // 4. Deleting the knowledge point deletes presentations, and undoing restores them too.
-    expect(engine.deleteKnowledgePoints([kpId])).toBe(1);
-    expect(engine.listPresentations(kpId)).toEqual([]);
-    expect(engine.undo()!.code).toBe("delete");
-    expect(engine.listPresentations(kpId)).toHaveLength(2);
-    void item1;
+    engine.bindVisualCards(work.workId,[{kpId,props:{answer:1}}]);
+    const next=await engine.saveVisualWork({...work,html:"<p>B</p>",assets:{}});
+    expect(engine.listVisualCards(kpId).map(c=>c.bundleId)).toEqual([next.bundleId,work.bundleId]);
+    engine.removeVisualCard(kpId,1);
+    expect(engine.undo()?.code).toBe("remove-visual");
+    engine.deleteKnowledgePoints([kpId]);
+    expect(engine.listVisualCards(kpId)).toEqual([]);
+    engine.undo();
+    expect(engine.listVisualCards(kpId)).toHaveLength(2);
+    engine.answer({itemId:itemIds[0]!,rating:3,takenMs:500,interaction:{...next,seed:"a",outcome:"correct",score:.75}});
+    expect(engine.db.value("SELECT score_bps FROM review_events")).toBe(7500);
+    const restored=await freshCollection(0);
+    const file=await engine.exportWgpkg();
+    await restored.engine.importWgpkg(file);
+    await restored.engine.importWgpkg(file);
+    expect(restored.engine.db.value("SELECT count(*) FROM review_events")).toBe(1);
+    expect(restored.engine.db.value("SELECT count(*) FROM visual_links")).toBe(2);
+    engine.undo();
+    expect(engine.db.value("SELECT count(*) FROM review_events")).toBe(0);
   });
 
   it("queries weak notes / leeches sorted by severity and filtered by hasVisual and deckId", async () => {
@@ -671,11 +603,8 @@ describe("visual presentations", () => {
     });
 
     // Attach visual presentation to the third note.
-    engine.setVisualPresentation({
-      kpId: kpVisualLeech.id,
-      manifest: sampleManifest("viz.leech", "Leech Visual"),
-      source: "export function mount() {}",
-    });
+    const work=await engine.saveVisualWork({title:"Leech",html:"<p>test</p>"});
+    engine.bindVisualCards(work.workId,[{kpId:kpVisualLeech.id}]);
 
     // Graduate easy note smoothly (no lapses).
     engine.answer({ itemId: kpEasy.itemIds[0]!, rating: 4, takenMs: 500, deckId: deck });
@@ -728,3 +657,65 @@ describe("visual presentations", () => {
 function normaliseForCompare(p: Awaited<ReturnType<Engine["exportAnki"]>>) {
   return { ...p, warnings: [], media: p.media.map((m) => m.name).sort() };
 }
+
+describe("Artifact lifecycle",()=>{
+  it("emits tombstones, preserves history and restores pinned bundles on undo",async()=>{
+    const {engine:e,ids:[id]}=await freshCollection(1);
+    const work=await e.saveVisualWork({title:"one",html:"old"});
+    e.bindVisualCards(work.workId,[{kpId:id!,pinnedBundleId:work.bundleId}]);
+    e.answer({itemId:e.study().card!.item.id,rating:4,takenMs:700,
+      interaction:{...work,seed:"seed",outcome:"correct"}});
+    await e.saveVisualWork({workId:work.workId,title:"two",html:"new"});
+    e.syncStart({space:crypto.randomUUID(),rev:0,tip:""});
+    await e.syncApply(e.syncPrepare()!);
+    e.bindVisualCards(work.workId,[{kpId:id!}]);
+    expect(e.syncPrepare()!.changes).toContainEqual(["visual_bundles",work.bundleId,null]);
+    expect(e.db.value("SELECT bundle_id FROM review_events")).toBe(work.bundleId);
+    e.undo();
+    expect(e.listVisualCards(id!)[0]?.bundleId).toBe(work.bundleId);
+    e.deleteKnowledgePoints([id!]);
+    expect(e.db.value("SELECT count(*) FROM visual_bundles")).toBe(1);
+  });
+  it("backs up only reachable bundles, explains missing files, and leaves local cards untouched",async()=>{
+    const {engine:e,ids:[id]}=await freshCollection(1);
+    const original=await e.exportWgpkg();
+    const local=await openNodeEngine();
+    await local.importWgpkg(original);
+    const itemId=local.study().card!.item.id;
+    local.answer({itemId,rating:4,takenMs:1000});
+    const before=local.getItemRow(itemId);
+    const work=await e.saveVisualWork({title:"title",html:"new"});
+    e.bindVisualCards(work.workId,[{kpId:id!}]);
+    e.db.run("INSERT INTO visual_bundles SELECT 'orphan',format_version,?,entry_bytes,libraries,assets,capabilities,created_at FROM visual_bundles",["0".repeat(64)]);
+    await local.importWgpkg(await e.exportWgpkg());
+    expect(local.listVisualCards(id!)).toEqual([]);
+    expect(local.getItemRow(itemId)).toEqual(before);
+    await e.media.delete(work.entryHash);
+    await expect(e.exportWgpkg()).rejects.toThrow(/联网同步/);
+  });
+  it("evicts only cold synced large assets with batched recency, respecting offline and due cards",async()=>{
+    const {engine:e,ids,clock,deck}=await freshCollection(2);
+    const hashes:string[]=[];
+    const n=524289;
+    for (const [i,kpId] of ids.entries()){
+      const work=await e.saveVisualWork({title:"work",html:"html",assets:{image:{mime:"image/png",data:new Uint8Array(n).fill(i)}}});
+      e.bindVisualCards(work.workId,[{kpId}]);
+      hashes.push(work.assets.image!.hash);
+    }
+    expect(await e.pruneBlobCache(0)).toBe(0);
+    e.syncStart({space:crypto.randomUUID(),rev:0,tip:""});
+    await e.syncApply(e.syncPrepare()!);
+    expect(await e.pruneBlobCache(0)).toBe(0);
+    e.db.run("UPDATE review_items SET queue=2,due=?",[e.timing().today+3]);
+    e.pinDeckOffline(deck,true);
+    expect(await e.pruneBlobCache(0)).toBe(0);
+    e.pinDeckOffline(deck,false);
+    clock.advance(1000);
+    await e.visualBlob(hashes[0]!);
+    expect(e.db.value("SELECT max(last_used) FROM blob_cache")).toBeLessThan(clock.now());
+    expect(await e.pruneBlobCache(n+4)).toBe(n);
+    expect(await e.media.has(hashes[0]!)).toBe(true);
+    expect(await e.media.has(hashes[1]!)).toBe(false);
+    expect(e.db.value("SELECT max(last_used) FROM blob_cache")).toBe(clock.now());
+  });
+});

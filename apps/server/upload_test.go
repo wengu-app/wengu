@@ -104,7 +104,7 @@ func TestHistoryBudget(t *testing.T) {
 	}
 }
 
-func TestOrphanExpiryKeepsHistoricalAttachments(t *testing.T) {
+func TestOrphanExpiryCollectsHistoricalAttachments(t *testing.T) {
 	a, err := openAccounts(t.TempDir(), testOrigin, "")
 	if err != nil {
 		t.Fatal(err)
@@ -114,7 +114,7 @@ func TestOrphanExpiryKeepsHistoricalAttachments(t *testing.T) {
 	keep, drop := digest("keep"), digest("drop")
 	webCall(t, a, d, "PUT", "blobs/"+keep, "keep", 204)
 	webCall(t, a, d, "PUT", "blobs/"+drop, "drop", 204)
-	batch := fmt.Sprintf(`{"v":1,"space":"%s","id":"00000000-0000-4000-8000-000000000001","base":0,"parent":"","changes":[["media","x",{"hash":"%s"}]]}`, d.space, keep)
+	batch := fmt.Sprintf(`{"v":1,"space":"%s","id":"00000000-0000-4000-8000-000000000001","base":0,"parent":"","changes":[["media","x",{"hash":"%s","size":4}]]}`, d.space, keep)
 	webCall(t, a, d, "POST", "commits", batch, 201)
 	deleted := fmt.Sprintf(`{"v":1,"space":"%s","id":"00000000-0000-4000-8000-000000000002","base":1,"parent":"00000000-0000-4000-8000-000000000001","changes":[["media","x",null]]}`, d.space)
 	webCall(t, a, d, "POST", "commits", deleted, 201)
@@ -126,8 +126,8 @@ func TestOrphanExpiryKeepsHistoricalAttachments(t *testing.T) {
 		t.Fatal(err)
 	}
 	webCall(t, a, d, "HEAD", "blobs/"+drop, "", 404)
-	webCall(t, a, d, "GET", "blobs/"+keep, "", 200)
-	if a.spaces[d.space].collection.quota.used != 4 {
+	webCall(t, a, d, "GET", "blobs/"+keep, "", 404)
+	if a.spaces[d.space].collection.quota.used != 0 {
 		t.Fatal("orphan still counted")
 	}
 	if err = verifyHistory(a.db, d.space); err != nil {
@@ -156,9 +156,9 @@ func TestExpiredUploadAndAccountBoundaries(t *testing.T) {
 	path := "blobs/" + digest("a")
 	webCall(t, a, d, "PUT", path, "a", 204)
 	webCall(t, a, d, "PUT", path, "a", 204)
-	rejected := webCall(t, a, d, "PUT", "blobs/"+digest("b"), "b", 507)
-	if rejected.Body.String() != "media_limit\n" || s.quota.used != userLimit {
-		t.Fatal("incorrect over-limit response")
+	webCall(t, a, d, "PUT", "blobs/"+digest("b"), "b", 204)
+	if s.quota.used != userLimit-1 {
+		t.Fatal("pending upload billed")
 	}
 	u.next = time.Now().Add(2 * time.Second)
 	webCall(t, a, d, "GET", "head", "", 429)

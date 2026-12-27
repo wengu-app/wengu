@@ -1,6 +1,7 @@
 import { noteSortFieldAndChecksum, type Notetype } from "@wengu/anki";
 import type { SqlDatabase } from "../db/driver.js";
-import { mediaHashes, syncKeys, type SyncBatch, type SyncHead, type SyncRow, type SyncTable } from "../sync.js";
+import { bundleId, insertBundle, collectUnusedBundles } from "./visual.js";
+import { collectBlobRefs, mediaHashes, syncKeys, type SyncBatch, type SyncHead, type SyncRow, type SyncTable } from "../sync.js";
 import { searchText, splitTags } from "./text.js";
 import { stockNoteType } from "./defaults.js";
 
@@ -16,18 +17,18 @@ function requireSync(ok: unknown, message = "Invalid sync batch"): asserts ok {
 }
 
 function read(db: SqlDatabase, table: SyncTable, key: Key) {
-  return db.get<SyncRow>(`SELECT * FROM ${table} WHERE ${syncKeys[table]}=?`, [key]) ?? null;
+  return db.get<SyncRow>(`SELECT * FROM ${table} WHERE ${syncKeys[table].pk}=?`, [key]) ?? null;
 }
 
 // Installed only for an opted-in collection. The first before-image survives repeated
 // edits and process death. SQL identifiers come exclusively from the local schema.
 function track(db: SqlDatabase, table: SyncTable, seed: boolean) {
-  const pk = syncKeys[table];
+  const pk = syncKeys[table].pk;
   const old = columns(db, table).map(c => `'${c}',OLD.${c}`).join(",");
   if (seed) db.exec(`INSERT INTO sync_dirty(t,k,original) SELECT '${table}',${pk},'null' FROM ${table}`);
   for (const op of ["INSERT", "UPDATE", "DELETE"]) {
     const key = `${op === "INSERT" ? "NEW" : "OLD"}.${pk}`;
-    db.exec(`CREATE TRIGGER sync_${table}_${op} AFTER ${op} ON ${table}
+    db.exec(`CREATE TRIGGER IF NOT EXISTS sync_${table}_${op} AFTER ${op} ON ${table}
       WHEN (SELECT receiving FROM sync_state)=0
       BEGIN
         INSERT INTO sync_dirty(t,k,original) VALUES ('${table}',${key},${op === "INSERT" ? "'null'" : "json_object(" + old + ")"})
@@ -45,9 +46,17 @@ function stockKind(row: SyncRow) {
   });
 }
 
+export function ensureSyncTracking(db:SqlDatabase){
+  if(!state(db))return;
+  db.transaction(()=>{
+    for(const t of tables)track(db,t,false);
+  });
+}
+
 export function syncStart(db: SqlDatabase, head: SyncHead): SyncHead {
   requireSync(typeof head.space === "string" && /^[a-f0-9-]{32,36}$/.test(head.space) &&
     Number.isSafeInteger(head.rev) && head.rev >= 0 && typeof head.tip === "string" && (head.rev ? head.tip.length === 36 : !head.tip), "Invalid sync server");
+  requireSync(!head.requiredFeatures?.some(f=>f!=="visual-artifacts-v2"),"Unsupported sync feature");
   const current = state(db);
   if (current) {
     requireSync(current.space === head.space && head.rev >= current.rev && (head.rev !== current.rev || head.tip === current.tip), "Sync history mismatch");
@@ -130,6 +139,12 @@ export function syncPrepare(db: SqlDatabase, rejectedImport?: string): SyncBatch
 const counters = ["new_studied", "review_studied", "learning_studied", "ms_studied"];
 const schedule = ["type", "queue", "due", "ivl", "factor", "left", "data"];
 function merge(db: SqlDatabase, table: SyncTable, base: SyncRow | null, local: SyncRow | null, remote: SyncRow | null) {
+  if(local && remote && table==="visual_bundles"){
+    requireSync(bundleId(local)===bundleId(remote) && local.entry_bytes===remote.entry_bytes);
+    return Number(local.created_at)<Number(remote.created_at)?local:remote;
+  }
+  if((table==="visual_works"||table==="visual_links") && local && remote)
+    return Number(local.updated_at)>Number(remote.updated_at)?local:remote;
   if (same(local, base)) return remote;
   if (same(remote, base) || same(local, remote) && !["review_items", "decks"].includes(table)) return local;
   requireSync(base && local && remote, "Sync conflict");
@@ -164,7 +179,7 @@ function merge(db: SqlDatabase, table: SyncTable, base: SyncRow | null, local: S
 }
 
 function write(db: SqlDatabase, table: SyncTable, key: Key, cols: string[], row: SyncRow | null) {
-  const pk = syncKeys[table];
+  const pk = syncKeys[table].pk;
   if (!row) db.run(`DELETE FROM ${table} WHERE ${pk}=?`, [key]);
   else {
     const updates = cols.filter(c => c !== pk).map(c => `${c}=excluded.${c}`);
@@ -200,14 +215,35 @@ export function applyBatch(db: SqlDatabase, batch: SyncBatch): boolean {
       }
     }
   }
-  for (const [t, k, remote] of batch.changes) {
+  // An offline pin can race another device moving the work head. Preserve
+  // deleted manifests until the merged set of live links is known.
+  const removed = new Map<string,SyncRow>();
+  const visualChanges = !own && batch.changes.some(([t])=>t==="visual_links" || t==="visual_works" || t==="visual_bundles");
+  if (visualChanges) {
+    for (const row of db.all<{k:string;original:string}>("SELECT k,original FROM sync_dirty WHERE t='visual_bundles' AND original!='null'"))
+      removed.set(row.k,JSON.parse(row.original));
+  }
+  // Resolve revlog collisions before processing their dependent event rows.
+  const reserved=new Set(batch.changes.filter(([t])=>t==="revlog").map(([,k])=>k));
+  for (const [t, k, remote] of [...batch.changes].sort(([a],[b])=>Number(a==="review_events")-Number(b==="review_events"))) {
+    if(String(t)==="presentations") continue;
     requireSync(typeof t === "string" && Object.hasOwn(syncKeys, t) &&
-      (syncKeys[t] === "id" ? Number.isSafeInteger(k) : typeof k === "string") && !seen.has(t + ":" + k));
+      (syncKeys[t].type === "int" ? Number.isSafeInteger(k) : typeof k === "string") && !seen.has(t + ":" + k));
     seen.add(t + ":" + k);
     if (!schema.has(t)) schema.set(t, columns(db, t));
     const cols = schema.get(t)!;
-    requireSync(remote === null || (remote[syncKeys[t]] === k && cols.length === Object.keys(remote).length &&
+    requireSync(remote === null || (remote[syncKeys[t].pk] === k && cols.length === Object.keys(remote).length &&
       cols.every(c => remote[c] === null || typeof remote[c] === "string" || Number.isSafeInteger(remote[c]))));
+    if (!own && t==="visual_bundles" && !remote) {
+      const old = read(db,t,k);
+      if (old) removed.set(String(k),old);
+    }
+    if(remote && t==="visual_bundles"){
+      requireSync(bundleId(remote)===k && (!read(db,t,k) || read(db,t,k)?.entry_bytes===remote.entry_bytes));
+    }
+    if(!own && t.startsWith("visual_"))for(const [hash,size] of collectBlobRefs(t,remote)){
+      db.run("INSERT OR IGNORE INTO blob_cache VALUES (?,?,'missing',0)",[hash,size]);
+    }
     const dirty = db.value("SELECT original FROM sync_dirty WHERE t=? AND k=?", [t, k]);
     let next = remote;
     if (dirty !== undefined) {
@@ -216,7 +252,12 @@ export function applyBatch(db: SqlDatabase, batch: SyncBatch): boolean {
       if (own) next = local;
       else if (t === "revlog" && !base && local && remote) {
         let id = Number(k) + 1;
-        while (read(db, "revlog", id)) id++;
+        while (read(db, "revlog", id)||reserved.has(id)) id++;
+        if(read(db,"review_events",k)){
+          db.run("UPDATE review_events SET revlog_id=? WHERE revlog_id=?",[id,k]);
+          db.run("DELETE FROM sync_dirty WHERE t='review_events' AND k=?",[k]);
+          db.run("INSERT INTO sync_dirty VALUES ('review_events',?,'null')",[id]);
+        }
         write(db, t, id, cols, { ...local, id });
         db.run("INSERT INTO sync_dirty VALUES ('revlog',?,'null')", [id]);
       } else next = merge(db, t, base, local, remote);
@@ -227,5 +268,14 @@ export function applyBatch(db: SqlDatabase, batch: SyncBatch): boolean {
   }
   if (!own) db.exec("DELETE FROM undo_steps");
   db.run("UPDATE sync_state SET rev=rev+1,tip=?,pending=NULL,receiving=0", [batch.id]);
+  if (visualChanges) {
+    // Tracking is live again. Republish any still-referenced manifest and
+    // remove the losing version of a concurrently edited work.
+    for (const [id,row] of removed) {
+      if (!read(db,"visual_bundles",id) && db.value(`SELECT 1 FROM visual_works WHERE head_bundle_id=?
+        UNION ALL SELECT 1 FROM visual_links WHERE pinned_bundle_id=? LIMIT 1`,[id,id])) insertBundle(db,row);
+    }
+    collectUnusedBundles(db);
+  }
   return !own;
 }

@@ -44,6 +44,7 @@ class Store(app: Application) : AndroidViewModel(app) {
     lateinit var engine: MobileEngine
         private set
 
+    private var hydration: Job? = null
     var localCount by mutableIntStateOf(preferences.getInt("localCardCount", 0))
         private set
     var firstRun by mutableStateOf(!preferences.getBoolean("started", false))
@@ -68,13 +69,13 @@ class Store(app: Application) : AndroidViewModel(app) {
     fun copyLocal() = update {
         if (!canCopy) return@update
         val source = MobileEngine(application, application.filesDir.resolve("library.sqlite").path)
-        val archive = try {
+        val file = java.io.File.createTempFile("copy-", ".wgpkg", application.cacheDir)
+        val report = try {
             source.request(JSONObject().put("op", "open"))
-            JSONObject(source.request(JSONObject().put("op", "export").put("media", true).put("scheduling", true)))
-        } finally { source.close() }
-        check(archive.getJSONArray("warnings").length() == 0) { "部分内容无法复制，请从设置中导出并检查。" }
-        if (!synchronizeNow(checkNotNull(connection)) || !canCopy) return@update
-        val report = JSONObject(engine.request(JSONObject().put("op", "import").put("body", archive.getString("body"))))
+            source.exportStream(JSONObject().put("op", "export").put("format", "wgpkg")) { file.outputStream() }
+            if (!synchronizeNow(checkNotNull(connection)) || !canCopy) return@update
+            engine.importStream(JSONObject().put("op", "import").put("format", "wgpkg")) { file.inputStream() }
+        } finally { file.delete(); source.close() }
         imported()
         synchronizeNow(checkNotNull(connection))
         if (report.getJSONArray("warnings").length() > 0) error = report.getJSONArray("warnings").join("\n")
@@ -86,6 +87,8 @@ class Store(app: Application) : AndroidViewModel(app) {
         try {
             val opened: Library = decode(candidate.request(JSONObject().put("op", "open")))
             if (persist && next != null) withContext(Dispatchers.IO) { vault.save(next) }
+            hydration?.cancel()
+            hydration = null
             if (::engine.isInitialized) engine.close()
             if (persist && next?.email != null && connection == null) {
                 localCount = library?.total ?: 0
@@ -136,6 +139,12 @@ class Store(app: Application) : AndroidViewModel(app) {
             connection = result
             completed = true
             syncStatus = "已同步"
+            val active = engine
+            if (hydration?.isActive != true) hydration = viewModelScope.launch {
+                try { active.exchange(result, true) }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { if (engine === active) syncStatus = "已同步，部分素材待下载" }
+            }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { syncStatus = e.message ?: "未能同步，已保留本地修改" }
         library = request("home")
@@ -188,7 +197,7 @@ class Store(app: Application) : AndroidViewModel(app) {
     }
 
     fun refresh() {
-        if (page == Page.Today && connection?.enabled == true) { sync(); return }
+        if ((page == Page.Today || page == Page.Stats) && connection?.enabled == true) { sync(); return }
         if (page == Page.Today || page == Page.Deck) viewModelScope.launch {
             if (saving || library == null) return@launch
             try {
@@ -292,6 +301,7 @@ class Store(app: Application) : AndroidViewModel(app) {
     }
 
     private fun show(next: Session, reveal: Boolean = false) {
+        revision++
         session = next
         revealed = reveal
         started = SystemClock.elapsedRealtime()
@@ -300,9 +310,14 @@ class Store(app: Application) : AndroidViewModel(app) {
 
     fun start() = update { show(request("start", JSONObject().put("deckId", deck?.id))) }
 
-    fun rate(token: Long, grade: Grade) = update {
+    fun rate(token: Long, grade: Grade, event: JSONObject? = null) = update {
+        if (session?.token != token) return@update
+        if (event?.optBoolean("autoRate") == true && SystemClock.elapsedRealtime() - started < 400) {
+            revealed = true
+            return@update
+        }
         show(request("answer", JSONObject().put("token", token).put("rating", grade.ordinal + 1)
-            .put("takenMs", SystemClock.elapsedRealtime() - started)))
+            .put("interaction", event).put("takenMs", SystemClock.elapsedRealtime() - started)))
     }
 
     fun undo() = update { show(request("undo"), true) }

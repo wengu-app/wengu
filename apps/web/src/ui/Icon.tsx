@@ -20,6 +20,8 @@ const PATHS = {
   chevronDown: "M6 9.5l6 6 6-6",
   chevronLeft: "M14.5 6l-6 6 6 6",
   plus: "M12 5v14 M5 12h14",
+  minus: "M5 12h14",
+  equal: "M5 9h14 M5 15h14",
   more: "M5 12h.25 M12 12h.25 M19 12h.25",
   refresh: "M20 4.5v5h-5 M19.6 9a8 8 0 1 0 .1 5.6",
   update: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Z M12 7.8v7.6 M8.8 12.3l3.2 3.2 3.2-3.2",

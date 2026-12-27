@@ -61,7 +61,7 @@ type accounts struct {
 	dir, origin, relay string
 	byEmail            map[string]*account
 	spaces             map[string]*account
-	attempts           map[string]bucket
+	attempts           rateBuckets
 	passwords, uploads chan struct{}
 	disk               budget
 }
@@ -83,7 +83,7 @@ func (q *quota) reserve(media, local int64) bool {
 	}
 	q.disk.Lock()
 	defer q.disk.Unlock()
-	if q.used+media > userLimit || q.disk.used+local > diskBudget {
+	if (media > 0 && q.used+media > userLimit) || q.disk.used+local > diskBudget {
 		return false
 	}
 	q.used += media
@@ -102,9 +102,12 @@ func (q *quota) release(media, local int64) {
 func (a *accounts) mount(u *account, s *store) error {
 	q := &quota{disk: &a.disk}
 	var disk int64
-	err := a.db.QueryRow(`SELECT count(*),coalesce(sum(size),0),coalesce(sum(cost),0),
+	err := a.db.QueryRow(`SELECT count(*),coalesce(sum(cost),0),
         (SELECT coalesce(sum(cost),0) FROM revisions WHERE space=?)
-        FROM media WHERE space=?`, u.Space, u.Space).Scan(&q.objects, &q.used, &disk, &q.history)
+        FROM media WHERE space=?`, u.Space, u.Space).Scan(&q.objects, &disk, &q.history)
+	if err == nil {
+		err = a.db.QueryRow(liveBytes, u.Space, u.Space).Scan(&q.used)
+	}
 	if err != nil {
 		return err
 	}
@@ -207,19 +210,23 @@ func (u *account) persistSessions(next []session) error {
 	}
 	return err
 }
-func (a *accounts) allow(key string, max int, window time.Duration) bool {
+
+// Callers hold the lock associated with their bucket set.
+type rateBuckets map[string]bucket
+
+func (attempts rateBuckets) allow(key string, max int, window time.Duration) bool {
 	now := time.Now()
-	if len(a.attempts) > 4096 {
-		for k, b := range a.attempts {
+	if len(attempts) > 4096 {
+		for k, b := range attempts {
 			if now.After(b.until) {
-				delete(a.attempts, k)
+				delete(attempts, k)
 			}
 		}
-		if len(a.attempts) > 4096 {
+		if len(attempts) > 4096 {
 			return false
 		}
 	}
-	b := a.attempts[key]
+	b := attempts[key]
 	if now.After(b.until) {
 		b = bucket{until: now.Add(window)}
 	}
@@ -227,7 +234,7 @@ func (a *accounts) allow(key string, max int, window time.Duration) bool {
 		return false
 	}
 	b.count++
-	a.attempts[key] = b
+	attempts[key] = b
 	return true
 }
 func validEmail(email string) bool {
@@ -254,9 +261,9 @@ func (a *accounts) login(w http.ResponseWriter, r *http.Request, register bool, 
 		return
 	}
 	a.mu.Lock()
-	permitted := a.allow("ip:"+ip, 30, 10*time.Minute) && a.allow("email:"+email, 12, 10*time.Minute)
+	permitted := a.attempts.allow("ip:"+ip, 30, 10*time.Minute) && a.attempts.allow("email:"+email, 12, 10*time.Minute)
 	if register {
-		permitted = permitted && a.allow("signup:"+ip, 8, time.Hour)
+		permitted = permitted && a.attempts.allow("signup:"+ip, 8, time.Hour)
 	}
 	user := a.byEmail[email]
 	a.mu.Unlock()

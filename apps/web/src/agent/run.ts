@@ -8,13 +8,12 @@ import type {
   ItemDue,
   NoteType,
   VisualLibraryId,
-  VisualManifest,
-  VisualSourceReference,
+  WorkInput, VisualBinding,
   WenguClient,
 } from "@wengu/core";
-import { checkComponentSource, validateManifest, type JsonObject } from "@wengu/runtime";
+import { checkArtifact, versions } from "@wengu/runtime";
 
-import type { VisualVerifier, VisualVerifyResult } from "../card/verifyVisual.ts";
+import type { VisualVerifier } from "../card/verifyVisual.ts";
 import type { AgentClient } from "./tools.ts";
 
 export type AgentDb = Pick<
@@ -28,9 +27,7 @@ export type AgentDb = Pick<
   | "getKnowledgePoint"
   | "addKnowledgePoints"
   | "updateKnowledgePoint"
-  | "listPresentations"
-  | "setVisualPresentation"
-  | "removeVisualPresentation"
+  | "listVisualCards" | "saveVisualWork" | "listVisualWorks" | "bindVisualCards" | "removeVisualCard" | "visualBlob"
 >;
 
 /** What a call changed, for the app to refresh and tell the user. */
@@ -167,67 +164,12 @@ function fieldValues(nt: NoteType, input: unknown, base: string[], where: string
 
 const dueText = (d: ItemDue): string | number => (d.kind === "new" ? "new" : new Date(d.at).toISOString());
 
-const VALID_VISUAL_LIBS = new Set<VisualLibraryId>(["three", "d3", "katex"]);
-
-function defaultManifestTitle(fields: readonly string[], noteId: Id): string {
-  const plain = (fields[0] ?? "")
-    .replace(/<[^>]*>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  return (plain || `Visual Card ${noteId}`).slice(0, 160);
-}
-
-function parseSources(raw: unknown): VisualSourceReference[] {
-  if (raw === undefined) return [];
-  if (!Array.isArray(raw)) fail("sources must be an array");
-  return (raw as unknown[]).map((s, i) => {
-    if (!s || typeof s !== "object" || Array.isArray(s)) fail(`sources[${i}] must be an object`);
-    const rec = s as Record<string, unknown>;
-    const title = str(rec["title"], `sources[${i}].title`);
-    const ref: VisualSourceReference = { title };
-    const url = rec["url"];
-    if (url !== undefined) {
-      if (typeof url !== "string") fail(`sources[${i}].url must be a string`);
-      ref.url = url as string;
-    }
-    const locator = rec["locator"];
-    if (locator !== undefined) {
-      if (typeof locator !== "string") fail(`sources[${i}].locator must be a string`);
-      ref.locator = locator as string;
-    }
-    return ref;
-  });
-}
-
-function parseLibraries(raw: unknown): VisualLibraryId[] {
-  if (raw === undefined) return [];
-  if (!Array.isArray(raw)) fail("libraries must be an array");
-  const out: VisualLibraryId[] = [];
-  for (const item of raw as unknown[]) {
-    if (typeof item !== "string" || !VALID_VISUAL_LIBS.has(item as VisualLibraryId)) {
-      fail(`unknown library "${String(item)}"; allowed: three, d3, katex`);
-    }
-    out.push(item as VisualLibraryId);
-  }
-  return [...new Set(out)];
-}
-
-function staticFallbackVerify(manifest: VisualManifest, source: string): VisualVerifyResult {
-  const check = checkComponentSource(source, { checkTwoPhase: true });
-  const inferredLibraries = [...new Set([...manifest.libraries, ...check.inferredLibraries])] as VisualLibraryId[];
-  const mCheck = validateManifest({ ...manifest, libraries: inferredLibraries });
-  const errors = check.findings
-    .filter((f) => f.severity === "error")
-    .map((f) => ({ stage: "static" as const, code: f.code, message: f.message }));
-  if (!mCheck.ok) {
-    errors.push({ stage: "static", code: "manifest-invalid", message: mCheck.error });
-  }
-  return {
-    ok: errors.length === 0,
-    inferredLibraries,
-    errors,
-    warnings: check.findings.filter((f) => f.severity === "warning"),
-  };
+function binding(args:Record<string,unknown>):VisualBinding{
+  const props=obj(args.props);
+  if(new TextEncoder().encode(JSON.stringify(props)).length>65536)fail("props exceed 64 KiB");
+  return {kpId:int(args.noteId,"noteId"),ord:int(args.ord??0,"ord"),props,
+    groupKey:args.groupKey?str(args.groupKey,"groupKey"):null,
+    pinnedBundleId:args.pinnedBundleId?str(args.pinnedBundleId,"pinnedBundleId"):undefined};
 }
 
 export async function runAgentTool(
@@ -287,7 +229,7 @@ export async function runAgentTool(
 
     case "get_note": {
       const id = int(args["id"], "id");
-      const [kp, visuals] = await Promise.all([db.getKnowledgePoint(id), db.listPresentations(id)]);
+      const [kp, visuals] = await Promise.all([db.getKnowledgePoint(id), db.listVisualCards(id)]);
       if (!kp) fail(`no note ${String(args["id"])}`);
       const k = kp!;
       const includeSource = args["includeSource"] === true;
@@ -299,15 +241,7 @@ export async function runAgentTool(
           tags: k.tags,
           createdAt: new Date(k.createdAt).toISOString(),
           modifiedAt: new Date(k.modifiedAt).toISOString(),
-          visualCards: visuals.map((v) => ({
-            id: v.id,
-            itemId: v.reviewItemId,
-            manifestId: v.manifest.id,
-            title: v.manifest.title,
-            libraries: v.manifest.libraries,
-            updatedAt: new Date(v.updatedAt).toISOString(),
-            ...(includeSource ? { source: v.source, props: v.props } : {}),
-          })),
+          visualCards: await Promise.all(visuals.map(async v=>({...v,...(includeSource?{html:await (await db.visualBlob(v.entryHash))?.text()}:{} )}))),
           cards: k.items.map((it) => ({
             id: it.id,
             template: k.noteType.kind === "cloze" ? `c${it.ord + 1}` : (k.noteType.templates[it.ord]?.name ?? `#${it.ord + 1}`),
@@ -423,142 +357,61 @@ export async function runAgentTool(
       return { result: { total: notes.length, notes } };
     }
 
-    case "set_visual_card": {
-      const noteId = int(args["noteId"], "noteId");
-      const kp = await db.getKnowledgePoint(noteId);
-      if (!kp) fail(`no note ${noteId}`);
-
-      let itemId: Id | null = null;
-      if (args["itemId"] !== undefined && args["itemId"] !== null) {
-        itemId = int(args["itemId"], "itemId");
-        if (!kp!.items.some((it) => it.id === itemId)) {
-          fail(`review card ${itemId} does not belong to note ${noteId}`);
-        }
-      }
-
-      const rawSource = args["source"];
-      if (typeof rawSource !== "string" || !rawSource.trim()) {
-        fail("source must be a non-empty ES module string");
-      }
-      const source = rawSource as string;
-
-      let props: Record<string, unknown> = {};
-      if (args["props"] !== undefined) {
-        const rawProps = args["props"];
-        if (!rawProps || typeof rawProps !== "object" || Array.isArray(rawProps)) fail("props must be a plain object");
-        props = rawProps as Record<string, unknown>;
-      }
-
-      const manifestId = args["id"] === undefined ? `visual.note-${noteId}` : str(args["id"], "id");
-      const title = args["title"] === undefined ? defaultManifestTitle(kp!.fields, noteId) : str(args["title"], "title");
-      const libraries = parseLibraries(args["libraries"]);
-      const sources = parseSources(args["sources"]);
-
-      const manifest: VisualManifest = {
-        id: manifestId,
-        title,
-        apiVersion: 1,
-        libraries,
-        knowledgePoints: [`note.${noteId}`],
-        sources,
-        modes: ["review"],
-      };
-
-      const verified = options.verifyVisual
-        ? await options.verifyVisual({ manifest, source, props: props as JsonObject })
-        : staticFallbackVerify(manifest, source);
-
-      if (!verified.ok) {
-        throw new AgentInputError(
-          JSON.stringify(
-            {
-              ok: false,
-              stage: "verification",
-              errors: verified.errors,
-              warnings: verified.warnings,
-            },
-            null,
-            2,
-          ),
-        );
-      }
-
-      const finalManifest: VisualManifest = { ...manifest, libraries: verified.inferredLibraries };
-      if (args["dryRun"] === true) {
-        return {
-          result: {
-            ok: true,
-            dryRun: true,
-            verified: true,
-            noteId,
-            itemId,
-            manifestId: finalManifest.id,
-            title: finalManifest.title,
-            libraries: finalManifest.libraries,
-            warnings: verified.warnings,
-            ...(verified.metrics ? { metrics: verified.metrics } : {}),
-          },
-        };
-      }
-
-      let saved;
-      try {
-        saved = await db.setVisualPresentation({
-          kpId: noteId,
-          reviewItemId: itemId,
-          manifest: finalManifest,
-          source,
-          props,
-        });
-      } catch (e) {
-        throw new AgentInputError(e instanceof Error ? e.message : String(e));
-      }
-
-      return {
-        result: {
-          id: saved.id,
-          noteId,
-          itemId,
-          manifestId: finalManifest.id,
-          title: finalManifest.title,
-          replaced: saved.replaced,
-          verified: true,
-          libraries: finalManifest.libraries,
-          warnings: verified.warnings,
-          ...(verified.metrics ? { metrics: verified.metrics } : {}),
-          undoStepId: saved.undoStepId,
-        },
-        change: {
-          kind: "visual-set",
-          noteId,
-          title: finalManifest.title,
-          replaced: saved.replaced,
-          undoStepId: saved.undoStepId,
-        },
-      };
+    case "list_visual_works":{
+      const q=String(args.query??"").toLowerCase();
+      return {result:(await db.listVisualWorks()).filter(w=>(w.title+" "+JSON.stringify(w.propsHint)).toLowerCase().includes(q))};
     }
-
-    case "remove_visual_card": {
-      const presentationId = args["presentationId"] === undefined ? undefined : int(args["presentationId"], "presentationId");
-      const noteId = args["noteId"] === undefined ? undefined : int(args["noteId"], "noteId");
-      let itemId: Id | null | undefined;
-      if (args["itemId"] !== undefined) {
-        itemId = args["itemId"] === null ? null : int(args["itemId"], "itemId");
+    case "get_visual_work":{
+      const work=(await db.listVisualWorks()).find(w=>w.workId===args.workId)??fail("Unknown work");
+      return {result:{...work,html:await (await db.visualBlob(work.entryHash))?.text()}};
+    }
+    case "bind_visual_cards":{
+      const workId=str(args.workId,"workId");
+      if(!Array.isArray(args.cards)||!args.cards.length)return fail("Expected cards");
+      const links=args.cards.map(c=>binding(obj(c)));
+      const bound=await db.bindVisualCards(workId,links);
+      return {result:{bound},change:{kind:"update",id:links[0]!.kpId}};
+    }
+    case "create_visual_work":
+    case "update_visual_work":
+    case "create_artifact_card":{
+      const html=str(args.html,"html"), checked=checkArtifact(html);
+      if(!checked.ok)fail("blocked-api: "+checked.errors.join(", "));
+      const old=tool==="update_visual_work"?(await db.listVisualWorks()).find(w=>w.workId===args.workId)??fail("Unknown work"):undefined;
+      const title=str(args.workTitle??args.title??old?.title??args.front??"Artifact","title").slice(0,200);
+      const assets:NonNullable<WorkInput["assets"]>=Object.create(null);
+      for(const [key,raw] of Object.entries(obj(args.assets))){
+        const item=obj(raw);
+        assets[key]={mime:str(item.mime,"mime"),data:Uint8Array.from(atob(str(item.base64,"base64")),c=>c.charCodeAt(0))};
       }
-      if (presentationId === undefined && noteId === undefined) {
-        fail("give presentationId and/or noteId to remove");
+      const names=args.libraries??[];
+      if(!Array.isArray(names)||names.some(k=>!Object.entries(versions).some(([id,v])=>k===id||k===id+"@"+v)))return fail("Unsupported library");
+      const libraries=[...new Set([...names,...checked.libraries])] as VisualLibraryId[];
+      const input:WorkInput={workId:old?.workId,title,html,assets,libraries,propsHint:obj(args.propsHint??old?.propsHint),capabilities:obj(args.capabilities??old?.capabilities)};
+      await options.verifyVisual?.({...input,props:obj(args.props??args.propsHint)});
+      if(tool!=="create_artifact_card"){
+        const work=await db.saveVisualWork(input);
+        return {result:work,change:{kind:"update",id:0}};
       }
-      const removed = await db.removeVisualPresentation({
-        ...(presentationId !== undefined ? { id: presentationId } : {}),
-        ...(noteId !== undefined ? { kpId: noteId } : {}),
-        ...(itemId !== undefined ? { reviewItemId: itemId } : {}),
-      });
-      return {
-        result: { removed },
-        ...(removed > 0
-          ? { change: { kind: "visual-remove", ...(noteId !== undefined ? { noteId } : {}), count: removed } }
-          : {}),
-      };
+      const link=binding({...args,noteId:args.noteId??0});
+      let created:AgentOutcome|undefined;
+      if(args.noteId===undefined){
+        if(link.ord||link.pinnedBundleId)fail("New cards require ord 0 and follow their work");
+        created=await runAgentTool(db,"add_notes",{deck:args.deck??"Default",noteType:"Basic",notes:[{fields:[str(args.front,"front"),str(args.back,"back")],tags:args.tags}]},client,options);
+        link.kpId=(created.result as {added:{id:number}[]}).added[0]!.id;
+      }
+      const noteId=link.kpId;
+      if(!(await db.getKnowledgePoint(noteId))?.items.some(it=>it.ord===link.ord))fail("Unknown card ordinal");
+      const replaced=(await db.listVisualCards(noteId)).some(c=>c.ord===link.ord);
+      const work=await db.saveVisualWork(input);
+      await db.bindVisualCards(work.workId,[link]);
+      return {result:{...work,noteId,ord:link.ord,verified:true,replaced},structure:created?.structure,
+        change:created?.change??{kind:"visual-set",noteId,title,replaced,undoStepId:null}};
+    }
+    case "remove_visual_card":{
+      const noteId=int(args.noteId,"noteId");
+      const removed=await db.removeVisualCard(noteId,int(args.ord??0,"ord"));
+      return {result:{removed},change:removed?{kind:"visual-remove",noteId,count:removed}:undefined};
     }
 
     default:

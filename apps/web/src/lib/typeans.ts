@@ -40,7 +40,7 @@ export function decodeEntities(s: string): string {
   return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, e: string) => {
     if (e[0] === "#") {
       const code = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : whole;
+      return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
     }
     return ENTITIES[e.toLowerCase()] ?? whole;
   });
@@ -118,7 +118,7 @@ function normalise(s: string, nc: boolean): string {
 }
 
 /** Longest common subsequence membership for two code-point arrays. */
-function lcsMarks(a: string[], b: string[]): { inA: boolean[]; inB: boolean[] } {
+export function lcsMarks(a: string[], b: string[]): { inA: boolean[]; inB: boolean[] } {
   const n = a.length;
   const m = b.length;
   const dp: Uint16Array[] = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));

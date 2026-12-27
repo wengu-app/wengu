@@ -39,7 +39,7 @@ adb shell am instrument -w -r -e class dev.wengu.EngineTest \
   "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee "$RUNNER_TEMP/engine.txt"
 grep -Eq 'OK \([0-9]+ tests?\)' "$RUNNER_TEMP/engine.txt"
 failures=0
-for scene in rich tools review deck create manage appearance first; do
+for scene in rich artifact tools review deck create manage appearance first; do
   echo "::group::$scene"
   adb shell pm clear "$package"
   log="$RUNNER_TEMP/$scene.txt"

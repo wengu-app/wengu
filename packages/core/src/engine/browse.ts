@@ -285,7 +285,7 @@ export function updateKnowledgePoint(e: Engine, input: UpdateKnowledgePointInput
   const nt = e.noteTypes.get(kp.note_type_id);
   if (!nt) throw new Error(`note type ${kp.note_type_id} missing`);
   const nowSecs = Math.floor(e.clock.now() / 1000);
-  return e.undoable("Edit", (undo) => {
+  const addedItemIds = e.undoable("Edit", (undo) => {
     undo.kp(kp.id);
     let added: number[] = [];
     if (input.fields) {
@@ -317,8 +317,9 @@ export function updateKnowledgePoint(e: Engine, input: UpdateKnowledgePointInput
       if (next !== kp.tags) writeTags(e, kp.id, input.tags, nowSecs);
     }
     e.touch();
-    return { addedItemIds: added };
+    return added;
   });
+  return { addedItemIds, undoStepId: Number(e.db.value("SELECT MAX(id) FROM undo_steps")) };
 }
 
 export function deleteKnowledgePoints(e: Engine, ids: number[]): number {
@@ -328,10 +329,10 @@ export function deleteKnowledgePoints(e: Engine, ids: number[]): number {
       if (!e.db.value("SELECT 1 FROM knowledge_points WHERE id = ?", [id])) continue;
       undo.kp(id);
       for (const r of e.db.values("SELECT id FROM review_items WHERE kp_id = ?", [id])) undo.item(Number(r[0]));
-      for (const p of e.db.values("SELECT id FROM presentations WHERE kp_id = ?", [id])) undo.presentation(Number(p[0]));
+      for (const p of e.db.values("SELECT slot FROM visual_links WHERE kp_id = ?", [id])) undo.link(String(p[0]));
       e.db.run("DELETE FROM review_items WHERE kp_id = ?", [id]);
       e.db.run("DELETE FROM knowledge_point_tags WHERE kp_id = ?", [id]);
-      e.db.run("DELETE FROM presentations WHERE kp_id = ?", [id]);
+      e.db.run("DELETE FROM visual_links WHERE kp_id = ?", [id]);
       e.db.run("DELETE FROM knowledge_points WHERE id = ?", [id]);
       n++;
     }
@@ -425,8 +426,7 @@ export function listWeakNotes(e: Engine, q: WeakNotesQuery = {}): WeakNoteRow[] 
 
   const visualSet = new Set<number>();
   for (const row of e.db.values(
-    `SELECT DISTINCT kp_id FROM presentations
-     WHERE kind = 'visual-component' AND status = 'active' AND kp_id IN (${candidates.map((c) => c.id).join(",")})`,
+    `SELECT DISTINCT kp_id FROM visual_links WHERE kp_id IN (${candidates.map((c) => c.id).join(",")})`,
   )) {
     visualSet.add(Number(row[0]));
   }

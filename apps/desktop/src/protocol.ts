@@ -80,7 +80,7 @@ export function headersFor(file: string): Record<string, string> {
   };
   const base = path.basename(file);
   if (base === "card-frame.html") h["content-security-policy"] = FRAME_CSP;
-  else if (base === "visual-frame.html") h["content-security-policy"] = VISUAL_FRAME_CSP;
+  else if (base === "visual-frame.html" || base === "offline-visual-frame.html") h["content-security-policy"] = VISUAL_FRAME_CSP;
   else if (ext === ".html") {
     h["content-security-policy"] = HOST_CSP;
     h["permissions-policy"] = PERMISSIONS_POLICY;

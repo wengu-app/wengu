@@ -278,8 +278,8 @@ struct CardEditor: View {
                         guard let type = UTType(filenameExtension: url.pathExtension), let ext = type.preferredFilenameExtension,
                               type.conforms(to: .image) || type.conforms(to: .audio) else { throw CocoaError(.fileReadCorruptFile) }
                         let bytes = try await readPickedFile(url)
-                        let reply: ArchiveReply = try await store.engine.call(Command(op: "media",
-                            name: UUID().uuidString + "." + ext, body: bytes.base64EncodedString()))
+                        let reply: ArchiveReply = try await store.engine.load(bytes, command: Command(op: "media",
+                            name: UUID().uuidString + "." + ext))
                         guard let name = reply.name else { throw CocoaError(.fileWriteUnknown) }
                         card.rich = true
                         card.question += type.conforms(to: .audio) ? "[sound:\(name)]" : "<img src=\"\(name)\">"
@@ -287,7 +287,7 @@ struct CardEditor: View {
                 }
             }
             .sheet(item: $preview) { item in
-                RichCard(id: item.id, type: card.typeId, revealed: true, reveal: {}).presentationDragIndicator(.visible)
+                RichCard(id: item.id, type: card.typeId, revealed: true, reveal: {}, result: { _ in }).presentationDragIndicator(.visible)
             }
             .scrollContentBackground(.hidden).background(Color.paper)
             .libraryAlert(store)

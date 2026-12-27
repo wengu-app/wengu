@@ -33,6 +33,46 @@ class EngineTest {
         }
     }
 
+    @Test fun nativePackageAndShardedFiles() = runBlocking {
+        val data = ByteArray(600000) { 17 }
+        val archive = java.io.ByteArrayOutputStream()
+        MobileEngine(context, ":memory:").use { e ->
+            e.importStream(JSONObject().put("op","media").put("name","large.png")) { data.inputStream() }
+            val card = Card(0, 0, "A<img src='large.png'>", "B", "", false, rich = true)
+            e.call<Library>("save", JSONObject().put("card", JSONObject(wire.encodeToString(Card.serializer(), card))))
+            e.exportStream(JSONObject().put("op","export").put("format","wgpkg")) { archive }
+        }
+        MobileEngine(context, ":memory:").use { e ->
+            e.importStream(JSONObject().put("op","import").put("format","wgpkg")) { archive.toByteArray().inputStream() }
+            val id = checkNotNull(e.call<Session>("start").card).id
+            val rendered = JSONObject(e.request(JSONObject().put("op","render").put("id",id)))
+            val hash = rendered.getJSONArray("allowed").getString(0)
+            assertTrue(rendered.getString("payload").length < 32000)
+            assertArrayEquals(data, e.files.file(hash).readBytes())
+            assertTrue(runCatching { e.files.file("../invalid") }.isFailure)
+            assertTrue(runCatching { e.files.verify(e.files.file(hash), "0".repeat(64)) }.isFailure)
+        }
+    }
+
+    @Test fun legacyBlobMigration() = runBlocking {
+        val file = context.cacheDir.resolve(UUID.randomUUID().toString())
+        val data = ByteArray(96000) { 11 }
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+        try {
+            android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+                db.execSQL("CREATE TABLE device_blobs(hash TEXT PRIMARY KEY, content TEXT)")
+                db.execSQL("INSERT INTO device_blobs VALUES (?,?)", arrayOf(hash, android.util.Base64.encodeToString(data, android.util.Base64.NO_WRAP)))
+            }
+            MobileEngine(context, file.path).use { e ->
+                e.call<Library>("open")
+                assertArrayEquals(data, e.files.file(hash).readBytes())
+            }
+        } finally {
+            file.delete()
+            java.io.File("${file.path}.blobs").deleteRecursively()
+        }
+    }
+
     @Test fun rejectChangedServer() = runBlocking {
         MobileEngine(context, ":memory:").use { engine ->
             val head = Head("space", 1, "1d0c9ef1-a636-4bad-a4b1-c59fd8189d44")

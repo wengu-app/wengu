@@ -127,9 +127,10 @@ test("import from the OS, review, quit, relaunch with data intact, export via th
   const viaMenu = await page.getByTestId("export-dialog").isVisible({ timeout: 3000 }).catch(() => false);
   report.exportDialogViaMenuAccelerator = viaMenu;
   if (!viaMenu) {
-    await page.goto(page.url().replace(/#.*$/, "#/"));
+    await page.evaluate(() => (location.hash = "#/settings"));
     await page.getByRole("button", { name: process.platform === "darwin" ? "Export…" : "Export", exact: true }).click();
   }
+  await page.getByTestId("format-apkg").check();
   await page.getByTestId("export-go").click();
   await expect(page.getByTestId("export-done")).toBeVisible({ timeout: 60_000 });
   let file = "";

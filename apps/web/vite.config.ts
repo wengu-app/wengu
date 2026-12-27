@@ -2,7 +2,7 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { build as esbuild } from "esbuild";
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+
 import { createHash } from "node:crypto";
 import { copyFile, readdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -15,11 +15,13 @@ const FRAME_ENTRY = path.join(root, "src/frame/frame.ts");
 const FRAME_FILE = "card-frame.html";
 const RUNTIME_ROOT = path.resolve(root, "../../packages/runtime");
 const VISUAL_SANDBOX_HTML = path.join(RUNTIME_ROOT, "generated/sandbox.html");
-const VISUAL_THREE_JSON = path.join(RUNTIME_ROOT, "generated/libs/three.json");
+const visualLib = (id:string)=>path.join(RUNTIME_ROOT, "generated/libs/"+id+".json");
+let built=false;
 const VISUAL_BUILD_SCRIPT = path.join(RUNTIME_ROOT, "scripts/build-frame.mjs");
 
 function ensureRuntimeArtifacts(): void {
-  if (existsSync(VISUAL_SANDBOX_HTML) && existsSync(VISUAL_THREE_JSON)) return;
+  if(built)return;
+  built=true;
   execFileSync(process.execPath, [VISUAL_BUILD_SCRIPT], { cwd: RUNTIME_ROOT, stdio: "inherit" });
 }
 
@@ -92,11 +94,12 @@ function visualFrame(): Plugin {
             res.end(await readFile(VISUAL_SANDBOX_HTML, "utf8"));
             return;
           }
-          if (cleanUrl.endsWith("/visual-libs/three.json")) {
+          const lib=cleanUrl.match(/\/visual-libs\/(three|d3|katex)\.json$/);
+          if(lib){
             ensureRuntimeArtifacts();
             res.setHeader("content-type", "application/json; charset=utf-8");
             res.setHeader("cache-control", "no-store");
-            res.end(await readFile(VISUAL_THREE_JSON, "utf8"));
+            res.end(await readFile(visualLib(lib[1]!), "utf8"));
             return;
           }
         } catch (e) {
@@ -109,7 +112,7 @@ function visualFrame(): Plugin {
     async generateBundle() {
       ensureRuntimeArtifacts();
       this.emitFile({ type: "asset", fileName: "visual-frame.html", source: await readFile(VISUAL_SANDBOX_HTML, "utf8") });
-      this.emitFile({ type: "asset", fileName: "visual-libs/three.json", source: await readFile(VISUAL_THREE_JSON, "utf8") });
+      for(const id of ["three","d3","katex"]) this.emitFile({type:"asset",fileName:"visual-libs/"+id+".json",source:await readFile(visualLib(id))});
     },
   };
 }
@@ -118,11 +121,10 @@ function visualFrame(): Plugin {
 function hostCsp(): Plugin {
   return {
     name: "wengu-host-csp",
-    apply: "build",
     transformIndexHtml: {
       order: "pre",
-      handler() {
-        return [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: HOST_CSP }, injectTo: "head-prepend" }];
+      handler(_html,ctx) {
+        return [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: ctx.server?"frame-src 'self'":HOST_CSP }, injectTo: "head-prepend" }];
       },
     },
   };

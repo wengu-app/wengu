@@ -211,7 +211,7 @@ func copyMedia(db *sql.DB, id, from, to string, remote *cosMedia) error {
 }
 
 // Replay into a temporary current_rows table. The same validation and merge
-// rules run as on commit, including references to media later removed. Compare
+// rules run as on commit. Only the final snapshot needs live blobs. Compare
 // both directions against the snapshot before publishing the backup.
 func verifyHistory(db *sql.DB, id string) error {
 	tx, err := db.Begin()
@@ -240,7 +240,7 @@ func verifyHistory(db *sql.DB, id string) error {
 		if err != nil || json.Unmarshal(raw, &b) != nil || !s.accept(b) || n != s.head.Rev+1 || b.ID != tip {
 			return fmt.Errorf("invalid sync history at revision %d", n)
 		}
-		if err = applyChanges(tx, b); err != nil {
+		if err = applyChanges(tx, b, true); err != nil {
 			return fmt.Errorf("replay revision %d: %w", n, err)
 		}
 		s.head.Rev = n
@@ -259,5 +259,5 @@ func verifyHistory(db *sql.DB, id string) error {
 	if mismatch {
 		return errors.New("snapshot differs from replayed history")
 	}
-	return nil
+	return rebuildRefs(tx, id)
 }

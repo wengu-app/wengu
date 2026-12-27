@@ -60,7 +60,7 @@ test("an agent adds notes through MCP while access is on", async () => {
       "add_notes",
       "update_note",
       "list_weak_notes",
-      "set_visual_card",
+      "create_artifact_card","create_visual_work","update_visual_work","bind_visual_cards","list_visual_works","get_visual_work",
       "remove_visual_card",
     ]);
 
@@ -126,44 +126,11 @@ test("undo from the toast removes the whole batch", async () => {
   }
 });
 
-const GOOD_SVG_VISUAL = `
-import { createCardShell, createStepController } from 'wengu/card';
+const GOOD_SVG_VISUAL=`<main class="wg-card" data-phase="question">Membrane<svg><circle cx="25" cy="25" r="20"/></svg>
+<div class="wg-card-feedback" hidden>Bilayer</div></main>
+<script>wengu.onPhaseChange(p=>{document.querySelector("main").dataset.phase=p;const a=document.querySelector(".wg-card-feedback");a.hidden=false;a.classList.add("show")})</script>`;
 
-export function mount(root, ctx) {
-  const shell = createCardShell(root, ctx, {
-    height: 360,
-    prompt: 'Cell membrane selective permeability',
-    subtitle: 'Observe step before vs after reveal',
-  });
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 360 180');
-  svg.style.cssText = 'width:100%;height:100%;display:block;';
-  const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-  label.setAttribute('x', '180');
-  label.setAttribute('y', '95');
-  label.setAttribute('text-anchor', 'middle');
-  label.setAttribute('fill', ctx.theme.tokens.color.text);
-  label.textContent = 'Question state';
-  svg.append(label);
-  shell.stage.append(svg);
-
-  createStepController(ctx, {
-    steps: ['Question state', 'Phospholipid bilayer blocks polar ions'],
-    questionStep: 0,
-    revealStep: 1,
-    onChange: (text) => {
-      label.textContent = text;
-      if (ctx.phase === 'reveal') {
-        shell.showFeedback({ title: 'Revealed', body: text, tone: 'success' });
-      } else {
-        shell.hideFeedback();
-      }
-    },
-  });
-}
-`;
-
-test("set_visual_card runs static and offscreen sandbox verification over MCP, renders in review, and can be removed", async () => {
+test("create_artifact_card runs static and offscreen sandbox verification over MCP, renders in review, and can be removed", async () => {
   app = await launch();
   const { page } = app;
   await useTestSettings(page);
@@ -179,19 +146,19 @@ test("set_visual_card runs static and offscreen sandbox verification over MCP, r
     const noteId = (added.data as { added: { id: number }[] }).added[0]!.id;
 
     // 1. Blocked API is rejected cleanly by static check with structured diagnostics.
-    const bad = await mcp.call("set_visual_card", {
+    const bad = await mcp.call("create_artifact_card", {
       noteId,
-      title: "Bad Visual",
-      source: "export function mount() { fetch('https://example.com'); }",
+      workTitle: "Bad Visual",
+      html: "<script>fetch('https://example.com')</script>",
     });
     expect(bad.isError).toBe(true);
     expect(bad.text).toContain("blocked-api");
 
     // 2. Valid card passes static + real offscreen sandbox verification in both phases.
-    const saved = await mcp.call("set_visual_card", {
+    const saved = await mcp.call("create_artifact_card", {
       noteId,
-      title: "Membrane Bilayer",
-      source: GOOD_SVG_VISUAL,
+      workTitle: "Membrane Bilayer",
+      html: GOOD_SVG_VISUAL,
     });
     expect(saved.isError, saved.text).toBe(false);
     expect(saved.data).toMatchObject({ noteId, verified: true, title: "Membrane Bilayer", replaced: false });
@@ -207,6 +174,18 @@ test("set_visual_card runs static and offscreen sandbox verification over MCP, r
     await waitSide(page, "answer");
     await expect(vFrame.locator(".wg-card")).toHaveAttribute("data-phase", "reveal");
     await expect(vFrame.locator(".wg-card-feedback.show")).toBeVisible();
+
+    const created = await mcp.call("create_visual_work", {title:"Cells", html:GOOD_SVG_VISUAL});
+    expect(created.isError, created.text).toBe(false);
+    const {workId, bundleId} = created.data as {workId:string; bundleId:string};
+    const works = await mcp.call("list_visual_works", {query:"Cells"});
+    expect(JSON.parse(works.text)).toEqual([expect.objectContaining({workId, bundleId})]);
+    const updated = await mcp.call("update_visual_work", {workId, html:GOOD_SVG_VISUAL.replace("Membrane","Cell membrane")});
+    expect(updated.data).toMatchObject({workId, bundleId:expect.not.stringMatching(bundleId)});
+    const fetched = await mcp.call("get_visual_work", {workId});
+    expect(fetched.data).toMatchObject({html:expect.stringContaining("Cell membrane")});
+    const bound = await mcp.call("bind_visual_cards", {workId, cards:[{noteId, ord:0, props:{target:"lipid"}}]});
+    expect(bound.data).toEqual({bound:1});
 
     // 4. Remove via MCP leaves the underlying text note ready to study.
     const removed = await mcp.call("remove_visual_card", { noteId });

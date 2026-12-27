@@ -2,14 +2,14 @@
  * Runs a candidate for real: headless Chromium, the runtime's ComponentHost on a page protected by hostPageCsp(),
  * `url` delivery from a cross-site sandbox origin. For each requested mode: mount in light, screenshot, switch to dark
  * while mounted, screenshot. Learn mode is then poked at (buttons, sliders, drags); review mode's scripted answers are
- * replayed on fresh mounts and must produce the expected submitResult.
+ * replayed on fresh mounts and must produce the expected reportInteraction.
  */
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import { PNG } from 'pngjs';
-import type { Mode } from '@wengu/runtime';
+import type {Mode} from '../types.ts';
 import type { Candidate, Finding, ReviewStep, SandboxReport, SandboxRunLog, Screenshot } from '../types.ts';
 import { startServers, type Servers } from './server.ts';
 
@@ -173,10 +173,10 @@ class Run {
       }
       else if (e.type === 'killed') this.add('error', 'sandbox', `killed-${String(e.reason)}`, `the host killed the component: ${String(e.detail)}`);
       else if (e.type === 'unprotected') this.add('error', 'sandbox', 'host-unprotected', String(e.detail));
-      // Dropped messages (e.g. submitResult in learn mode, a second result) do no harm: the host ignores them.
+      // Dropped messages (e.g. reportInteraction in learn mode, a second result) do no harm: the host ignores them.
       else if (e.type === 'violation') {
         if (mode === 'review' && String(e.reason) === 'result before ready') {
-          this.add('error', 'review', 'result-without-interaction', 'submitResult was called during mount, before the learner could act');
+          this.add('error', 'review', 'result-without-interaction', 'reportInteraction was called during mount, before the learner could act');
         } else this.add('warning', 'sandbox', 'protocol-violation', `${mode}: ${String(e.reason)}`);
       }
     }
@@ -185,7 +185,7 @@ class Run {
 
   async rootBox() {
     const fl = this.page.frameLocator('#slot iframe');
-    return fl.locator('#wg-root').boundingBox();
+    return fl.locator('body').boundingBox();
   }
 
   async runStep(s: ReviewStep): Promise<string | null> {
@@ -313,7 +313,7 @@ export async function runSandbox(env: SandboxEnv, cand: Candidate, opts: RunOpti
         if (mode === 'review') {
           const early = evs.find((e) => e.type === 'result');
           log.results.push({ step: 'before-interaction', outcome: early ? String((early.result as { outcome: string }).outcome) : null });
-          if (early) run.add('error', 'review', 'result-without-interaction', 'submitResult was called before the learner did anything');
+          if (early) run.add('error', 'review', 'result-without-interaction', 'reportInteraction was called before the learner did anything');
         } else {
           run.where = `${mode}/dark/interaction`;
           await run.poke();
@@ -366,7 +366,7 @@ export async function runSandbox(env: SandboxEnv, cand: Candidate, opts: RunOpti
               'error',
               'review',
               'no-result',
-              `the scripted ${which} answer did not produce submitResult${problems.length ? `; step problems: ${problems.join('; ')}` : ' (all steps ran without error)'}`,
+              `the scripted ${which} answer did not produce reportInteraction${problems.length ? `; step problems: ${problems.join('; ')}` : ' (all steps ran without error)'}`,
             );
           } else if (res.outcome !== which) {
             run.add('error', 'review', 'wrong-outcome', `the scripted ${which} answer was reported as '${res.outcome}'`);

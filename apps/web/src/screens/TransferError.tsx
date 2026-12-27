@@ -7,6 +7,7 @@ function suggestion(operation: "import" | "export", detail?: string): MessageKey
   if (operation === "import") {
     return /invalid zip|not an Anki package|collection\.anki|truncated|corrupt/i.test(detail) ? "import.unreadable" : "import.retry";
   }
+  if (/缺少互动作品数据|缺少附件 [a-f0-9]{64}/.test(detail)) return "export.missingAssets";
   return /ZIP64|package would exceed/i.test(detail) ? "export.large" : "export.retry";
 }
 

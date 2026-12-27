@@ -78,14 +78,14 @@ fun Start(store: Store) {
                     }
                     StartAction(Icons.Outlined.AddBox, "制作第一张卡", "写下一个问题和答案，温故会安排复习。", true) { store.editor() }
                     Spacer(Modifier.height(13.dp))
-                    StartAction(Icons.Outlined.FileDownload, "导入 Anki 卡组", "带上原来的图片、音频和复习记录。") { store.fromStart(Page.Transfer) }
+                    StartAction(Icons.Outlined.FileDownload, "导入温故或 Anki 卡组", "带上原来的图片、音频和复习记录。") { store.fromStart(Page.Transfer) }
                     if (!connected) TextButton({ store.fromStart(Page.Account) }, Modifier.padding(top = 12.dp)) { Text("已有温故卡组？去同步") }
                 }
             }
         }
     }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("复制本机卡组？") },
-        text = { Text("将以 Anki 格式复制卡片、复习记录和附件到当前账号并上传。原来的本机资料会保留。") },
+        text = { Text("将以温故格式复制卡片、复习记录和附件到当前账号并上传。原来的本机资料会保留。") },
         confirmButton = { TextButton({ confirm = false; store.copyLocal() }) { Text("复制并同步") } },
         dismissButton = { TextButton({ confirm = false }) { Text("取消") } })
 }

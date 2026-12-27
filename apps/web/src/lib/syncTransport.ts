@@ -23,7 +23,7 @@ export async function syncRequest(request: SyncRequest, cookie?: string) {
   const { server, space, method, path, body } = request;
   const blob = /^blobs\/[a-f0-9]{64}$/.test(path);
   const valid = blob ? ["GET", "HEAD", "PUT"].includes(method) :
-    method === "GET" ? path === "head" || /^commits\/[1-9]\d*$/.test(path) : method === "POST" && path === "commits";
+    method === "GET" ? path === "head" || /^commits\/[1-9]\d*$/.test(path) : method === "POST" && (path === "commits" || path === "blobs/batch");
   if (!valid) throw new Error("Invalid sync request");
   const headers = syncHeaders(request, cookie);
   headers.set("Content-Type", blob ? "application/octet-stream" : "application/json");

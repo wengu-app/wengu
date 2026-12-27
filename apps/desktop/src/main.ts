@@ -36,7 +36,7 @@ const debug = (msg: string) => {
 };
 const DISPLAY_NAME = "温故";
 const WEBSITE = "https://wengu.dev";
-const ANKI_EXT = /\.(apkg|colpkg)$/i;
+const ANKI_EXT = /\.(apkg|colpkg|wgpkg)$/i;
 /** Height of the web app's title bar in CSS pixels; keep in step with --titlebar-h in apps/web/src/styles/app.css. */
 const TITLEBAR_HEIGHT = 56;
 /** macOS draws the traffic lights 14 points tall at any page zoom. */
@@ -97,7 +97,7 @@ function main(): void {
   }
   const pending: string[] = [];
 
-  /** `.apkg`/`.colpkg` paths in a command line (first launch or a second instance). */
+  /** `.apkg`/`.colpkg`/`.wgpkg` paths in a command line (first launch or a second instance). */
   const filesIn = (argv: string[], cwd: string): string[] =>
     argv
       .slice(1)
@@ -338,7 +338,7 @@ function main(): void {
       title: chinese() ? "导入" : "Import",
       properties: ["openFile"],
       filters: [
-        { name: chinese() ? "Anki 卡组包" : "Anki deck package", extensions: ["apkg", "colpkg"] },
+        { name: chinese() ? "温故与 Anki 卡组包" : "Wengu and Anki deck packages", extensions: ["wgpkg", "apkg", "colpkg"] },
         { name: chinese() ? "所有文件" : "All files", extensions: ["*"] },
       ],
     });
@@ -476,7 +476,7 @@ function main(): void {
     const appBase = devUrl ? devUrl.origin : APP_ORIGIN;
     watchCardFrames(
       win,
-      (u) => u.startsWith(`${appBase}/card-frame.html`) || u.startsWith(`${appBase}/visual-frame.html`),
+      (u) => u.startsWith(`${appBase}/card-frame.html`) || u.startsWith(`${appBase}/visual-frame.html`) || u.startsWith(`${appBase}/offline-visual-frame.html`),
       (m) => console.warn(`[wengu] ${m}`),
       debug,
     );

@@ -27,6 +27,10 @@ struct Command: Encodable {
     var scheduling: Bool?
     var filter: SearchFilter?
     var plan: DeckPlan?
+    var format: String?
+    var staged: Bool?
+    var batch: Bool?
+    var interaction: ArtifactResult?
 }
 
 struct SearchFilter: Encodable, Hashable {
@@ -145,6 +149,7 @@ struct Report: Decodable {
         let reviews: Int
         var date: Date { Date(milliseconds: dayStartMs) }
     }
+    let rolloverHour: Int
     let history: [Day]
     let today: Int
     let month: Int
@@ -169,6 +174,7 @@ final class LibraryStore {
     private(set) var connection: Connection?
     private(set) var syncStatus = ""
     var studying = false
+    private var hydration: Task<Void, Never>?
     private let testing: Bool
     private(set) var firstRun = true
     private(set) var restoring = false
@@ -188,14 +194,14 @@ final class LibraryStore {
         do {
             let source = MobileEngine(file: localFile)
             let _: Library = try await source.call(Command(op: "open"))
-            let archive: ArchiveReply = try await source.call(Command(op: "export", media: true, scheduling: true))
-            guard archive.warnings?.isEmpty != false, let body = archive.body else {
+            let (data, warnings) = try await source.export(Command(op: "export", media: true, scheduling: true, format: "wgpkg", staged: true))
+            guard warnings.isEmpty else {
                 error = "部分内容无法复制，请从设置中导出并检查。"
                 return
             }
             // Another device may have added cards while the confirmation was open.
             guard await transfer(current), canCopy else { return }
-            let report: ArchiveReply = try await engine.call(Command(op: "import", body: body))
+            let report: ArchiveReply = try await engine.load(data, command: Command(op: "import", format: "wgpkg"))
             await transfer(current)
             if let issues = report.warnings, !issues.isEmpty { error = issues.joined(separator: "\n") }
         } catch { self.error = error.localizedDescription }
@@ -239,6 +245,8 @@ final class LibraryStore {
             restoring = saved == false || ((persist || saved == nil) && result.total == 0)
             if restoring { UserDefaults.standard.set(false, forKey: key) }
         } else { restoring = false }
+        hydration?.cancel()
+        hydration = nil
         engine = candidate
         library = result
         connection = next
@@ -265,6 +273,13 @@ final class LibraryStore {
             connection = next
             completed = true
             syncStatus = "已同步"
+            if hydration == nil {
+                hydration = Task { [weak self, engine] in
+                    defer { if self?.engine === engine { self?.hydration = nil } }
+                    do { try await next.hydrate(engine: engine) }
+                    catch { if !Task.isCancelled { self?.syncStatus = "已同步，部分素材待下载" } }
+                }
+            }
         } catch { syncStatus = error.localizedDescription }
         do {
             library = try await engine.call(Command(op: "home"))
@@ -287,10 +302,10 @@ final class LibraryStore {
         await transfer(connection)
     }
 
-    func importPackage(_ data: Data) async throws -> ArchiveReply {
+    func importPackage(_ data: Data, format: String) async throws -> ArchiveReply {
         saving = true
         defer { saving = false }
-        let result: ArchiveReply = try await engine.call(Command(op: "import", body: data.base64EncodedString()))
+        let result: ArchiveReply = try await engine.load(data, command: Command(op: "import", format: format))
         library = try await engine.call(Command(op: "home"))
         revision += 1
         return result
@@ -323,6 +338,8 @@ final class LibraryStore {
             return false
         }
     }
+
+    func studyChanged() { revision += 1 }
 
     func studyEnded() {
         revision += 1

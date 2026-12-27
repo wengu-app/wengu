@@ -40,9 +40,7 @@ func (u *account) pace(w http.ResponseWriter, r *http.Request) bool {
 	}
 }
 
-// Only newly uploaded, never-committed files have pending_media entries.
-// The first reference removes the marker in the revision transaction forever,
-// even if a later revision deletes the card. Old backups remain replayable.
+// An upload and the last unlink both start a grace period. Linking cancels it.
 func (s *store) recordMedia(hash string, size int, cost int64) error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -52,17 +50,15 @@ func (s *store) recordMedia(hash string, size int, cost int64) error {
 	if _, err = tx.Exec("INSERT INTO media VALUES(?,?,?,?,?)", s.head.Space, hash, size, s.remote.name(), cost); err != nil {
 		return err
 	}
-	if s.quota != nil {
-		if _, err = tx.Exec("INSERT OR REPLACE INTO pending_media VALUES(?,?,?)", s.head.Space, hash, time.Now().Unix()); err != nil {
-			return err
-		}
+	if _, err = tx.Exec("INSERT OR REPLACE INTO pending_media VALUES(?,?,?)", s.head.Space, hash, time.Now().Unix()); err != nil {
+		return err
 	}
 	return tx.Commit()
 }
 
-func (a *accounts) maintain() {
+func maintain(expire func(time.Time) error) {
 	for {
-		if err := a.expire(time.Now()); err != nil {
+		if err := expire(time.Now()); err != nil {
 			log.Printf("unfinished sync cleanup: %v", err)
 		}
 		time.Sleep(time.Hour)
@@ -70,8 +66,28 @@ func (a *accounts) maintain() {
 }
 
 func (a *accounts) expire(now time.Time) error {
+	return a.storage.expireStores(now, func(space string) *store {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if u := a.spaces[space]; u != nil {
+			return u.collection
+		}
+		return nil
+	})
+}
+
+func (s *store) expire(now time.Time) error {
+	return s.storage.expireStores(now, func(space string) *store {
+		if space == s.head.Space {
+			return s
+		}
+		return nil
+	})
+}
+
+func (st *storage) expireStores(now time.Time, lookup func(string) *store) error {
 	cutoff := now.Add(-30 * 24 * time.Hour).Unix()
-	rows, err := a.db.Query(`SELECT space,'' FROM fragments GROUP BY space HAVING max(created)<?
+	rows, err := st.db.Query(`SELECT space,'' FROM fragments GROUP BY space HAVING max(created)<?
  UNION ALL SELECT space,hash FROM pending_media WHERE created<? LIMIT 1000`, now.Add(-24*time.Hour).Unix(), cutoff)
 	if err != nil {
 		return err
@@ -91,13 +107,11 @@ func (a *accounts) expire(now time.Time) error {
 	}
 	var failure error
 	for _, it := range items {
-		a.mu.Lock()
-		u := a.spaces[it.space]
-		a.mu.Unlock()
-		if u == nil {
+		s := lookup(it.space)
+		if s == nil {
 			continue
 		}
-		if err := u.collection.expireOne(it.hash, now); err != nil {
+		if err := s.expireOne(it.hash, now); err != nil {
 			failure = err
 		}
 	}
@@ -123,10 +137,10 @@ func (s *store) expireOne(hash string, now time.Time) error {
 		return errInvalid
 	}
 	space := s.head.Space
-	var size, cost int64
-	err := s.db.QueryRow(`SELECT coalesce(size,0),coalesce(cost,0)
+	var cost int64
+	err := s.db.QueryRow(`SELECT coalesce(cost,0)
  FROM pending_media LEFT JOIN media USING(space,hash)
- WHERE space=? AND hash=? AND created<?`, space, hash, now.Add(-30*24*time.Hour).Unix()).Scan(&size, &cost)
+ WHERE space=? AND hash=? AND created<? AND NOT EXISTS (SELECT 1 FROM blob_refs r WHERE r.space=pending_media.space AND r.hash=pending_media.hash)`, space, hash, now.Add(-30*24*time.Hour).Unix()).Scan(&cost)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -138,9 +152,9 @@ func (s *store) expireOne(hash string, now time.Time) error {
 	if _, err = s.db.Exec("DELETE FROM media WHERE space=? AND hash=?", space, hash); err != nil {
 		return err
 	}
-	if cost > 0 {
+	if cost > 0 && s.quota != nil {
 		s.quota.objects--
-		s.quota.release(size, cost)
+		s.quota.release(0, cost)
 	}
 	if s.remote == nil {
 		err = os.Remove(filepath.Join(s.dir, "blobs", hash))

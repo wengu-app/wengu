@@ -54,7 +54,7 @@ if (window.top === window && allowed && location.origin === allowed) {
     setMenu: state => ipcRenderer.send("wengu:menu", state),
     confirm: (message, action, cancel) => ipcRenderer.invoke("wengu:confirm", message, action, cancel),
     save: (url, name) => new Promise(resolve => {
-      if (!url.startsWith(`blob:${allowed}/`) || !name.endsWith(".apkg")) return resolve("interrupted");
+      if (!url.startsWith(`blob:${allowed}/`) || !/\.(apkg|wgpkg)$/i.test(name)) return resolve("interrupted");
       const finish = (state: "completed" | "cancelled" | "interrupted") => {
         clearTimeout(timer);
         ipcRenderer.off("wengu:download", listener);

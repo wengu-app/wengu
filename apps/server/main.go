@@ -127,6 +127,8 @@ func (s *store) append(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(400)
 		case errors.Is(err, errMissing):
 			w.WriteHeader(422)
+		case errors.Is(err, errMediaLimit):
+			http.Error(w, "media_limit", 507)
 		case errors.Is(err, errFull):
 			w.WriteHeader(507)
 		default:
@@ -149,20 +151,25 @@ func (s *store) routes() http.Handler {
 	api.HandleFunc("GET /api/v1/head", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		head, partial := s.head, s.partial
-		s.mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
+		var used *int64
+		mediaMax, blobMax := int64(1<<53-1), int64(limit)
 		if q := s.quota; q != nil {
 			q.disk.Lock()
-			used := q.used
+			n := q.used
 			q.disk.Unlock()
-			json.NewEncoder(w).Encode(struct {
-				Head
-				Upload     *progress `json:"upload,omitempty"`
-				MediaBytes int64     `json:"mediaBytes"`
-			}{head, partial, used})
-			return
+			used = &n
+			mediaMax, blobMax = userLimit, blobLimit
 		}
-		json.NewEncoder(w).Encode(head)
+		s.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(struct {
+			Head
+			Upload       *progress        `json:"upload,omitempty"`
+			MediaBytes   *int64           `json:"mediaBytes,omitempty"`
+			Capabilities []string         `json:"capabilities"`
+			Required     []string         `json:"requiredFeatures"`
+			Limits       map[string]int64 `json:"limits"`
+		}{head, partial, used, []string{"visual-artifacts-v2", "blobs-batch"}, []string{"visual-artifacts-v2"}, map[string]int64{"mediaBytes": mediaMax, "blobBytes": blobMax}})
 	})
 	api.HandleFunc("GET /api/v1/commits/{n}", func(w http.ResponseWriter, r *http.Request) {
 		n, err := strconv.Atoi(r.PathValue("n"))
@@ -203,6 +210,7 @@ func (s *store) routes() http.Handler {
 		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(raw))
 	})
 	api.HandleFunc("POST /api/v1/commits", s.append)
+	api.HandleFunc("POST /api/v1/blobs/batch", s.blobBatch)
 	api.HandleFunc("/api/v1/blobs/{hash}", s.blob)
 	return api
 }
@@ -281,8 +289,8 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		go accounts.maintain()
-		handler = serveApp(accounts)
+		go maintain(accounts.expire)
+		handler = mountRemote(serveApp(accounts), dir, accounts, "", "")
 	} else {
 		token := strings.TrimSpace(os.Getenv("WENGU_TOKEN"))
 		if len(token) < 24 {
@@ -295,7 +303,8 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		handler = s.handler(token)
+		go maintain(s.expire)
+		handler = mountRemote(s.handler(token), dir, nil, s.head.Space, token)
 		// Optional fixed loopback route when two independent deployments share a tunnel.
 		if port := os.Getenv("WENGU_RELAY_PORT"); port != "" {
 			if _, err := strconv.ParseUint(port, 10, 16); err != nil {

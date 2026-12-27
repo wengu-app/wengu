@@ -71,16 +71,20 @@ fun FilterDialog(store: Store, library: Library, dismiss: () -> Unit) {
 @Composable
 fun Transfer(store: Store, library: Library) {
     val resolver = LocalContext.current.contentResolver
+    var format by remember { mutableStateOf("apkg") }
     var media by remember { mutableStateOf(true) }
     var progress by remember { mutableStateOf(true) }
     var deck by remember { mutableStateOf<Long?>(null) }
     var result by remember { mutableStateOf("") }
     val pick = rememberLauncherForActivityResult(OpenDocument()) { uri ->
         if (uri != null) store.update {
-            val body = withContext(Dispatchers.IO) {
-                Base64.encodeToString(checkNotNull(resolver.openInputStream(uri)).use { it.readBytes() }, Base64.NO_WRAP)
+            val name = withContext(Dispatchers.IO) {
+                resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                    if (it.moveToFirst()) it.getString(0) else null
+                } ?: uri.lastPathSegment.orEmpty()
             }
-            val report = JSONObject(store.engine.request(JSONObject().put("op", "import").put("body", body)))
+            val report = store.engine.importStream(JSONObject().put("op", "import")
+                .put("format", name.substringAfterLast('.').lowercase())) { checkNotNull(resolver.openInputStream(uri)) }
             store.imported()
             result = report.getString("message") + "\n" + report.getJSONArray("warnings").join("\n")
         }
@@ -90,25 +94,28 @@ fun Transfer(store: Store, library: Library) {
     }
     val save = rememberLauncherForActivityResult(CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) store.update {
-            val report = JSONObject(store.engine.request(JSONObject().put("op", "export")
-                .put("deckId", deck).put("media", media).put("scheduling", progress)))
-            withContext(Dispatchers.IO) {
-                checkNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(Base64.decode(report.getString("body"), Base64.NO_WRAP)) }
+            val report = store.engine.exportStream(JSONObject().put("op", "export").put("format", format)
+                .put("deckId", deck).put("media", format == "wgpkg" || media).put("scheduling", progress)) {
+                checkNotNull(resolver.openOutputStream(uri, "wt"))
             }
-            result = "已导出 Anki 卡组\n" + report.getJSONArray("warnings").join("\n")
+            result = "已导出卡组\n" + report.getJSONArray("warnings").join("\n")
         }
     }
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Header("导入与导出", store::back)
-        Caption("从设备或云盘导入 .apkg 或 .colpkg 文件，合并到当前资料库。")
-        Primary("导入 Anki 文件", enabled = !store.saving) { pick.launch(arrayOf("*/*")) }
+        Caption("从设备或云盘导入 .wgpkg、.apkg 或 .colpkg 文件，合并到当前资料库。")
+        Primary("导入卡组文件", enabled = !store.saving) { pick.launch(arrayOf("*/*")) }
         HorizontalDivider()
         Choice("导出范围", listOf("全部卡组") + library.decks.map { it.name }, library.decks.indexOfFirst { it.id == deck } + 1) {
             deck = library.decks.getOrNull(it - 1)?.id
         }
-        ToggleRow("包含媒体", media) { media = it }
+        Choice("格式", listOf("Anki .apkg", "温故 .wgpkg"), if (format == "apkg") 0 else 1) {
+            format = if (it == 0) "apkg" else "wgpkg"
+        }
+        Caption(if (format == "wgpkg") "保留互动作品、素材和卡片绑定。" else "互动卡片导出为文字和可用的预览图。")
+        if (format == "apkg") ToggleRow("包含媒体", media) { media = it }
         ToggleRow("包含学习进度", progress) { progress = it }
-        Primary("导出 .apkg", enabled = !store.saving && library.total > 0) { save.launch("Wengu.apkg") }
+        Primary("导出 .$format", enabled = !store.saving && library.total > 0) { save.launch("Wengu.$format") }
         if (store.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (result.isNotEmpty()) Text(result)
     }
@@ -164,14 +171,22 @@ fun Account(store: Store) {
 }
 
 @Composable
-fun RichCard(store: Store, id: Long, type: Long, revealed: Boolean, modifier: Modifier, reveal: () -> Unit) {
+fun RichCard(store: Store, id: Long, type: Long, revealed: Boolean, modifier: Modifier, result: (JSONObject) -> Unit = {}, reveal: () -> Unit) {
     val context = LocalContext.current
     var html by remember(id) { mutableStateOf<String?>(null) }
     val onReveal by rememberUpdatedState(reveal)
+    val onResult by rememberUpdatedState(result)
+    val dark = when (store.appearance) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
+    val night by rememberUpdatedState(dark)
+    val files = store.engine.files
+    var allowed by remember(id) { mutableStateOf(emptySet<String>()) }
+    var channel by remember(id) { mutableStateOf<WebMessagePort?>(null) }
     val answer by rememberUpdatedState(revealed)
     LaunchedEffect(id) {
         try {
             val result = store.engine.request(JSONObject().put("op", "render").put("id", id))
+            val hashes = JSONObject(result).getJSONArray("allowed")
+            allowed = (0 until hashes.length()).map { hashes.getString(it) }.toSet()
             html = withContext(Dispatchers.IO) {
                 val data = Base64.encodeToString(JSONObject(result).getString("payload").encodeToByteArray(), Base64.NO_WRAP)
                 context.assets.open("viewer.html").bufferedReader().use { it.readText() }
@@ -202,15 +217,52 @@ fun RichCard(store: Store, id: Long, type: Long, revealed: Boolean, modifier: Mo
                     if (title == "wengu-reveal") onReveal()
                 }
             }
+            val viewer = "https://localhost/viewer.html"
+            val permitted = allowed
             webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?) = true
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
+                    request.isForMainFrame || request.url.scheme !in listOf("about","blob")
+
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                    val uri = request.url
+                    if (uri.scheme in listOf("about", "data", "blob")) return null
+                    if (request.isForMainFrame && uri.toString() == viewer) {
+                        return WebResourceResponse("text/html", "UTF-8", 200, "OK",
+                            mapOf("Cache-Control" to "no-store"), document.byteInputStream())
+                    }
+                    val hash = uri.lastPathSegment
+                    if (!request.isForMainFrame && request.method == "GET" && hash != null &&
+                        uri.toString() == "https://localhost/blob/$hash" && hash in permitted) {
+                        runCatching { files.file(hash).inputStream() }.getOrNull()?.let {
+                            return WebResourceResponse("application/octet-stream", null, 200, "OK",
+                                mapOf("Cache-Control" to "no-store"), it)
+                        }
+                    }
+                    return WebResourceResponse("text/plain", "UTF-8", 404, "Unavailable", emptyMap(), null)
+                }
                 override fun onPageFinished(view: WebView, url: String?) {
+                    if (url != viewer) return
+                    if (channel == null) {
+                        val ports = view.createWebMessageChannel()
+                        channel = ports[0]
+                        ports[0].setWebMessageCallback(object : WebMessagePort.WebMessageCallback() {
+                            override fun onMessage(port: WebMessagePort, message: WebMessage) {
+                                val text = message.data ?: return
+                                if (answer || text.length > 100000) return
+                                val event = runCatching { JSONObject(text) }.getOrNull() ?: return
+                                if (event.optString("outcome") in listOf("correct","incorrect","completed")) onResult(event)
+                            }
+                        })
+                        view.postWebMessage(WebMessage("artifact-port", arrayOf(ports[1])), Uri.parse("https://localhost"))
+                    }
+                    view.evaluateJavascript("window.setNight?.($night)", null)
                     if (answer) view.evaluateJavascript("window.reveal?.()", null)
                 }
             }
-            loadDataWithBaseURL("https://localhost/", document, "text/html", "UTF-8", null)
+            loadUrl(viewer)
         }
-    }, modifier = modifier, onRelease = { it.destroy() }, update = {
+    }, modifier = modifier, onRelease = { channel?.close(); it.destroy() }, update = {
+        it.evaluateJavascript("window.setNight?.($dark)", null)
         if (revealed) it.evaluateJavascript("window.reveal?.()", null)
     })
 }

@@ -237,3 +237,17 @@ it("keeps a rejected import local, sends existing reviews and later converges wi
   expect(b.info().counts.reviewLog).toBe(1);
   expect(a.syncPrepare()).toBeNull();
 });
+
+it("republishes an offline pin that raced a head replacement",async()=>{
+  const {a,b,id}=await pair();
+  const work=await a.saveVisualWork({title:"one",html:"First"});
+  a.bindVisualCards(work.workId,[{kpId:id}]);
+  await send(a,b);
+  b.bindVisualCards(work.workId,[{kpId:id,pinnedBundleId:work.bundleId}]);
+  await a.saveVisualWork({title:"two",workId:work.workId,html:"Second"});
+  await send(a,b);
+  expect(b.listVisualCards(id)[0]?.bundleId).toBe(work.bundleId);
+  const changes=await send(b,a);
+  expect(changes.changes.some(([t,k,r])=>t==="visual_bundles"&&k===work.bundleId&&r!==null)).toBe(true);
+  expect(a.listVisualCards(id)[0]?.bundleId).toBe(work.bundleId);
+});

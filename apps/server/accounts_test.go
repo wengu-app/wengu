@@ -83,7 +83,7 @@ func TestAccounts(t *testing.T) {
 	for _, check := range []struct {
 		user device
 		want int64
-	}{{first, int64(len("attachment"))}, {second, 0}} {
+	}{{first, 0}, {second, 0}} {
 		var head struct {
 			MediaBytes *int64 `json:"mediaBytes"`
 		}
