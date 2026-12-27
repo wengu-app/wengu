@@ -74,6 +74,17 @@ kbd {
   flex: none;
 }
 .seal svg { display: block; }
+.seal-wait { flex: none; color: var(--c-accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .seal-trace {
+    stroke-dasharray: 38 112;
+    animation: seal-trace 1.86s cubic-bezier(.38, .08, .34, .96) -.53s infinite;
+  }
+}
+@keyframes seal-trace {
+  from { stroke-dashoffset: 40; }
+  95%, to { stroke-dashoffset: -109; }
+}
 .seal-inline { width: auto; height: auto; transform: translateY(2.6px); margin-right: -0.4px; }
 .seal-lg {
   width: 44px;
@@ -1051,7 +1062,27 @@ kbd {
 .chat-turn { padding-block: var(--space-4); display: grid; grid-template-columns: minmax(0,1fr); gap: var(--gap-group); }
 .chat-question { justify-self: end; max-width: 90%; background: var(--c-sunken); padding: var(--space-2) var(--space-3); border-radius: var(--r-lg) var(--r-lg) var(--r-sm) var(--r-lg); }
 .chat-reply { min-width: 0; }
-.chat-wait { font-size: var(--meta); color: var(--c-faint); }
+.chat-wait {
+  display: flex; align-items: center; gap: var(--gap-inline); min-height: 25px;
+  font-size: var(--meta); color: var(--c-faint);
+}
+.chat-edit {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap-field);
+  padding: var(--space-3) var(--space-4); border-radius: var(--r-lg);
+  background: var(--c-surface); border: 1px solid var(--c-line);
+}
+.chat-edit h3, .chat-edit-actions, .chat-edit-actions span {
+  display: flex; align-items: center; gap: var(--gap-label); font-size: var(--meta);
+}
+.chat-edit h3 { margin-bottom: var(--space-2); color: var(--c-muted); }
+.chat-edit h3 svg { color: var(--c-accent); }
+.chat-edit-original {
+  margin-bottom: var(--space-2); padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--c-line); color: var(--c-faint);
+}
+.chat-edit-actions { justify-content: space-between; gap: var(--gap-inline); flex-wrap: wrap; }
+.chat-edit-actions .btn-quiet { margin-inline-start: calc(-1 * var(--space-2)); padding-inline: var(--space-2); }
+.chat-edit-applied { color: var(--c-good); }
 .chat-compose { display: grid; gap: var(--gap-field); padding: var(--space-3) var(--space-4) var(--space-6); }
 .chat-suggestions { display: grid; gap: var(--gap-label); }
 .chat-suggestions button, .chat-context {

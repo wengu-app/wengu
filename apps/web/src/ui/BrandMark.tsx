@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 /**
  * Wengu brand mark ("Retention W").
  * - `inline`: tightly cropped optical W that substitutes the capital "W" in English "Wengu".
@@ -35,5 +37,21 @@ export function BrandMark({ large, inline }: { large?: boolean; inline?: boolean
         <path fill="currentColor" d={SMALL_PATH} />
       </svg>
     </span>
+  );
+}
+
+/** Trace the centerline inside the existing W silhouette. */
+export function WaitingMark() {
+  const clipId = useId();
+  return (
+    <svg className="seal-wait" aria-hidden="true" viewBox="4 46 248 164" width="19.5" height="13">
+      <defs>
+        <clipPath id={clipId}><path d={SMALL_PATH} /></clipPath>
+      </defs>
+      <path d={SMALL_PATH} fill="currentColor" opacity="0.29" />
+      <path className="seal-trace" clipPath={`url(#${clipId})`} pathLength="100"
+        fill="none" stroke="currentColor" strokeWidth="37" strokeLinecap="round"
+        d="M18 34 56 175 Q75 219 97 175 L117 95 Q137 46 157 95 L169 142 Q187 186 211 142 L239 33" />
+    </svg>
   );
 }

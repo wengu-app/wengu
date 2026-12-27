@@ -277,6 +277,10 @@ export function addKnowledgePoints(e: Engine, inputs: AddKnowledgePointInput[]):
 
 export function updateKnowledgePoint(e: Engine, input: UpdateKnowledgePointInput): UpdateResult {
   const kp = e.getKpRow(input.id);
+  const { expected } = input;
+  if (expected && (kp?.guid !== expected.guid || kp.note_type_id !== expected.noteTypeId || kp.fields !== expected.fields.join(FIELD_SEP))) {
+    throw new Error("Note changed since preview");
+  }
   if (!kp) throw new Error(`no knowledge point ${input.id}`);
   const nt = e.noteTypes.get(kp.note_type_id);
   if (!nt) throw new Error(`note type ${kp.note_type_id} missing`);

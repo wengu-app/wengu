@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { openApp, pick, waitSide } from "./helpers.ts";
+import { cardFrame, openApp, pick, waitSide } from "./helpers.ts";
 import type { ChatAgent, ChatApiStatus, ChatError, ChatProvider } from "../../src/lib/reviewChat.ts";
 
 declare global {
@@ -38,6 +38,12 @@ async function fixture(page: Page, installed: ChatAgent[] = ["codex", "agy"]) {
           window.requests.push({ agent, prompt, revision });
           if (prompt.endsWith("fail")) return "connection";
           if (prompt.endsWith("wait")) return new Promise<ChatError>(resolve => { cancel = () => resolve("cancelled"); });
+          if (prompt.endsWith("rewrite question") || prompt.endsWith("rewrite answer")) {
+            const front = prompt.endsWith("rewrite question");
+            delta("Suggested change:\n\n```wengu-" + (front ? "front" : "back") + "\n");
+            delta((front ? "Revised question" : "Revised answer") + "\n```");
+            return null;
+          }
           if (prompt.endsWith("long reply")) {
             delta("Start here\n" + "Next step\n".repeat(100));
             return null;
@@ -205,7 +211,7 @@ test("review chat: preferences, context limit, provider isolation and keyboard h
   expect(await page.evaluate(() => window.requests[2]!.prompt)).not.toContain("First");
 });
 
-test("review chat: no CLI, rescan, errors, cancellation on rating and disabling chat", async ({ page }) => {
+test("review chat: no CLI, rescan, errors and disabling chat", async ({ page }) => {
   await fixture(page, []);
   await page.goto("./#/review");
   await waitSide(page, "question");
@@ -220,19 +226,6 @@ test("review chat: no CLI, rescan, errors, cancellation on rating and disabling 
   await input.press("Enter");
   await expect(page.getByRole("alert")).toContainText("couldn’t connect");
   await expect(input).toHaveValue("fail");
-  await waitSide(page, "question");
-  await page.getByTestId("reveal").click();
-  await waitSide(page, "answer");
-  await input.fill("wait");
-  await input.press("Enter");
-  await expect.poll(() => page.evaluate(() => window.requests.length)).toBe(2);
-  await page.getByTestId("rate-good").click();
-  await waitSide(page, "question");
-  await expect.poll(() => page.evaluate(() => window.stops)).toBe(1);
-  await expect(input).not.toBeVisible();
-  await page.getByTestId("chat-toggle").click();
-  await expect(input).toHaveValue("");
-  await expect(page.getByRole("log")).toBeEmpty();
   await page.goto("./#/settings");
   await page.getByTestId("chat-enabled").uncheck();
   await page.goto("./#/review");
@@ -240,6 +233,129 @@ test("review chat: no CLI, rescan, errors, cancellation on rating and disabling 
   await page.keyboard.press("c");
   await expect(page.getByTestId("chat-toggle")).toHaveCount(0);
   await expect(input).toHaveCount(0);
+});
+
+test("review chat: changing cards cancels the old request and keeps the pane open for a fresh chat", async ({ page }) => {
+  await fixture(page);
+  await page.goto("./#/review");
+  await waitSide(page, "question");
+  await page.keyboard.press("Space");
+  await waitSide(page, "answer");
+  await page.keyboard.press("c");
+  const input = page.getByTestId("chat-input");
+  await pick(page.getByTestId("chat-agent"), "Antigravity");
+  const divider = page.getByRole("separator");
+  await divider.press("Home");
+  await input.fill("previous topic");
+  await input.press("Enter");
+  await expect(page.getByRole("log")).toContainText("Reply from agy");
+  await input.fill("wait");
+  await input.press("Enter");
+  await expect.poll(() => page.evaluate(() => window.requests.length)).toBe(2);
+  await input.fill("unsent draft");
+  await page.getByTestId("rate-good").click();
+  await waitSide(page, "question");
+  await expect.poll(() => page.evaluate(() => window.stops)).toBe(1);
+  await expect(input).toBeVisible();
+  await expect(input).not.toBeFocused();
+  await expect(input).toHaveValue("");
+  await expect(page.getByRole("log")).toBeEmpty();
+  await expect(divider).toHaveAttribute("aria-valuenow", "312");
+  await expect(page.getByTestId("chat-agent")).toHaveText("Antigravity");
+  await page.keyboard.press("Space");
+  await waitSide(page, "answer");
+  await page.keyboard.press("c");
+  await expect(input).toBeHidden();
+  await page.keyboard.press("c");
+  await expect(input).toBeFocused();
+  await input.fill("next topic");
+  await input.press("Enter");
+  await expect(page.getByRole("log")).toContainText("Reply from agy");
+  const next = await page.evaluate(() => window.requests.at(-1)!.prompt);
+  expect(next).toContain("Second card");
+  expect(next).not.toMatch(/First card|previous topic|Reply from agy|unsent draft/);
+  await input.press("Escape");
+  await expect(input).toBeHidden();
+});
+
+test("review chat: preview a question edit, apply in place and undo without rating", async ({ page }) => {
+  await fixture(page);
+  await page.goto("./#/review");
+  await waitSide(page, "question");
+  await page.keyboard.press("Space");
+  await waitSide(page, "answer");
+  await page.keyboard.press("c");
+  const input = page.getByTestId("chat-input");
+  const qa = cardFrame(page).locator("#qa");
+  const fields = () => page.evaluate(async () => (await window.__wenguDb!.study(null)).card!.knowledgePoint.fields);
+  await input.fill("rewrite question");
+  await input.press("Enter");
+  const apply = page.getByTestId("chat-edit-apply");
+  await expect(apply).toBeVisible();
+  await expect(page.getByRole("log")).toContainText("Revised question");
+  await expect(page.getByRole("log")).not.toContainText("wengu-front");
+  await page.getByRole("button", { name: "Show original" }).click();
+  await expect(page.getByRole("log")).toContainText("First card");
+  await page.getByRole("button", { name: "Hide original" }).click();
+  expect(await fields()).toEqual(["First card", "Back"]);
+  await apply.click();
+  await expect(page.getByTestId("chat-edit-applied")).toBeVisible();
+  await expect(qa).toContainText("Revised question");
+  await waitSide(page, "answer");
+  await expect(page.getByRole("log")).toContainText("rewrite question");
+  expect(await fields()).toEqual(["Revised question", "Back"]);
+  await page.getByTestId("chat-toggle").click();
+  await page.keyboard.press("z");
+  await expect(qa).toContainText("First card");
+  expect(await fields()).toEqual(["First card", "Back"]);
+  expect(await page.evaluate(async () => (await window.__wenguDb!.info()).counts.reviewLog)).toBe(0);
+});
+
+test("review chat: edit the revealed answer, then protect a newer edit from a stale suggestion", async ({ page }) => {
+  await fixture(page);
+  await page.goto("./#/review");
+  await waitSide(page, "question");
+  await page.keyboard.press("Space");
+  await waitSide(page, "answer");
+  await page.keyboard.press("c");
+  const input = page.getByTestId("chat-input");
+  await input.fill("rewrite answer");
+  await input.press("Enter");
+  await page.getByRole("button", { name: "Apply to answer" }).click();
+  await expect(cardFrame(page).locator("#qa")).toContainText("Revised answer");
+  await expect(page.getByTestId("chat-edit-applied")).toBeVisible();
+  await input.fill("rewrite question");
+  await input.press("Enter");
+  const apply = page.getByRole("button", { name: "Apply to question" });
+  await expect(apply).toBeVisible();
+  const fields = await page.evaluate(async () => {
+    const db = window.__wenguDb!;
+    const { id, fields } = (await db.study(null)).card!.knowledgePoint;
+    await db.updateKnowledgePoint({ id, fields: ["A concurrent revision", "Revised answer"] });
+    return fields;
+  });
+  expect(fields).toEqual(["First card", "Revised answer"]);
+  await apply.click();
+  await expect(page.getByRole("log").getByRole("alert")).toContainText("The card has changed");
+  expect(await page.evaluate(async () => (await window.__wenguDb!.study(null)).card!.knowledgePoint.fields))
+    .toEqual(["A concurrent revision", "Revised answer"]);
+});
+
+test("review chat: a reply cannot edit an unrevealed answer or a detached card", async ({ page }) => {
+  await fixture(page);
+  await page.goto("./#/review");
+  await waitSide(page, "question");
+  await page.keyboard.press("c");
+  const input = page.getByTestId("chat-input");
+  for (const message of ["rewrite answer", "rewrite question"]) {
+    if (message === "rewrite question") await page.getByTitle("Remove card text").click();
+    await input.fill(message);
+    await input.press("Enter");
+    await expect.poll(() => page.evaluate(() => window.requests.at(-1)?.prompt)).toContain(message);
+    await expect(page.getByRole("log")).toHaveAttribute("aria-busy", "false");
+    await expect(page.getByTestId("chat-edit-apply")).toHaveCount(0);
+  }
+  expect(await page.evaluate(async () => (await window.__wenguDb!.study(null)).card!.knowledgePoint.fields)).toEqual(["First card", "Back"]);
 });
 
 test("review chat: a long answer opens at the start and leaves room for rating in a small window", async ({ page }) => {
@@ -371,6 +487,8 @@ test("review chat: streamed code highlights known languages and copies the exact
   const blocks = reply.locator(".chat-code");
   const python = blocks.first();
   await expect(python.locator("pre code")).toContainText("ret");
+  await expect(page.getByTestId("chat-stop")).toBeVisible();
+  await expect(page.getByRole("log").getByRole("status")).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new Event("finish-code")));
   await expect(python.locator(".chat-code-head")).toContainText(/python/i);
   await expect(python.locator(".hljs-keyword")).toContainText(["return"]);
@@ -423,10 +541,20 @@ test("review chat: an unavailable default requires an explicit choice, closing s
   await input.fill("wait");
   await input.press("Enter");
   await expect.poll(() => page.evaluate(() => window.requests.map(r => r.agent))).toEqual(["codex"]);
+  const status = page.getByRole("log").getByRole("status");
+  await expect(status).toHaveText("Waiting for Codex…");
+  const mark = status.locator('svg[aria-hidden="true"]');
+  await expect(mark).toBeVisible();
+  const animations = () => mark.evaluate(el => el.getAnimations({ subtree: true }).length);
+  expect(await animations()).toBeGreaterThan(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(animations).toBe(0);
+  await expect(mark).toBeVisible();
   await page.getByTestId("chat-toggle").click();
   await expect.poll(() => page.evaluate(() => window.stops)).toBe(1);
   await page.keyboard.press("c");
   await expect(input).toHaveValue("wait");
+  await expect(status).toHaveCount(0);
   await expect(page.getByTestId("chat-stop")).not.toBeVisible();
 });
 

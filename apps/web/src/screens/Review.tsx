@@ -2,7 +2,7 @@ import { DesktopUpdate } from "../ui/DesktopUpdate.tsx";
 import { macDesktop, useMacAction } from "../lib/desktop.ts";
 import { reviewChatBridge } from "../lib/browserChat.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Presentation, QueueCounts, Rating, RatingName, ReviewCard, Stats, StudyState, VisualPresentation } from "@wengu/core";
+import type { KnowledgePoint, Presentation, QueueCounts, Rating, RatingName, ReviewCard, Stats, StudyState, VisualPresentation } from "@wengu/core";
 import type { ShortcutKey } from "@wengu/runtime";
 
 import { CardFrame } from "../card/CardFrame.tsx";
@@ -84,10 +84,12 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
   const [chat, setChat] = useState<{ cardKey: number; open: boolean } | null>(null);
   const chatBridge = settings.chatEnabled && reviewChatBridge;
   const chatForCard = view.kind === "card" && chat?.cardKey === view.cardKey;
-  const chatOpen = chatForCard && chat.open && !!chatBridge;
+  const chatOpen = view.kind === "card" && !!chat?.open && !!chatBridge;
   const closeChat = useCallback(() => {
-    setChat(current => current && { ...current, open: false });
-    if (viewRef.current.kind === "card" && viewRef.current.side === "question") ctl.current?.focusType();
+    const v = viewRef.current;
+    if (v.kind !== "card") return;
+    setChat({ cardKey: v.cardKey, open: false });
+    if (v.side === "question") ctl.current?.focusType();
   }, []);
   const [helpOpen, setHelpOpen] = useState(false);
   const [ctlReady, setCtlReady] = useState(false);
@@ -118,6 +120,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
       side: "question" | "answer" = "question",
       t0?: number,
       textFallback = false,
+      keepCardKey?: number,
     ) => {
       const c = ctl.current;
       const visual = visualOf(card);
@@ -140,7 +143,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
         shownAt.current = performance.now();
         setView({
           kind: "card",
-          cardKey: ++cardKeySeq.current,
+          cardKey: keepCardKey ?? ++cardKeySeq.current,
           card,
           prepared: null,
           visual,
@@ -162,7 +165,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
       shownAt.current = performance.now();
       setView({
         kind: "card",
-        cardKey: ++cardKeySeq.current,
+        cardKey: keepCardKey ?? ++cardKeySeq.current,
         card,
         prepared,
         visual,
@@ -367,7 +370,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
     void audio.play(v.side === "question" ? v.prepared.questionAv : v.prepared.answerAv);
   }, [audio]);
 
-  const afterEdit = useCallback(async () => {
+  const afterEdit = useCallback(async (keepChat = false) => {
     const v = viewRef.current;
     setEditing(null);
     if (v.kind !== "card") return;
@@ -385,10 +388,28 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
       ...v.card,
       presentation,
       presentations,
-      knowledgePoint: { ...v.card.knowledgePoint, fields: kp.fields, tags: kp.tags },
+      knowledgePoint: { ...v.card.knowledgePoint, fields: kp.fields, tags: kp.tags, modifiedAt: kp.modifiedAt },
     };
-    await showCard(card, v.counts, "Edit", v.side, undefined, v.textFallback);
+    await showCard(card, v.counts, "Edit", v.side, undefined, v.textFallback, keepChat ? v.cardKey : undefined);
   }, [db, media, showCard, load]);
+
+  // Only an explicit click in the current review can commit a proposed replacement.
+  async function applyChatEdit(base: KnowledgePoint, fields: string[]): Promise<string | null> {
+    const v = viewRef.current;
+    if (busy.current || v.kind !== "card" || v.card.knowledgePoint !== base) return t("chat.editStale");
+    if (app.drafts.notes.has(base.id)) return t("chat.editDraft");
+    busy.current = true;
+    try {
+      const { id, guid, noteTypeId } = base;
+      await db.updateKnowledgePoint({ id, fields, expected: { guid, noteTypeId, fields: base.fields } });
+      await Promise.all([app.changed(), afterEdit(true)]);
+      return null;
+    } catch (error) {
+      return t(error instanceof Error && error.message.includes("Note changed since preview") ? "chat.editStale" : "chat.editFailed");
+    } finally {
+      busy.current = false;
+    }
+  }
 
   // ---------------------------------------------------------------------------------------- keyboard
 
@@ -700,9 +721,9 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
         </footer>
       )}
 
-      {chatBridge && chatForCard && view.kind === "card" && (
-        <ReviewChat key={view.cardKey} open={chatOpen} bridge={chatBridge} side={view.side}
-          frame={showingVisual ? null : ctl.current} onClose={closeChat} />
+      {chatBridge && (chatOpen || chatForCard) && view.kind === "card" && (
+        <ReviewChat sessionKey={view.cardKey} autoFocus={chatForCard} open={chatOpen} bridge={chatBridge} side={view.side}
+          card={view.card} onApply={applyChatEdit} frame={showingVisual ? null : ctl.current} onClose={closeChat} />
       )}
       {infoOpen && card && <CardInfo card={card} onClose={() => setInfoOpen(false)} />}
       {editing !== null && <EditNoteDialog noteId={editing} onClose={() => setEditing(null)} onSaved={() => void afterEdit()} />}

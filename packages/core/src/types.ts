@@ -507,6 +507,8 @@ export interface AddKnowledgePointInput {
 
 export interface UpdateKnowledgePointInput {
   id: Id;
+  /** Reject a replacement based on a stale note, even if two edits share a timestamp. */
+  expected?: Pick<KnowledgePoint, "guid" | "noteTypeId" | "fields">;
   /** Replacement field values in note-type field order (omit to keep). */
   fields?: string[];
   /** Replacement tag list (omit to keep). */

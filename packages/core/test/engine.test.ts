@@ -409,6 +409,18 @@ describe("browse and edit", () => {
     expect(page.rows[0]).toMatchObject({ noteTypeName: "Basic", itemCount: 1, states: ["new"], deckIds: [deck] });
   });
 
+  it("rejects a stale field replacement without overwriting a concurrent edit or its undo", async () => {
+    const engine = await openNodeEngine({ clock: new ManualClock(T0, 0) });
+    const noteTypeId = engine.createStockNoteType("basic");
+    const { id } = engine.addKnowledgePoint({ noteTypeId, deckId: engine.createDeck("Test"), fields: ["Front", "Back"] });
+    const expected = engine.getKnowledgePoint(id)!;
+    engine.updateKnowledgePoint({ id, expected, fields: ["Front", "Updated"] });
+    expect(() => engine.updateKnowledgePoint({ id, expected, fields: ["Rewrite", "Back"] })).toThrow(/changed/);
+    expect(engine.getKnowledgePoint(id)!.fields).toEqual(["Front", "Updated"]);
+    engine.undo();
+    expect(engine.getKnowledgePoint(id)!.fields).toEqual(["Front", "Back"]);
+  });
+
   it("edits fields and tags, adds items for new clozes, and undoes", async () => {
     const clock = new ManualClock(T0, 0);
     const engine = await openNodeEngine({ clock });

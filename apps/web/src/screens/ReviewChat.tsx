@@ -1,18 +1,27 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import type { KnowledgePoint, ReviewCard } from "@wengu/core";
 
 import type { FrameController } from "../card/frameController.ts";
+import { useApp } from "../lib/app.tsx";
+import { chatFields, proposedEdit, type CardEdit } from "../lib/chatFields.ts";
 import { host } from "../lib/desktop.ts";
 import { useLang, useT } from "../lib/i18n.ts";
-import { maxCardText, maxQuestion, reviewPrompt, type ChatProvider, type ChatError, type ChatTurn, type ReviewChatBridge } from "../lib/reviewChat.ts";
+import { maxCardText, maxQuestion, pendingEditText, reviewPrompt, type ChatProvider, type ChatError, type ChatSide, type ChatTurn, type ReviewChatBridge } from "../lib/reviewChat.ts";
 import { updateSettings, useSettings } from "../lib/settings.ts";
 import { useChatAgents } from "../lib/useChatAgents.ts";
+import { WaitingMark } from "../ui/BrandMark.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Select } from "../ui/Select.tsx";
 import { ChatPreferences } from "./Settings.tsx";
 import { ChatApiDialog } from "./ChatApiDialog.tsx";
+import { ChatEditPreview } from "./ChatEditPreview.tsx";
 
 type Props = {
+  sessionKey: number;
+  autoFocus: boolean;
+  card: ReviewCard;
+  onApply(base: KnowledgePoint, fields: string[]): Promise<string | null>;
   bridge: ReviewChatBridge;
   open: boolean;
   side: "question" | "answer";
@@ -26,7 +35,7 @@ const Reply = lazy<ComponentType<{ text: string }>>(() => loadMarkdown().catch((
 })));
 
 // Keep live drag updates local so the conversation and review card don't re-render on every move.
-function ChatPanel({ children, onEscape }: { children: ReactNode; onEscape?: () => void }) {
+function ChatPanel({ children, open, onEscape }: { children: ReactNode; open: boolean; onEscape(): void }) {
   const t = useT();
   const { chatWidth } = useSettings();
   const [viewport, setViewport] = useState(window.innerWidth);
@@ -51,10 +60,10 @@ function ChatPanel({ children, onEscape }: { children: ReactNode; onEscape?: () 
   const width = clamp(preview ?? chatWidth ?? initial);
   return (
     <aside className="review-chat" data-testid="review-chat" aria-label={t("review.chat")}
-      style={{ width: sideBySide ? width : undefined }}
+      style={{ width: sideBySide ? width : undefined, display: open ? undefined : "none" }}
       onKeyDown={e => {
         e.stopPropagation();
-        if (e.key === "Escape" && !e.nativeEvent.isComposing && onEscape) {
+        if (e.key === "Escape" && !e.nativeEvent.isComposing && !document.querySelector("dialog[open]")) {
           e.preventDefault();
           onEscape();
         }
@@ -93,13 +102,33 @@ function ChatPanel({ children, onEscape }: { children: ReactNode; onEscape?: () 
   );
 }
 
-/** Keyed by the current review, so a flip keeps the conversation but a new card drops it. */
-export function ReviewChat({ bridge, open, side, frame, onClose }: Props) {
+/** The panel and selected provider persist across reviews. Only the conversation is keyed to one card. */
+export function ReviewChat(props: Props) {
+  const agents = useChatAgents(props.bridge);
+  const [override, setOverride] = useState<ChatProvider>();
+  // Warm all three modules when opening the panel, not on each new card.
+  useEffect(() => {
+    if (props.open) void Promise.allSettled([loadMarkdown(), import("katex"), import("../lib/chatHighlight.ts")]);
+  }, [props.open]);
+  return (
+    <ChatPanel open={props.open} onEscape={props.onClose}>
+      <Conversation key={props.sessionKey} {...props} agents={agents} override={override} setOverride={setOverride} />
+    </ChatPanel>
+  );
+}
+
+type Turn = ChatTurn & { edit?: CardEdit };
+
+function Conversation({ bridge, open, side, frame, onClose, card, autoFocus, onApply, agents, override, setOverride }: Props & {
+  agents: ReturnType<typeof useChatAgents>;
+  override: ChatProvider | undefined;
+  setOverride(value: ChatProvider | undefined): void;
+}) {
+  const app = useApp();
   const t = useT();
   const lang = useLang();
   const settings = useSettings();
-  const { selected, options, names, apis, missingMessage, loading, refresh } = useChatAgents(bridge);
-  const [override, setOverride] = useState<ChatProvider>();
+  const { selected, options, names, apis, missingMessage, loading, refresh } = agents;
   const requested = override ?? selected;
   const source = options.find(o => o.value === requested);
   const agent = source?.value;
@@ -110,9 +139,10 @@ export function ReviewChat({ bridge, open, side, frame, onClose }: Props) {
   const [apiOpen, setApiOpen] = useState(false);
   const [attach, setAttach] = useState(true);
   const [draft, setDraft] = useState("");
-  const [threads, setThreads] = useState<Record<string, ChatTurn[]>>({});
+  const [threads, setThreads] = useState<Record<string, Turn[]>>({});
+  const [saving, setSaving] = useState(false);
   const history = (thread ? threads[thread] : undefined) ?? [];
-  const [pending, setPending] = useState<ChatTurn | null>(null);
+  const [pending, setPending] = useState<Turn | null>(null);
   const [error, setError] = useState<Exclude<ChatError, "cancelled"> | "noText" | null>(null);
   const active = useRef<ChatTurn | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -120,22 +150,17 @@ export function ReviewChat({ bridge, open, side, frame, onClose }: Props) {
   const atEnd = useRef(true);
   const withCard = attach && !!frame && settings.chatCardLimit > 0;
 
-  // Warm all three modules without blocking the panel. Subsequent imports reuse the browser's module cache.
-  useEffect(() => {
-    if (open) void Promise.allSettled([loadMarkdown(), import("katex"), import("../lib/chatHighlight.ts")]);
-  }, [open]);
-
   useLayoutEffect(() => {
-    if (!open) return;
-    if (!preferences) input.current?.focus();
-  }, [open, agent, preferences]);
+    // An already open panel must not take Space, Enter or rating keys from the next card.
+    if (open && autoFocus && !preferences) input.current?.focus();
+  }, [open, autoFocus, agent, preferences]);
 
   // The toolbar and frame can also dismiss the panel without a key event in this component.
   useEffect(() => {
     if (!open && active.current) stop();
   }, [open]);
 
-  useEffect(() => () => {
+  useLayoutEffect(() => () => {
     if (active.current) bridge.stop();
     active.current = null;
   }, [bridge]);
@@ -161,8 +186,8 @@ export function ReviewChat({ bridge, open, side, frame, onClose }: Props) {
 
   async function send(message: string) {
     const question = message.trim();
-    if (!agent || !thread || !question || active.current) return;
-    const turn = { question, answer: "" };
+    if (!agent || !thread || !question || active.current || saving) return;
+    const turn: Turn = { question, answer: "" };
     active.current = turn;
     atEnd.current = true;
     setError(null);
@@ -172,11 +197,21 @@ export function ReviewChat({ bridge, open, side, frame, onClose }: Props) {
     let frameId: number | undefined;
     let failure: ChatError | "noText" | null = null;
     try {
-      const card = withCard ? (await frame.readText(side)).trim().slice(0, Math.min(maxCardText, settings.chatCardLimit)) : "";
+      const text = withCard ? (await frame.readText(side)).trim() : "";
       if (active.current !== turn) return;
-      if (withCard && !card) failure = "noText";
+      if (withCard && !text) failure = "noText";
       else {
-        const prompt = reviewPrompt({ question, card, revealed: side === "answer", instructions: settings.chatInstructions, history, lang });
+        const attached = text.slice(0, Math.min(maxCardText, settings.chatCardLimit));
+        const base = card.knowledgePoint;
+        let fields: Partial<Record<ChatSide, number>> = {};
+        if (attached && attached === text) {
+          const noteType = app.noteType(base.noteTypeId) ?? (await app.db.getKnowledgePoint(base.id))?.noteType;
+          if (active.current !== turn) return;
+          if (noteType?.id === base.noteTypeId) fields = chatFields(noteType, card.item.ord, base.fields);
+          if (side === "question") delete fields.back;
+        }
+        const prompt = reviewPrompt({ question, card: attached, revealed: side === "answer", editable: Object.keys(fields) as ChatSide[],
+          instructions: settings.chatInstructions, history, lang });
         failure = await bridge.ask(agent, prompt, part => {
           if (active.current !== turn) return;
           turn.answer += part;
@@ -186,6 +221,10 @@ export function ReviewChat({ bridge, open, side, frame, onClose }: Props) {
             if (active.current === turn) setPending({ ...turn });
           });
         }, source.revision);
+        if (!failure && active.current === turn) {
+          const edit = proposedEdit(turn.answer, base, fields);
+          if (edit) turn.edit = edit;
+        }
       }
     } catch {
       failure = "failed";
@@ -205,10 +244,10 @@ export function ReviewChat({ bridge, open, side, frame, onClose }: Props) {
   }
 
   if (!open) return null;
-  const turns = pending ? [...history, pending] : history;
+  const turns = pending ? [...history, { ...pending, answer: pendingEditText(pending.answer) }] : history;
   const sendKey = settings.chatSendKey === "modEnter";
   return (
-    <ChatPanel onEscape={preferences || apiOpen ? undefined : onClose}>
+    <>
       <header className="chat-head">
         <h2>{t("review.chat")}</h2>
         <span className="spacer" />
@@ -244,15 +283,27 @@ export function ReviewChat({ bridge, open, side, frame, onClose }: Props) {
               const el = e.currentTarget;
               atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 36;
             }}>
-            {turns.map((turn, i) => (
-              <div key={i} className="chat-turn">
-                <p className="chat-question" dir="auto">{turn.question}</p>
-                {turn.answer ? <div className="chat-reply" dir="auto">
-                  <Suspense fallback={turn.answer}><Reply text={turn.answer} /></Suspense>
+            {turns.map((turn, i) => {
+              const { edit } = turn;
+              const message = edit?.message ?? turn.answer;
+              return (
+                <div key={i} className="chat-turn">
+                  <p className="chat-question" dir="auto">{turn.question}</p>
+                  {message && <div className="chat-reply" dir="auto">
+                    <Suspense fallback={message}><Reply text={message} /></Suspense>
+                  </div>}
+                  {edit ? <ChatEditPreview edit={edit} current={card.knowledgePoint} disabled={!!pending || saving || !frame}
+                    onApply={async fields => {
+                      setSaving(true);
+                      try { return await onApply(edit.base, fields); }
+                      finally { setSaving(false); }
+                    }} /> : !message && <p className="chat-wait" role="status">
+                    <WaitingMark />
+                    {t("chat.wait", { name: names[agent] })}
+                  </p>}
                 </div>
-                  : <p className="chat-wait" role="status">{t("chat.wait", { name: names[agent] })}</p>}
-              </div>
-            ))}
+              );
+            })}
           </div>
           <div className="chat-compose">
             {!turns.length && !error && withCard && !draft && (
@@ -289,7 +340,7 @@ export function ReviewChat({ bridge, open, side, frame, onClose }: Props) {
                   data-testid="chat-agent" disabled={!!pending} onChange={value => { setOverride(value); setError(null); atEnd.current = true; }} />
                 {pending
                   ? <button type="button" data-testid="chat-stop" className="chat-send" aria-label={t("chat.stop")} title={t("chat.stop")} onClick={stop}><span /></button>
-                  : <button type="button" data-testid="chat-send" className="chat-send" aria-label={t("chat.send")} title={t("chat.send")} disabled={!draft.trim()} onClick={() => void send(draft)}><Icon name="arrowUp" /></button>}
+                  : <button type="button" data-testid="chat-send" className="chat-send" aria-label={t("chat.send")} title={t("chat.send")} disabled={!draft.trim() || saving} onClick={() => void send(draft)}><Icon name="arrowUp" /></button>}
               </div>
             </div>
           </div>
@@ -309,6 +360,6 @@ export function ReviewChat({ bridge, open, side, frame, onClose }: Props) {
           <ChatPreferences bridge={bridge} onApiChange={() => setOverride(undefined)} />
         </Dialog>
       )}
-    </ChatPanel>
+    </>
   );
 }

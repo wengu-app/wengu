@@ -144,6 +144,56 @@ test("web review keeps the key across reload and tab closure, sends only the que
   expect(calls).toHaveLength(2);
 });
 
+test("web review applies a streamed API edit to the question without sending or changing the answer", async ({ page, context }) => {
+  const calls: Request[] = [];
+  await context.route("https://**/*", async route => {
+    const req = route.request();
+    if (req.url() !== "https://example.test/v1/chat/completions") return route.abort();
+    const headers = {
+      "access-control-allow-origin": "*",
+      "access-control-allow-methods": "POST, OPTIONS",
+      "access-control-allow-headers": "content-type, authorization",
+    };
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    calls.push(req);
+    const chunks = ["```wengu-fr", "ont\nWhat is 1 < 2?\n```"];
+    const body = chunks.map(content => "data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\n\n").join("");
+    await route.fulfill({ headers, contentType: "text/event-stream", body: body + "data: [DONE]\n\n" });
+  });
+  await openApp(page);
+  await expect(page.getByTestId("welcome")).toBeVisible();
+  await page.evaluate(async () => {
+    const db = window.__wenguDb!;
+    const deckId = await db.createDeck("Practice");
+    const noteTypeId = await db.createStockNoteType("basic");
+    await db.addKnowledgePoint({ deckId, noteTypeId, fields: ["Compare 1 and 2", "HiddenAnswerMarker"] });
+    location.hash = "#/settings";
+  });
+  await page.getByTestId("chat-api-manage").click();
+  await pick(page.getByTestId("api-provider"), "OpenAI compatible");
+  await page.getByTestId("api-base-url").fill("https://example.test/v1");
+  await page.getByTestId("api-key").fill(randomUUID());
+  await page.getByTestId("api-model").fill("practice-model");
+  await page.getByTestId("api-save").click();
+  await expect(page.getByTestId("chat-default")).toContainText("practice-model");
+  await page.goto("./#/review");
+  await waitSide(page, "question");
+  await page.keyboard.press("c");
+  const input = page.getByTestId("chat-input");
+  await input.fill("Rewrite the question");
+  await input.press("Enter");
+  await page.getByTestId("chat-edit-apply").click();
+  await expect(page.getByTestId("chat-edit-applied")).toBeVisible();
+  await waitSide(page, "question");
+  await input.fill("Explain that");
+  await input.press("Enter");
+  await expect.poll(() => calls.length).toBe(2);
+  expect(calls[1]!.postData()).toContain("What is 1 < 2?");
+  for (const req of calls) expect(req.postData()).not.toMatch(/HiddenAnswerMarker|wengu-back/);
+  expect(await page.evaluate(async () => (await window.__wenguDb!.study(null)).card!.knowledgePoint.fields))
+    .toEqual(["What is 1 &lt; 2?", "HiddenAnswerMarker"]);
+});
+
 test("a saved compatible key cannot be reused at another endpoint after reload", async ({ page, context }) => {
   await context.route("https://**/*", route => route.abort());
   await openApp(page);

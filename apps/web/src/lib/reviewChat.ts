@@ -58,16 +58,52 @@ export function validateApiConfig(input: ChatApiConfig): ChatApiConfig {
   return { provider, model, key };
 }
 
+export type ChatSide = "front" | "back";
 export type ChatTurn = { question: string; answer: string };
 export const maxCardText = 24_000;
 export const maxQuestion = 4_000;
 export const maxPrompt = 64_000;
+
+const editFence = { front: "```wengu-front", back: "```wengu-back" };
+const fence = /^[ \t]*(?:```|~~~)/m;
+
+// Only plain prose may precede an edit. Never interpret examples inside another code fence.
+export function pendingEditText(text: string): string {
+  const start = text.search(fence);
+  if (start < 0) return text;
+  const tail = text.slice(start);
+  return Object.values(editFence).some(tag => tag.startsWith(tail) || tail.startsWith(tag))
+    ? text.slice(0, start).trimEnd() : text;
+}
+
+/** Parse a finished reply atomically. The reviewer still checks which sides were attached and editable. */
+export function parseChatEdit(text: string) {
+  const message = pendingEditText(text);
+  if (message === text) return null;
+  const fields: Partial<Record<ChatSide, string>> = {};
+  const lines = text.slice(message.length).trim().split(/\r?\n/);
+  for (let i = 0; i < lines.length;) {
+    const tag = lines[i++]!.trimEnd();
+    const side = tag === editFence.front ? "front" : tag === editFence.back ? "back" : null;
+    if (!side || fields[side]) return null;
+    const start = i;
+    while (i < lines.length && !fence.test(lines[i]!)) i++;
+    if (lines[i]?.trimEnd() !== "```") return null;
+    const value = lines.slice(start, i).join("\n").trim();
+    if (!value) return null;
+    fields[side] = value;
+    i++;
+    while (i < lines.length && !lines[i]!.trim()) i++;
+  }
+  return { message, fields };
+}
 
 /** Keep Wengu's role and the learner's preferences separate from untrusted card text. */
 export function reviewPrompt(input: {
   question: string;
   card: string;
   revealed: boolean;
+  editable?: readonly ChatSide[];
   history: ChatTurn[];
   instructions: string;
   lang: "en" | "zh";
@@ -88,6 +124,17 @@ export function reviewPrompt(input: {
       : input.revealed ? "The learner has revealed the answer. Help explain the reasoning or correct a misunderstanding."
         : "The answer is still hidden. Give a hint without spoiling the answer unless explicitly asked.",
   ];
+  const editable = input.editable?.filter(side => side === "front" || input.revealed);
+  if (input.card.trim() && editable?.length) {
+    const labels = zh ? { front: "完整的新题面", back: "完整的新答案" } : { front: "Full new question", back: "Full new answer" };
+    context.push(
+      zh ? "仅当用户明确要求修改当前卡片或继续调整改稿时，给出可应用的修改建议。温故会显示预览，用户点击应用后才会保存。不要声称已经修改。"
+        : "Only when explicitly asked to edit this card or revise a proposed edit, suggest a replacement. Wengu previews it and saves only when the learner clicks Apply. Never claim it is already saved.",
+      zh ? "回复末尾严格按以下格式输出，只包含要改的部分，每部分一块。将占位文字替换为完整的纯文本，不用 HTML 或 Markdown。可在块前简短说明。"
+        : "End the reply with one block per changed side using only the formats below. Replace the placeholders with complete plain text without HTML or Markdown. A brief explanation may precede the blocks.",
+      ...editable.map(side => [editFence[side], labels[side], "```"].join("\n")),
+    );
+  }
   const instructions = [
     ...context,
     input.instructions.trim().slice(0, 2000),
@@ -97,7 +144,9 @@ export function reviewPrompt(input: {
   const turns: string[] = [];
   let remaining = maxPrompt - instructions.length - card.length - last.length;
   for (let i = input.history.length - 1; i >= 0; i--) {
-    const turn = (zh ? "之前的对话：" : "Previous turn: ") + JSON.stringify(input.history[i]) + "\n";
+    // Keep any local edit state (including original fields) out of subsequent prompts.
+    const { question, answer } = input.history[i]!;
+    const turn = (zh ? "之前的对话：" : "Previous turn: ") + JSON.stringify({ question, answer }) + "\n";
     if (turn.length > remaining) break;
     turns.unshift(turn);
     remaining -= turn.length;
