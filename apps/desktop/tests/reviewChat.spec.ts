@@ -18,7 +18,7 @@ const prompt = fs.readFileSync(0, "utf8");
 fs.appendFileSync(__dirname + "/prompts.jsonl", JSON.stringify(prompt) + "\\n");
 if (prompt.includes("keep-waiting")) setInterval(() => {}, 1000);
 else {
-  const text = prompt.includes("follow-up") ? "Second reply" : "First reply";
+  const text = prompt.includes("follow-up") ? "Second reply" : "First reply\\n\\n~~~python\\nif x < 2:\\n    print(x)\\n~~~";
   console.log(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text } }));
 }
 `, { mode: 0o700 });
@@ -50,6 +50,11 @@ else {
     expect(prompts()).toEqual([]);
     await page.keyboard.press("Enter");
     await expect(chat).toContainText("First reply");
+    await expect(chat.locator(".hljs-keyword")).toHaveText("if");
+    await chat.getByRole("button", { name: "Copy code" }).click();
+    await expect(chat.getByRole("button", { name: "Copied" })).toBeVisible();
+    await input.press("Control+v");
+    await expect(input).toHaveValue("if x < 2:\n    print(x)\n");
     await expect(stop).not.toBeVisible();
     await waitSide(page, "question");
     expect(prompts()).toHaveLength(1);

@@ -1,8 +1,11 @@
 // CACHE and FILES are generated from the built files. A new version waits until
 // all old clients close. Never cache API requests, credentials or collection data.
 const urls = FILES.map(file => new URL(file, self.registration.scope).href);
+// Only cache chat renderers after the page imports them. Keep their exact build URLs in the manifest.
+const onDemand = new Set(urls.filter(url => /\/assets\/(?:ChatMarkdown|chatHighlight|katex)-[^/]+\.(?:css|js)$/.test(url)));
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(urls.map(url => new Request(url, {cache:"reload"})))));
+  const startup = urls.filter(url => !onDemand.has(url));
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(startup.map(url => new Request(url, {cache:"reload"})))));
 });
 self.addEventListener("activate", event => {
   event.waitUntil((async () => {
@@ -33,6 +36,18 @@ self.addEventListener("fetch", event => {
     return;
   }
   if (urls.includes(url.href)) {
-    event.respondWith(caches.open(CACHE).then(async cache => (await cache.match(url.href)) || fetch(event.request)));
+    event.respondWith(caches.open(CACHE).then(async cache => {
+      const cached = await cache.match(url.href);
+      if (cached) return cached;
+      const response = await fetch(event.request);
+      // A missing asset can return an HTML app shell. Never persist it in place of a renderer.
+      if (onDemand.has(event.request.url) && response.status === 200 && !response.redirected) {
+        const type = response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
+        if (url.pathname.endsWith(".css") ? type === "text/css" : type === "text/javascript" || type === "application/javascript") {
+          event.waitUntil(cache.put(url.href, response.clone()).catch(() => {}));
+        }
+      }
+      return response;
+    }));
   }
 });

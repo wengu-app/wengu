@@ -20,7 +20,8 @@ type Props = {
   onClose(): void;
 };
 
-const Reply = lazy<ComponentType<{ text: string }>>(() => import("./ChatMarkdown.tsx").catch(() => ({
+const loadMarkdown = () => import("./ChatMarkdown.tsx");
+const Reply = lazy<ComponentType<{ text: string }>>(() => loadMarkdown().catch(() => ({
   default: ({ text }) => <>{text}</>,
 })));
 
@@ -118,6 +119,11 @@ export function ReviewChat({ bridge, open, side, frame, onClose }: Props) {
   const log = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   const withCard = attach && !!frame && settings.chatCardLimit > 0;
+
+  // Warm all three modules without blocking the panel. Subsequent imports reuse the browser's module cache.
+  useEffect(() => {
+    if (open) void Promise.allSettled([loadMarkdown(), import("katex"), import("../lib/chatHighlight.ts")]);
+  }, [open]);
 
   useLayoutEffect(() => {
     if (!open) return;

@@ -42,6 +42,19 @@ async function fixture(page: Page, installed: ChatAgent[] = ["codex", "agy"]) {
             delta("Start here\n" + "Next step\n".repeat(100));
             return null;
           }
+          if (prompt.endsWith("code samples")) {
+            delta("```python\ndef small(x):\n    ret");
+            await new Promise<void>(resolve => window.addEventListener("finish-code", () => resolve(), { once: true }));
+            delta("urn x < 2 and x > 0\n```\n\n");
+            const samples = {
+              cpp: "int x = 1;", java: "class Example {}", js: "const n = 1;", ts: "let n: number = 2;",
+              sql: "SELECT 1;", go: "package main", rust: "fn main() {}", bash: 'echo "$HOME"',
+              json: '{"ok": true}', css: "p { color: red; }", html: '<img src=x onerror="bad()">',
+              unknown: "<script>bad()</script>", "": "const n = 1;", math: "x^2",
+            };
+            delta(Object.entries(samples).map(([lang, code]) => "```" + lang + "\n" + code + "\n```").join("\n\n"));
+            return null;
+          }
           if (prompt.endsWith("extended syntax")) {
             delta([
               "## Steps", "> [Reference](https://example.org) and [unsafe](javascript:alert(1))",
@@ -85,6 +98,56 @@ async function fixture(page: Page, installed: ChatAgent[] = ["codex", "agy"]) {
     for (const front of ["First card", "Second card"]) await db.addKnowledgePoint({ deckId, noteTypeId, fields: [front, "Back"] });
   });
 }
+
+test("review chat: opening the panel loads all renderers once and caches them for offline reuse", async ({ page, context }) => {
+  const assets = /\/assets\/(ChatMarkdown|chatHighlight|katex)-/;
+  const requests: string[] = [];
+  context.on("request", request => {
+    if (assets.test(request.url())) requests.push(request.url());
+  });
+  const cached = async () => {
+    const paths = await page.evaluate(async () => {
+      const cache = await caches.open((await caches.keys()).find(key => key.startsWith("wengu:"))!);
+      return (await cache.keys()).map(request => new URL(request.url).pathname);
+    });
+    return paths.filter(path => assets.test(path)).map(path => path.replace(/.*\/(\w+)-[^.]+/, "$1")).sort();
+  };
+  await fixture(page);
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await page.goto("./#/review");
+  await waitSide(page, "question");
+  expect(requests).toEqual([]);
+  expect(await cached()).toEqual([]);
+
+  await page.keyboard.press("c");
+  const input = page.getByTestId("chat-input");
+  await expect(input).toBeFocused();
+  const renderers = ["ChatMarkdown.css", "ChatMarkdown.js", "chatHighlight.js", "katex.js"];
+  await expect.poll(cached).toEqual(renderers);
+  expect(await page.evaluate(() => window.requests)).toEqual([]);
+  const count = requests.length;
+  await input.press("Escape");
+  await expect(input).toBeHidden();
+  await page.getByTestId("chat-toggle").click();
+  await expect(input).toBeFocused();
+
+  async function ask(message: string) {
+    await input.fill(message);
+    await input.press("Enter");
+  }
+  await ask("plain");
+  await expect(page.locator(".chat-reply strong")).toBeVisible();
+  expect(requests).toHaveLength(count);
+
+  await context.setOffline(true);
+  await page.reload();
+  await waitSide(page, "question");
+  await page.keyboard.press("c");
+  await ask("code samples");
+  await expect(page.locator(".hljs-keyword").first()).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("finish-code")));
+  await expect(page.locator("math msup")).toBeVisible();
+});
 
 test("review chat: preferences, context limit, provider isolation and keyboard handling", async ({ page }) => {
   await fixture(page);
@@ -289,6 +352,36 @@ test("review chat: links, tasks and wide math stay within the reply", async ({ p
   await expect(reply.locator("blockquote a")).toHaveAttribute("rel", /noreferrer/);
   expect(await reply.locator(".chat-table").evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
   expect(await page.getByRole("log").evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});
+
+test("review chat: streamed code highlights known languages and copies the exact source", async ({ page }) => {
+  await fixture(page);
+  await page.goto("./#/review");
+  await waitSide(page, "question");
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { async writeText(text: string) { document.body.dataset.copied = text; } },
+    });
+  });
+  await page.keyboard.press("c");
+  const input = page.getByTestId("chat-input");
+  await input.fill("code samples");
+  await input.press("Enter");
+  const reply = page.locator(".chat-reply");
+  const blocks = reply.locator(".chat-code");
+  const python = blocks.first();
+  await expect(python.locator("pre code")).toContainText("ret");
+  await page.evaluate(() => window.dispatchEvent(new Event("finish-code")));
+  await expect(python.locator(".chat-code-head")).toContainText(/python/i);
+  await expect(python.locator(".hljs-keyword")).toContainText(["return"]);
+  const highlight = page.locator("pre code [class^=hljs-]");
+  await expect(blocks.filter({ has: highlight })).toHaveCount(12);
+  await expect(blocks.filter({ hasNot: highlight }).locator("code")).toHaveText(["<script>bad()</script>", "const n = 1;"]);
+  await expect(reply.locator("img, script, [onerror]")).toHaveCount(0);
+  await expect(reply.locator("math msup")).toHaveCount(1);
+  await python.getByRole("button", { name: /copy/i }).click();
+  await expect(python.getByRole("button", { name: /copied/i })).toBeVisible();
+  expect(await page.evaluate(() => document.body.dataset.copied)).toBe("def small(x):\n    return x < 2 and x > 0\n");
 });
 
 test("review in a browser: card info is on demand and chat offers API keys only", async ({ page }) => {
