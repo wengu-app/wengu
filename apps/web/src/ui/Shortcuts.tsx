@@ -1,5 +1,7 @@
 import { macDesktop } from "../lib/desktop.ts";
+import { reviewChatBridge } from "../lib/browserChat.ts";
 import { useT, type MessageKey } from "../lib/i18n.ts";
+import { useSettings } from "../lib/settings.ts";
 import { Dialog } from "./Dialog.tsx";
 
 const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
@@ -20,7 +22,7 @@ const review: Row[] = [
   [["-"], "keys.bury"],
   [[modKey("1–7")], "keys.flag"],
   [["R", "F5"], "keys.replay"],
-  [["I"], "keys.why"],
+  [["I"], "review.info"],
 ];
 const library: Row[] = [
   [macDesktop ? ["A", "⌘N"] : ["A"], "nav.make"],
@@ -43,6 +45,8 @@ export function ShortcutsDialog({ open, onClose, reviewing = false }: {
   open: boolean; onClose(): void; reviewing?: boolean;
 }) {
   const t = useT();
+  const { chatEnabled } = useSettings();
+  const reviewRows: Row[] = chatEnabled && reviewChatBridge ? [...review, [["C"], "review.chat"]] : review;
   const group = (rows: Row[]) => (
     <dl className="keys">
       {rows.map(([keys, label]) => (
@@ -55,7 +59,7 @@ export function ShortcutsDialog({ open, onClose, reviewing = false }: {
   );
   return (
     <Dialog open={open} title={t("keys.title")} onClose={onClose} width="md">
-      {group([...(reviewing ? review : library), [["Esc"], "keys.exit"], [["?"], "keys.help"]])}
+      {group([...(reviewing ? reviewRows : library), [["Esc"], "keys.exit"], [["?"], "keys.help"]])}
       {macDesktop && group([
         [["⌘,"], "nav.settings"],
         ...(!reviewing ? [

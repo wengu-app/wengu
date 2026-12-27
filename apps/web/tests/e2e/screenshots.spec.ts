@@ -35,10 +35,10 @@ for (const theme of ["light", "dark"] as const) {
     await shot("04-review-question");
     await reveal(page);
     await page.keyboard.press("i");
-    await expect(page.getByTestId("why-panel")).toBeVisible();
+    await expect(page.getByTestId("card-info")).toBeVisible();
     await page.waitForTimeout(300);
-    await shot("05-review-answer-why");
-    await page.keyboard.press("i");
+    await shot("05-review-answer-info");
+    await page.keyboard.press("Escape");
 
     // a math card in Wengu mode
     await openNote(page, "Euler");

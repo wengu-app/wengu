@@ -10,3 +10,5 @@
   Content-Security-Policy: frame-ancestors 'none'
 /assets/*.js
   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' blob: data:; worker-src 'self' blob:
+/chat/*.js
+  Content-Security-Policy: default-src 'none'; connect-src https: http://localhost:* http://127.0.0.1:*

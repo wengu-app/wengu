@@ -44,6 +44,7 @@ export type HostToFrame =
   | { t: "theme"; theme: FrameTheme }
   | { t: "mathjax"; code: string }
   | { t: "clear" }
+  | { t: "readText"; id: number; seq: number; side: "question" | "answer" }
   | { t: "focusType" };
 
 export interface FrameKey {
@@ -59,6 +60,7 @@ export type FrameToHost =
   | { t: "ready" }
   /** Painted (after typesetting). */
   | { t: "shown"; seq: number; side: "question" | "answer" }
+  | { t: "cardText"; id: number; seq: number; text: string }
   | { t: "requestReveal"; seq: number }
   | { t: "key"; ev: FrameKey; inInput: boolean }
   | { t: "play"; side: "q" | "a"; index: number }

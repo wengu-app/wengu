@@ -77,6 +77,15 @@ test("official accounts sync across devices and keep separate offline collection
     await enter(phone, "Ada@example.invalid", true);
     await expect(phone.getByTestId("sync-token")).toHaveCount(0);
     await expect(phone.getByTestId("welcome-create-deck")).toBeVisible();
+    // A review key belongs to one local profile, even when other collection data syncs.
+    await phone.locator('a[href="#/settings"]').click();
+    await phone.getByTestId("chat-api-manage").click();
+    await expect(phone.getByTestId("api-key")).toHaveAccessibleDescription(/浏览器本地.*不会上传到温故云端.*所选服务商/);
+    await phone.getByTestId("api-key").fill(randomUUID());
+    await phone.getByTestId("api-model").fill("phone-model");
+    await phone.getByTestId("api-save").click();
+    await expect(phone.getByTestId("chat-default")).toContainText("phone-model");
+    await phone.getByTestId("page-back").click();
     const stream = laptop.waitForResponse(r => r.url().endsWith("/api/v1/events") && r.status() === 200);
     await enter(laptop, "ada@example.invalid");
     expect((await stream).headers()["content-type"]).toBe("text/event-stream");
@@ -98,14 +107,21 @@ test("official accounts sync across devices and keep separate offline collection
     await laptop.context().setOffline(true);
     await laptop.reload();
     await expect(laptop.getByTestId("deck-row")).toContainText("物理");
+    await laptop.locator('a[href="#/settings"]').click();
+    await expect(laptop.getByTestId("chat-api-manage")).toBeEnabled();
+    await expect(laptop.getByTestId("chat-default")).toHaveCount(0);
     await enter(phone, "Grace@example.invalid", true);
     await expect(phone.getByTestId("welcome-create-deck")).toBeVisible();
     await expect(phone.getByTestId("deck-row")).toHaveCount(0);
     await phone.locator('a[href="#/settings"]').click();
+    await expect(phone.getByTestId("chat-api-manage")).toBeEnabled();
+    await expect(phone.getByTestId("chat-default")).toHaveCount(0);
     await phone.getByTestId("sign-out").click();
     await expect(phone.locator("input[name=password]")).toBeVisible();
     await enter(phone, "Ada@example.invalid");
     await expect(phone.getByTestId("deck-row")).toContainText("物理");
+    await phone.locator('a[href="#/settings"]').click();
+    await expect(phone.getByTestId("chat-default")).toContainText("phone-model");
   } finally {
     await phone.close();
     await laptop.close();

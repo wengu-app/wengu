@@ -9,7 +9,7 @@
  *   WENGU_DEVTOOLS=1      allow DevTools in a packaged build.
  *   WENGU_DEBUG=1, WENGU_TIMING=1   log IPC/permission/download decisions, or startup timing, to stdout.
  */
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell, type IpcMainEvent, type MenuItemConstructorOptions } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, safeStorage, session, shell, type IpcMainEvent, type MenuItemConstructorOptions } from "electron";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -18,6 +18,10 @@ import { APP_ORIGIN, APP_URL, handleAppScheme, registerSchemePrivileges } from "
 import { syncRequest, watchRevisions, type Connection, type SyncRequest } from "../../web/src/lib/syncTransport.ts";
 import { accountCookie, accountRequest } from "./account.ts";
 import type { AccountRequest } from "../../web/src/lib/syncTransport.ts";
+import { chatAgents, chatErrors, isChatApi, maxPrompt, type ChatApiConfig, type ChatProvider, type ChatPrompt, type ChatError } from "../../web/src/lib/reviewChat.ts";
+import { listReviewAgents, runReviewAgent } from "./reviewAgent.ts";
+import { runReviewApi } from "../../web/src/lib/reviewApi.ts";
+import { ReviewApiStore } from "./reviewApiStore.ts";
 import { AgentBridge } from "./agentBridge.ts";
 import type { AgentAnswer, AgentCall, AgentReply } from "../../web/src/agent/tools.ts";
 import { macAvailability, macMenu } from "./macMenu.ts";
@@ -205,6 +209,60 @@ function main(): void {
       if (fromApp(e)) e.sender.send("wengu:revision", id, rev);
     }, accountCookie(config.space)) : undefined;
   });
+  // Review chat never grants an external process access to the collection.
+  let chat: { id: number; controller: AbortController } | undefined;
+  const stopChat = () => {
+    chat?.controller.abort();
+    chat = undefined;
+  };
+  const apiStore = new ReviewApiStore(app.getPath("userData"), safeStorage);
+  ipcMain.handle("wengu:chat-list", async (e) => {
+    if (!fromApp(e)) return { agents: [], apis: [] };
+    return { agents: await listReviewAgents(), apis: apiStore.list() };
+  });
+  ipcMain.handle("wengu:chat-configure", (e, action: string, value: ChatApiConfig | string) => {
+    if (!fromApp(e)) return "apiRequest";
+    try {
+      if (action === "save" && typeof value === "object") apiStore.save(value);
+      else if (action === "remove" && isChatApi(value)) apiStore.remove(value);
+      else return "apiRequest";
+      return null;
+    } catch (error) {
+      return ["apiKey", "apiModel", "apiUrl", "apiRequest"].find(code => error instanceof Error && error.message === code) ?? "apiStorage";
+    }
+  });
+  ipcMain.on("wengu:chat-stop", (e, id: number) => {
+    if (fromApp(e) && chat?.id === id) stopChat();
+  });
+  ipcMain.handle("wengu:chat-ask", async (e, id: number, agent: ChatProvider, prompt: ChatPrompt, revision?: string): Promise<ChatError | { reply: string }> => {
+    if (!fromApp(e) || !Number.isSafeInteger(id) || typeof agent !== "string" || !(isChatApi(agent) || Object.hasOwn(chatAgents, agent)) ||
+        typeof prompt?.instructions !== "string" || typeof prompt.input !== "string" || !prompt.input.trim() ||
+        prompt.instructions.length + prompt.input.length > maxPrompt) return "failed";
+    stopChat();
+    const controller = new AbortController();
+    chat = { id, controller };
+    try {
+      let reply = "";
+      const onDelta = (part: string) => {
+        reply += part;
+        if (chat?.controller === controller && fromApp(e)) e.sender.send("wengu:chat-delta", id, part);
+      };
+      if (isChatApi(agent)) {
+        const config = apiStore.get(agent);
+        if (!config || config.revision !== revision) return "apiChanged";
+        await runReviewApi(config, prompt, controller.signal, onDelta);
+      } else {
+        await runReviewAgent(agent, prompt.instructions + "\n\n" + prompt.input, controller.signal, onDelta);
+      }
+      return chat?.controller === controller && fromApp(e) ? { reply } : "cancelled";
+    } catch (error) {
+      return chatErrors.find(code => error instanceof Error && error.message === code) ?? "failed";
+    } finally {
+      if (chat?.controller === controller) chat = undefined;
+    }
+  });
+  app.on("will-quit", stopChat);
+
   // ----------------------------------------------------------------------------------------- agent access (MCP)
 
   let nextCall = 1;
@@ -428,6 +486,7 @@ function main(): void {
     const wc = win.webContents;
     wc.on("did-start-navigation", (details) => {
       if (details.isMainFrame && !details.isSameDocument) {
+        stopChat();
         stopWatch?.();
         rendererReady = false;
         menuState.blocked = true;
@@ -436,6 +495,7 @@ function main(): void {
       }
     });
     wc.on("render-process-gone", () => {
+      stopChat();
       stopWatch?.();
       rendererReady = false;
       refreshMenu();
@@ -449,6 +509,7 @@ function main(): void {
       if (process.env.WENGU_TIMING === "1") console.log(`[wengu] ready-to-show ${Date.now() - t0} ms after main start`);
     });
     win.on("closed", () => {
+      stopChat();
       stopWatch?.();
       win = null;
       rendererReady = false;

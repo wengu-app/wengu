@@ -3,6 +3,7 @@
  * wrapped so a blocked or full storage never breaks the app; it then falls back to defaults for this session.
  */
 import { useSyncExternalStore } from "react";
+import { maxCardText, type ChatProvider } from "./reviewChat.ts";
 
 export type ThemePref = "system" | "light" | "dark";
 export type LangPref = "system" | "zh" | "en";
@@ -19,8 +20,13 @@ export interface Settings {
   showIntervals: boolean;
   /** Collapsed decks in the deck list (id as string). */
   collapsedDecks: Record<string, boolean>;
-  /** Show the "why" panel next to the card when the answer is shown. */
-  whyOpen: boolean;
+  /** Review chat is outbound, independent of the collection's incoming MCP permissions. */
+  chatEnabled: boolean;
+  chatWidth: number | null;
+  chatAgent: ChatProvider | null;
+  chatCardLimit: number;
+  chatInstructions: string;
+  chatSendKey: "enter" | "modEnter";
   /** Desktop: local agents may read and write the collection through MCP. */
   agentAccess: boolean;
   /** Desktop: notes an agent adds wait for the user's review ("ask") or go straight into study ("auto"). */
@@ -36,7 +42,12 @@ export const DEFAULT_SETTINGS: Settings = {
   autoplay: true,
   showIntervals: true,
   collapsedDecks: {},
-  whyOpen: false,
+  chatEnabled: true,
+  chatWidth: null,
+  chatAgent: null,
+  chatCardLimit: maxCardText,
+  chatInstructions: "",
+  chatSendKey: "enter",
   agentAccess: false,
   agentReview: "ask",
 };

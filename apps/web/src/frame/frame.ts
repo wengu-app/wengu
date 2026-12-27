@@ -9,6 +9,7 @@
  *
  * The frame stays alive across cards (like Anki's reviewer webview), so media and MathJax are loaded once.
  */
+import { maxCardText } from "../lib/reviewChat.ts";
 import { replaceMediaReferences } from "@wengu/core";
 import { decideCardLayout, extractSideMetrics, type CardLayout } from "./layout.ts";
 import type { FrameKey, FrameTheme, FrameToHost, HostToFrame, ShowCard } from "./protocol.ts";
@@ -423,6 +424,13 @@ function handle(m: HostToFrame): void {
       clearMath(qa);
       qa.replaceChildren();
       stash.replaceChildren();
+      break;
+    case "readText":
+      // Only the rendered side. The off-screen answer stash and the note fields stay private.
+      if (current?.seq === m.seq && m.side === (revealed ? "answer" : "question")) {
+        const text = qa.checkVisibility({ visibilityProperty: true }) ? qa.innerText : "";
+        send({ t: "cardText", seq: m.seq, id: m.id, text: text.slice(0, maxCardText) });
+      }
       break;
     case "focusType":
       qa.querySelector<HTMLInputElement>("#typeans")?.focus();

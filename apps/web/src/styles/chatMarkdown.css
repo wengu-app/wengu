@@ -1,0 +1,36 @@
+.chat-prose { white-space: normal; line-height: 1.65; }
+.chat-prose :where(h1, h2, h3, h4, h5, h6, ul, ol, blockquote, pre, hr) { margin: 0; }
+.chat-prose > * + *, .chat-prose blockquote > * + *, .chat-prose li > * + p { margin-block-start: 0.75em; }
+.chat-prose :is(h1, h2, h3, h4, h5, h6) { font-size: 1em; font-weight: 600; line-height: 1.45; }
+.chat-prose :is(h1, h2) { font-size: 1.14em; }
+.chat-prose > * + :is(h1, h2, h3, h4, h5, h6) { margin-block-start: 1.15em; }
+.chat-prose :is(ul, ol) { padding-inline-start: 1.45em; }
+.chat-prose li + li, .chat-prose li > :is(ul, ol) { margin-block-start: 0.25em; }
+.chat-prose li::marker { color: var(--c-muted); }
+.chat-prose .task-list-item { list-style: none; }
+.chat-prose .task-list-item-checkbox { margin: 0 0.55em 0 -1.45em; vertical-align: middle; }
+.chat-prose a { color: var(--c-accent); }
+.chat-prose hr { border: 0; border-block-start: 1px solid var(--c-line); }
+.chat-prose blockquote { padding-inline-start: var(--space-3); border-inline-start: 3px solid var(--c-line-strong); color: var(--c-muted); }
+.chat-prose code { font: 0.91em/1.55 var(--font-mono); }
+.chat-prose :not(pre) > code {
+  padding: 0.08em 0.28em; border-radius: 4px; background: var(--c-sunken);
+  white-space: break-spaces; font-weight: inherit;
+}
+.chat-prose pre {
+  white-space: pre; overflow-x: auto; padding: var(--space-3); border-radius: var(--r-md);
+  background: var(--c-surface); border: 1px solid var(--c-line); tab-size: 4;
+}
+.chat-table, .chat-equation { overflow-x: auto; overscroll-behavior-inline: contain; }
+.chat-table { border: 1px solid var(--c-line); border-radius: var(--r-md); }
+.chat-table table { width: 100%; border-collapse: collapse; font-size: var(--ui); line-height: 1.55; }
+.chat-table :is(th, td) { min-width: 5em; text-align: start; vertical-align: top; padding: 0.5em 0.65em; }
+.chat-table th { font-weight: 600; background: var(--c-sunken); }
+.chat-table td { border-block-start: 1px solid var(--c-line); }
+.chat-table :is(th, td) + :is(th, td) { border-inline-start: 1px solid var(--c-line); }
+.chat-prose .katex { font-size: 1.1em; }
+.chat-prose :not(.chat-equation) > .katex {
+  display: inline-block; max-width: 100%; vertical-align: middle; overflow-x: auto;
+}
+.chat-equation { padding-block: 0.35em; text-align: center; }
+.chat-equation .katex { display: block; min-width: max-content; font-size: 1.22em; }

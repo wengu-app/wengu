@@ -1,5 +1,6 @@
 import { DesktopUpdate } from "../ui/DesktopUpdate.tsx";
 import { macDesktop, useMacAction } from "../lib/desktop.ts";
+import { reviewChatBridge } from "../lib/browserChat.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Presentation, QueueCounts, Rating, RatingName, ReviewCard, Stats, StudyState, VisualPresentation } from "@wengu/core";
 import type { ShortcutKey } from "@wengu/runtime";
@@ -22,7 +23,8 @@ import { Icon } from "../ui/Icon.tsx";
 import { Menu } from "../ui/Menu.tsx";
 import { dueOf, visibleRoots } from "./Decks.tsx";
 import { EditNoteDialog } from "./Editor.tsx";
-import { WhyPanel } from "./WhyPanel.tsx";
+import { CardInfo } from "./CardInfo.tsx";
+import { ReviewChat } from "./ReviewChat.tsx";
 
 const RATINGS: { rating: Rating; name: RatingName; key: MessageKey }[] = [
   { rating: 1, name: "again", key: "review.again" },
@@ -78,6 +80,15 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
   const [view, setView] = useState<View>({ kind: "loading" });
   const [answered, setAnswered] = useState(0);
   const [editing, setEditing] = useState<number | null>(null);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [chat, setChat] = useState<{ cardKey: number; open: boolean } | null>(null);
+  const chatBridge = settings.chatEnabled && reviewChatBridge;
+  const chatForCard = view.kind === "card" && chat?.cardKey === view.cardKey;
+  const chatOpen = chatForCard && chat.open && !!chatBridge;
+  const closeChat = useCallback(() => {
+    setChat(current => current && { ...current, open: false });
+    if (viewRef.current.kind === "card" && viewRef.current.side === "question") ctl.current?.focusType();
+  }, []);
   const [helpOpen, setHelpOpen] = useState(false);
   const [ctlReady, setCtlReady] = useState(false);
 
@@ -420,18 +431,24 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
           replay();
           return true;
         case "i":
-          updateSettings((s) => ({ whyOpen: !s.whyOpen }));
+          if (v.kind === "card") setInfoOpen(true);
+          return true;
+        case "c":
+          if (!chatBridge || v.kind !== "card") return false;
+          if (chatOpen) closeChat();
+          else setChat({ cardKey: v.cardKey, open: true });
           return true;
         case "?":
           setHelpOpen(true);
           return true;
         case "Escape":
-          onExit();
+          if (chatOpen) closeChat();
+          else onExit();
           return true;
       }
       return false;
     },
-    [reveal, rate, undo, act, replay, setFlag, onExit],
+    [reveal, rate, undo, act, replay, setFlag, onExit, chatBridge, chatOpen, closeChat],
   );
   const onKeyRef = useRef(onKey);
   onKeyRef.current = onKey;
@@ -514,12 +531,11 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
   });
   const destination = backLabel(t);
   const showingVisual = view.kind === "card" && Boolean(view.visual && !view.textFallback);
-  const whyOpen = settings.whyOpen && view.kind === "card";
   const n = (v: number) => formatNumber(v, lang);
 
   return (
     <div
-      className={`review ${whyOpen ? "review-why" : ""} ${settings.showIntervals ? "" : "hide-intervals"}`}
+      className={`review ${chatOpen ? "review-with-chat" : ""} ${settings.showIntervals ? "" : "hide-intervals"}`}
       data-mac={macDesktop ? "" : undefined}
       data-testid="review"
       data-phase={view.kind === "card" ? view.side : view.kind}
@@ -578,22 +594,24 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
                 },
               }))}
             />
-            <button
-              type="button"
-              aria-keyshortcuts="I"
-              className={`icon-btn why-shortcut ${settings.whyOpen ? "is-on" : ""}`}
-              aria-pressed={settings.whyOpen}
-              onClick={(e) => {
-                if (e.detail > 0) e.currentTarget.blur();
-                updateSettings((s) => ({ whyOpen: !s.whyOpen }));
-              }}
-              title={`${t("review.why")} (I)`}
-              aria-label={t("review.why")}
-              data-testid="why-toggle"
-            >
-              <Icon name="info" />
-              <kbd aria-hidden="true">I</kbd>
-            </button>
+            {chatBridge && (
+              <button
+                type="button"
+                aria-keyshortcuts="C"
+                className="icon-btn"
+                aria-expanded={chatOpen}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  if (chatOpen) closeChat();
+                  else setChat({ cardKey: view.cardKey, open: true });
+                }}
+                title={`${t("review.chat")} (C)`}
+                aria-label={t("review.chat")}
+                data-testid="chat-toggle"
+              >
+                <Icon name="chat" />
+              </button>
+            )}
           </>
         )}
         <Menu
@@ -602,6 +620,7 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
           items={[
             { label: t("review.undo"), hint: "Z", disabled: !((view.kind === "card" || view.kind === "done") && view.undoLabel), onSelect: () => void undo() },
             { label: opensDialog(t("review.edit")), hint: "E", disabled: !card, onSelect: () => card && setEditing(card.knowledgePoint.id) },
+            { label: opensDialog(t("review.info")), hint: "I", disabled: !card, onSelect: () => setInfoOpen(true) },
             { label: t("review.suspend"), hint: "@", disabled: !card, onSelect: () => void act("suspend") },
             { label: t("review.bury"), hint: "-", disabled: !card, onSelect: () => void act("bury") },
             { label: t("review.replay"), hint: "R", disabled: view.kind !== "card" || !view.prepared || (!view.prepared.questionAv.length && !view.prepared.answerAv.length), onSelect: replay },
@@ -639,7 +658,6 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
             </div>
           )}
         </div>
-        {whyOpen && view.kind === "card" && <WhyPanel card={view.card} onClose={() => updateSettings({ whyOpen: false })} />}
       </div>
 
       {view.kind === "card" && (
@@ -682,6 +700,11 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
         </footer>
       )}
 
+      {chatBridge && chatForCard && view.kind === "card" && (
+        <ReviewChat key={view.cardKey} open={chatOpen} bridge={chatBridge} side={view.side}
+          frame={showingVisual ? null : ctl.current} onClose={closeChat} />
+      )}
+      {infoOpen && card && <CardInfo card={card} onClose={() => setInfoOpen(false)} />}
       {editing !== null && <EditNoteDialog noteId={editing} onClose={() => setEditing(null)} onSaved={() => void afterEdit()} />}
       <ShortcutsDialog reviewing open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>

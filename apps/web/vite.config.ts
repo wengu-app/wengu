@@ -158,7 +158,13 @@ export default defineConfig({
   base: "./",
   plugins: [react(), cardFrame(), visualFrame(), hostCsp(), offline()],
   optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm"] },
-  worker: { format: "es" },
+  worker: {
+    format: "es",
+    // Only the chat worker gets a policy permitting external API connections.
+    rolldownOptions: { output: {
+      entryFileNames: chunk => chunk.name === "reviewApi.worker" ? "chat/[name]-[hash].js" : "assets/[name]-[hash].js",
+    } },
+  },
   server: { host: "127.0.0.1", port: 5173, strictPort: true },
   preview: { host: "127.0.0.1", port: 5176, strictPort: true },
   build: {

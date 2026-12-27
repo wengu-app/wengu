@@ -78,7 +78,7 @@ test("review: reveal, rate with keys, labels from core, undo", async ({ page }) 
   expect(await revlog(page)).toBe(before + ratings.length - 2);
 });
 
-test("review: type-in comparison, why panel, flag, suspend, bury, done state", async ({ page }) => {
+test("review: type-in comparison, card info, flag, suspend, bury, done state", async ({ page }) => {
   await openApp(page);
   await importFixture(page, "full-latest.apkg");
   await page.goto("./#/review");
@@ -104,9 +104,9 @@ test("review: type-in comparison, why panel, flag, suspend, bury, done state", a
       await expect(result.locator(".typeMissed")).toHaveText("u");
       sawType = true;
       await page.keyboard.press("i");
-      await expect(page.getByTestId("why-panel")).toBeVisible();
-      await expect(page.getByTestId("why-panel").locator("tbody tr")).toHaveCount(4);
-      await page.keyboard.press("i");
+      await expect(page.getByRole("dialog", { name: "Card info" })).toBeVisible();
+      await expect(page.getByTestId("card-info")).toContainText("Reviews");
+      await page.keyboard.press("Escape");
       await page.keyboard.press("Control+2");
       await expect(page.getByText("Flag set")).toBeVisible();
       await expect.poll(() => count("flagged")).toBe(flagged0 + 1);

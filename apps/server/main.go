@@ -244,7 +244,9 @@ func serveApp(api http.Handler) http.Handler {
 		if strings.HasSuffix(r.URL.Path, ".webmanifest") {
 			h.Set("Content-Type", "application/manifest+json")
 		}
-		if strings.HasSuffix(r.URL.Path, ".js") {
+		if strings.HasPrefix(r.URL.Path, "/chat/reviewApi.worker-") && strings.HasSuffix(r.URL.Path, ".js") {
+			h.Set("Content-Security-Policy", "default-src 'none'; connect-src https: http://localhost:* http://127.0.0.1:*")
+		} else if strings.HasSuffix(r.URL.Path, ".js") {
 			h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' blob: data:; worker-src 'self' blob:")
 		}
 		static.ServeHTTP(w, r)

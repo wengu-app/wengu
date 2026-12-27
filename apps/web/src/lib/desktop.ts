@@ -8,6 +8,7 @@
 import { useEffect, useEffectEvent } from "react";
 
 import { syncRequest, watchRevisions, type AccountRequest, type Connection, type SyncRequest } from "./syncTransport.ts";
+import type { ReviewChatBridge } from "./reviewChat.ts";
 import type { AgentCall, AgentReply } from "../agent/tools.ts";
 
 export type UpdateState =
@@ -50,6 +51,7 @@ export interface WenguDesktop {
   readonly checkForUpdates?: () => Promise<UpdateCheck>;
   /** Subscribes to shell commands (and tells the shell the app is ready for them); returns an unsubscribe function. */
   onCommand(cb: (command: DesktopCommand) => void): () => void;
+  readonly chat?: ReviewChatBridge;
   /** Local agent access (MCP); absent in older shells. */
   readonly agent?: {
     setAccess(on: boolean): void;

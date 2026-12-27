@@ -2,6 +2,9 @@
 import type { SVGProps } from "react";
 
 const PATHS = {
+  chat: "M9 19H6l-3 2V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H9 M7.5 9h9 M7.5 13H14",
+  arrowUp: "M12 20V4m-7 7 7-7 7 7",
+  card: "M4 5h16a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 4 5Z M7 10h10 M7 14h6",
   cloud: "M6 18a5 5 0 0 1-1-10 7 7 0 0 1 13.5 1A4.5 4.5 0 0 1 18 18 M12 21V10m-4 4 4-4 4 4",
   device: "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2 M11 18h2",
   notes: "M5 3h14v18H5z M9 8h6 M9 12h6 M9 16h3",

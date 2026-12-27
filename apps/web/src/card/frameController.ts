@@ -58,6 +58,8 @@ export class FrameController {
   private sentMedia = new Set<string>();
   private mathSent = false;
   private seq = 0;
+  private textRequest = 0;
+  private receiveText?: (text: string) => void;
   private lastCard: FrameCard | null = null;
   private awaiting: { seq: number; side: "question" | "answer" } | null = null;
   private theme: FrameTheme | null = null;
@@ -109,6 +111,9 @@ export class FrameController {
           this.clearWatchdog();
           this.events.onShown?.(m.seq, m.side);
         }
+        break;
+      case "cardText":
+        if (m.seq === this.seq && m.id === this.textRequest && typeof m.text === "string") this.receiveText?.(m.text);
         break;
       case "requestReveal":
         if (m.seq === this.seq && this.lastCard?.side === "question") this.events.onRequestReveal?.();
@@ -193,6 +198,20 @@ export class FrameController {
     }
   }
 
+  /** Read on demand, outside the hot path of showing and rating cards. */
+  readText(side: "question" | "answer"): Promise<string> {
+    this.receiveText?.("");
+    return new Promise(resolve => {
+      const timer = setTimeout(() => this.receiveText?.(""), 1200);
+      this.receiveText = text => {
+        clearTimeout(timer);
+        this.receiveText = undefined;
+        resolve(text);
+      };
+      this.post({ t: "readText", id: ++this.textRequest, seq: this.seq, side });
+    });
+  }
+
   focusType(): void {
     this.post({ t: "focusType" });
   }
@@ -239,6 +258,7 @@ export class FrameController {
   }
 
   dispose(): void {
+    this.receiveText?.("");
     this.disposed = true;
     this.clearWatchdog();
     this.iframe.removeEventListener("load", this.onLoad);

@@ -1,4 +1,5 @@
 import { host, type UpdateCheck, type UpdateState } from "../lib/desktop.ts";
+import { reviewChatBridge } from "../lib/browserChat.ts";
 import { useEffect, useRef, useState } from "react";
 import { SyncSection } from "./SyncSection.tsx";
 import { agentTag } from "../agent/run.ts";
@@ -9,7 +10,11 @@ import { formatDateTime, formatNumber } from "../lib/format.ts";
 import { useLang, useT } from "../lib/i18n.ts";
 import { updateSettings, useSettings, type LangPref, type ThemePref } from "../lib/settings.ts";
 import { Icon } from "../ui/Icon.tsx";
-import { ShortcutsDialog } from "../ui/Shortcuts.tsx";
+import { maxCardText, type ReviewChatBridge } from "../lib/reviewChat.ts";
+import { ChatApiDialog } from "./ChatApiDialog.tsx";
+import { useChatAgents } from "../lib/useChatAgents.ts";
+import { Select } from "../ui/Select.tsx";
+import { modKey, ShortcutsDialog } from "../ui/Shortcuts.tsx";
 import { PageHead } from "../ui/PageHead.tsx";
 
 function Segmented<T extends string>(props: { label: string; value: T; options: { value: T; label: string }[]; onChange(v: T): void; testId?: string }) {
@@ -114,7 +119,8 @@ export function Settings() {
         </Row>
       </section>
 
-      {/* Agents connect through the desktop app; the web build has nothing to set here. */}
+      {/* Web uses API keys only. Incoming MCP connections require the desktop shell. */}
+      {reviewChatBridge && <ChatSection bridge={reviewChatBridge} />}
       {host.shell?.agent && <AgentSection />}
 
       <section className="set-section">
@@ -141,6 +147,75 @@ export function Settings() {
         {t("settings.version", { sqlite: info.sqliteVersion, schema: info.schemaVersion, storage: info.storage })}
       </details>
     </div>
+  );
+}
+
+function ChatSection({ bridge }: { bridge: ReviewChatBridge }) {
+  const t = useT();
+  const s = useSettings();
+  return (
+    <section className="set-section" data-testid="chat-settings">
+      <h2 className="section-title">{t("chat.settings")}</h2>
+      <Row label={t("chat.enabled")} hint={t("chat.enabledHint")}>
+        <Switch label={t("chat.enabled")} checked={s.chatEnabled} testId="chat-enabled" onChange={chatEnabled => updateSettings({ chatEnabled })} />
+      </Row>
+      {s.chatEnabled && <ChatPreferences bridge={bridge} />}
+    </section>
+  );
+}
+
+/** The panel and the main settings page edit the same device preferences. */
+export function ChatPreferences({ bridge, onApiChange }: { bridge: ReviewChatBridge; onApiChange?(): void }) {
+  const t = useT();
+  const s = useSettings();
+  const { selected, options, apis, names, missingMessage, loading, refresh } = useChatAgents(bridge);
+  const [apiOpen, setApiOpen] = useState(false);
+  const [limit, setLimit] = useState(String(s.chatCardLimit));
+  const missing = selected && !options.some(o => o.value === selected);
+  const current = apis.find(api => api.provider === selected);
+  const hint = loading ? t("common.loading") : !selected ? t("chat.none") : missing ? missingMessage(selected)
+    : current ? current.baseUrl ?? t("chat.direct", { name: names[current.provider] }) : t("chat.detected");
+  const saved = apis.map(api => names[api.provider] + (api.sessionOnly && host.shell ? t("chat.temporary") : "")).join(", ");
+  return (
+    <>
+      {(host.shell || selected) && <Row label={t("chat.default")} hint={hint}>
+        {selected && <Select data-testid="chat-default" label={t("chat.default")} className={missing ? "select-btn select-btn-sm" : "chat-default"} size="sm" value={selected}
+          options={options} onChange={chatAgent => updateSettings({ chatAgent })}>
+          {missing ? <>{t("chat.agent")} <Icon name="chevronDown" size={15} /></> : null}
+        </Select>}
+        {host.shell && <button type="button" className="icon-btn" disabled={loading} title={t("chat.refresh")} aria-label={t("chat.refresh")} onClick={refresh}>
+          <Icon name="refresh" size={16} />
+        </button>}
+      </Row>}
+      <Row label="API Key" hint={saved ? t(host.shell ? "chat.configured" : "chat.webConfigured", { names: saved }) : t("chat.providers")}>
+        <button type="button" className="btn btn-small btn-ghost" data-testid="chat-api-manage" disabled={loading}
+          aria-haspopup="dialog" onClick={() => setApiOpen(true)}>
+          {t(saved ? "chat.manage" : "chat.addApi")}
+        </button>
+      </Row>
+      {apiOpen && <ChatApiDialog bridge={bridge} apis={apis} onClose={changed => {
+        setApiOpen(false);
+        if (changed) { refresh(); onApiChange?.(); }
+      }} />}
+      <Row label={t("chat.shortcut")}>
+        <Segmented label={t("chat.shortcut")} value={s.chatSendKey} onChange={chatSendKey => updateSettings({ chatSendKey })}
+          options={[{ value: "enter", label: "Enter" }, { value: "modEnter", label: modKey("Enter") }]} />
+      </Row>
+      <Row label={t("chat.limitLabel")} hint={t("chat.limitHint")}>
+        <input className="input chat-limit" aria-label={t("chat.limitLabel")} type="number" min={0} max={maxCardText}
+          value={limit} onChange={e => {
+            const { value, valueAsNumber } = e.currentTarget;
+            setLimit(value);
+            if (Number.isFinite(valueAsNumber)) updateSettings({ chatCardLimit: Math.min(maxCardText, Math.max(0, Math.floor(valueAsNumber))) });
+          }}
+          onBlur={() => setLimit(String(s.chatCardLimit))} />
+      </Row>
+      <label className="chat-instructions">
+        <span className="set-name">{t("chat.instructions")}</span>
+        <textarea className="input" rows={2} maxLength={2000} placeholder={t("chat.placeholder")} value={s.chatInstructions}
+          onChange={e => updateSettings({ chatInstructions: e.currentTarget.value })} />
+      </label>
+    </>
   );
 }
 

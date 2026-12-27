@@ -7,11 +7,46 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 
 import type { DesktopCommand, WenguDesktop } from "../../web/src/lib/desktop.ts";
+import type { ChatError } from "../../web/src/lib/reviewChat.ts";
 
 // The shell's URL: wengu://app in a packaged build, or the dev server it was started against.
 const allowed = (process.argv.find((a) => a.startsWith("--wengu-app-origin=")) ?? "").slice("--wengu-app-origin=".length);
 if (window.top === window && allowed && location.origin === allowed) {
   let subscription = 0;
+  let chatRequest = 0;
+  const chat: NonNullable<WenguDesktop["chat"]> = {
+    list: () => ipcRenderer.invoke("wengu:chat-list"),
+    async saveApi(config) {
+      if (!navigator.userActivation.isActive) return "apiRequest";
+      return ipcRenderer.invoke("wengu:chat-configure", "save", config);
+    },
+    async removeApi(provider) {
+      if (!navigator.userActivation.isActive) return "apiRequest";
+      return ipcRenderer.invoke("wengu:chat-configure", "remove", provider);
+    },
+    async ask(agent, prompt, onDelta, revision) {
+      if (!navigator.userActivation.isActive || typeof onDelta !== "function") return "failed";
+      const id = ++chatRequest;
+      let delivered = 0;
+      const listener = (_: IpcRendererEvent, key: number, part: string) => {
+        if (key !== id || chatRequest !== id) return;
+        delivered += part.length;
+        onDelta(part);
+      };
+      ipcRenderer.on("wengu:chat-delta", listener);
+      try {
+        const result: ChatError | { reply: string } = await ipcRenderer.invoke("wengu:chat-ask", id, agent, prompt, revision);
+        if (id !== chatRequest) return "cancelled";
+        if (typeof result === "string") return result;
+        // An invoke response can arrive before the final queued stream events.
+        if (result.reply.length > delivered) onDelta(result.reply.slice(delivered));
+        return null;
+      } finally {
+        ipcRenderer.off("wengu:chat-delta", listener);
+      }
+    },
+    stop: () => ipcRenderer.send("wengu:chat-stop", chatRequest),
+  };
   // Keep large exports on Chromium's blob download path. Subscribe before the click,
   // and correlate by blob URL so a cancelled save cannot complete a later attempt.
   const mac: WenguDesktop["mac"] = process.platform === "darwin" ? {
@@ -42,6 +77,7 @@ if (window.top === window && allowed && location.origin === allowed) {
   } : undefined;
   contextBridge.exposeInMainWorld("wenguDesktop", {
     platform: process.platform,
+    chat,
     ...(mac && { mac }),
     requestVoiceCapture() {
       if (!navigator.userActivation.isActive) throw new Error("Recording requires a user gesture");
