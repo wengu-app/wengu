@@ -36,5 +36,6 @@ export interface Artifact extends ArtifactState {
   assets?:Record<string,Blob|ArrayBuffer>;
   libraries?:LibraryBundle[];
   capabilities?:{preferredHeight?:number;capturesKeys?:string[];autoRate?:boolean};
+  themeTokens?:Record<string,string>;
 }
 declare global {interface Window {readonly wengu:WenguArtifactBridge}}

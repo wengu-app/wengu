@@ -42,7 +42,7 @@ export class ArtifactHost{
     }else frame.sandbox.add("allow-scripts");
     frame.referrerPolicy="no-referrer";
     frame.title=opts.title??"Artifact";
-    frame.style.cssText="border:0;display:block;width:100%;flex:none;max-height:90dvh";
+    frame.style.cssText="border:0;display:block;width:100%;flex:1 0 auto";
     this.resize(opts.artifact.capabilities?.preferredHeight??520);
     this.setStatus("loading");
     if(opts.hostCspCheck==="off")this.start();
@@ -119,7 +119,11 @@ export class ArtifactHost{
     if(phase==="reveal")this.focus(false);
     this.channel.port1.postMessage({type:"phase",phase});
   }
-  setTheme(theme:ArtifactTheme){this.opts.artifact.theme=theme;this.channel.port1.postMessage({type:"theme",theme})}
+  setTheme(theme:ArtifactTheme,tokens?:Record<string,string>){
+    this.opts.artifact.theme=theme;
+    if(tokens)this.opts.artifact.themeTokens=tokens;
+    this.channel.port1.postMessage({type:"theme",theme,tokens});
+  }
   focus(active:boolean){
     this.channel.port1.postMessage({type:"focus",active});
     if(active)this.iframe.contentWindow?.focus();

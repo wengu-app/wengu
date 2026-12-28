@@ -135,3 +135,27 @@ export function frameVars(p: Palette): Record<string, string> {
     "--wg-mono": fonts.mono,
   };
 }
+
+/** Semantic `--wg-*` design tokens injected into Artifact v2 sandboxes so cards inherit Wengu's palette seamlessly. */
+export function artifactVars(p: Palette): Record<string, string> {
+  return {
+    "--wg-bg": p.surface,
+    "--wg-surface": p.bg,
+    "--wg-sunken": p.sunken,
+    "--wg-text": p.ink,
+    "--wg-muted": p.muted,
+    "--wg-faint": p.faint,
+    "--wg-border": p.line,
+    "--wg-border-strong": p.lineStrong,
+    "--wg-accent": p.accent,
+    "--wg-accent-soft": p.accentSoft,
+    "--wg-success": p.good,
+    "--wg-danger": p.again,
+    "--wg-warning": p.hard,
+    "--wg-info": p.easy,
+    "--wg-font-sans": fonts.sans,
+    "--wg-font-serif": fonts.serif,
+    "--wg-font-mono": fonts.mono,
+    "--wg-radius": "10px",
+  };
+}

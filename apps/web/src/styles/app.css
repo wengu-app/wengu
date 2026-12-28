@@ -880,7 +880,7 @@ kbd {
 }
 .review-bar {
   display: flex; align-items: center; gap: var(--gap-group); padding-inline: var(--gutter);
-  min-width: 0; min-height: var(--titlebar-h); background: var(--c-surface);
+  min-width: 0; min-height: var(--titlebar-h); background: var(--c-bg);
 }
 .review-exit { flex: none; }
 .review-deck { display: flex; align-items: center; min-width: 0; gap: var(--gap-inline); font-size: var(--ui); }
@@ -891,19 +891,35 @@ kbd {
 .count-current { text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 2px; }
 .review-left { display: none; }
 
-.review-body { display: flex; min-height: 0; min-width: 0; background: var(--c-surface); }
+.review-body { display: flex; min-height: 0; min-width: 0; background: var(--c-bg); }
 /* A click outside the Mac menu dismisses it without reaching the card iframe. */
 .review[data-mac]:has(.menu-list) .review-stage iframe { pointer-events: none; }
 .review[data-mac] .review-bar { position: relative; z-index: 2; }
-.review-stage { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
-.paper { position: relative; flex: 1; display: flex; width: 100%; max-width: 860px; margin: 0 auto; min-height: 0; overflow: hidden; isolation: isolate; }
+.review-stage { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: auto; padding: var(--space-3) var(--gutter) var(--space-2); }
+.paper {
+  position: relative; flex: 1; display: flex; width: 100%; max-width: 860px; margin: 0 auto; min-height: 0;
+  background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(29, 28, 25, 0.03), 0 8px 24px rgba(29, 28, 25, 0.045);
+  overflow: hidden; isolation: isolate;
+}
+[data-theme="dark"] .paper {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 10px 28px rgba(0, 0, 0, 0.22);
+}
 .paper.is-hidden { visibility: hidden; position: absolute; width: 1px; height: 1px; }
 .card-frame { flex: 1; width: 100%; border: 0; display: block; background: transparent; color-scheme: normal; }
 .card-frame.is-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.visual-card { flex: 1; width: 100%; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; background: var(--c-surface); }
-.visual-card-host { flex: 1; width: 100%; min-height: 0; display: flex; flex-direction: column; }
+.visual-card { flex: 1; width: 100%; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--c-surface); }
+.visual-card-host { flex: 1; width: 100%; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
 .visual-card-host > div { flex: 1; width: 100%; min-height: 0; display: flex; flex-direction: column; }
-.visual-card-host iframe { display: block; width: 100%; flex: 1; min-height: 100%; }
+.visual-card-host iframe { display: block; width: 100%; flex: 1 0 auto; min-height: 100%; }
+.visual-card-bar {
+  flex: none; display: flex; align-items: center; justify-content: center;
+  padding: 8px var(--space-4);
+  background: var(--c-surface);
+  border-top: 1px solid var(--c-line);
+}
 .visual-card-state, .visual-card-fallback { flex: 1; display: grid; place-content: center; justify-items: center; gap: var(--gap-inline); padding: var(--space-8); text-align: center; }
 .visual-fallback-title { font-size: 15px; font-weight: 600; color: var(--c-ink); }
 .visual-fallback-actions { display: flex; flex-wrap: wrap; gap: var(--gap-inline); justify-content: center; margin-top: var(--gap-label); }
@@ -912,7 +928,7 @@ kbd {
 .visual-toggle.is-visual { background: var(--c-accent-soft); border-color: transparent; color: var(--c-accent); }
 
 /* Quiet keyboard-first bottom dock */
-.review-actions { display: flex; justify-content: center; align-items: center; padding: var(--space-6) var(--gutter) max(var(--space-8), env(safe-area-inset-bottom)); background: var(--c-surface); }
+.review-actions { display: flex; justify-content: center; align-items: center; padding: var(--space-4) var(--gutter) max(var(--space-6), env(safe-area-inset-bottom)); background: var(--c-bg); }
 .btn-reveal { height: var(--rating-height); width: min(640px, 100%); background: var(--c-ink); color: var(--c-bg); font-size: var(--body); border-color: var(--c-ink); gap: var(--gap-group); }
 .btn.btn-reveal:hover { background: var(--c-muted); border-color: var(--c-muted); }
 .btn-reveal kbd { color: inherit; border-color: color-mix(in srgb, currentColor 48%, transparent); }
@@ -952,6 +968,8 @@ kbd {
   .review-counts .count-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .review-counts [data-queue]::before { margin-right: var(--space-1); }
   .review-bar { gap: var(--gap-label); }
+  .review-stage { padding: var(--space-2) var(--space-3) var(--space-1); }
+  .paper { border-radius: 12px; }
   .review-exit, .review-bar .icon-btn { min-width: 44px; min-height: 44px; justify-content: center; }
   .review-actions { padding: var(--space-3) var(--space-3) max(var(--space-4), env(safe-area-inset-bottom)); }
   .btn-reveal { width: 100%; }
@@ -1870,5 +1888,5 @@ dialog .set-section > .set-row:first-child { padding-top: 0; }
 .export-formats span {display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px}
 .export-formats strong {font-size:21px;letter-spacing:-.04em}
 .export-formats small {font-size:13px;color:var(--c-muted);line-height:1.55}
-.visual-card .visual-card-host iframe {min-height:0}
+.preview .visual-card-host iframe {min-height:0}
 @media(max-width:500px){.export-formats{grid-template-columns:1fr}.export-formats label{padding:10px;gap:3px}}

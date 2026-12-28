@@ -68,7 +68,18 @@ function boot(data:Artifact,port:MessagePort){
     for(const url of urls)URL.revokeObjectURL(url);
     urls.clear();contexts.clear();audio.clear();
   };
-  const theme=()=>{document.documentElement.dataset.theme=data.theme;document.documentElement.style.colorScheme=data.theme};
+  const applyTokens=(tokens?:Record<string,string>)=>{
+    if(!tokens||typeof tokens!=="object")return;
+    const style=document.documentElement.style;
+    for(const [k,v] of Object.entries(tokens)){
+      if(/^--wg-[a-z0-9-]+$/.test(k)&&typeof v==="string")style.setProperty(k,v);
+    }
+  };
+  const theme=()=>{
+    document.documentElement.dataset.theme=data.theme;
+    document.documentElement.style.colorScheme=data.theme;
+    applyTokens(data.themeTokens);
+  };
   function install(){
     Reflect.deleteProperty(window,"__wgBoot");
     Object.defineProperty(window,"wengu",{value:Object.freeze(bridge)});
@@ -122,7 +133,7 @@ function boot(data:Artifact,port:MessagePort){
       if(m.type==="ping")send({type:"pong"});
       if(m.type==="destroy")cleanup();
       if(m.type==="focus")active=m.active && data.phase==="question" && !finished;
-      if(m.type==="theme" && data.theme!==m.theme){data.theme=m.theme;theme();themes.forEach(cb=>cb(data.theme))}
+      if(m.type==="theme" && (data.theme!==m.theme || m.tokens)){data.theme=m.theme;if(m.tokens)data.themeTokens=m.tokens;theme();themes.forEach(cb=>cb(data.theme))}
       if(m.type==="phase" && data.phase!==m.phase){
         data.phase=m.phase;active=false;phases.forEach(cb=>cb(data.phase));
         requestAnimationFrame(()=>send({type:"phase",phase:data.phase}));
@@ -138,9 +149,10 @@ function boot(data:Artifact,port:MessagePort){
   Object.assign(window,{__wgBoot:install});
   document.write(`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}">
     <meta name="referrer" content="no-referrer"><script>__wgBoot()</script>
-    <style>:root{--wg-bg:#fafaf9;--wg-surface:#fff;--wg-text:#19242c;--wg-muted:#65727c;--wg-border:#d9dfe3;--wg-accent:#12746a;--wg-success:#137341;--wg-danger:#c54330;--wg-warning:#a35d00}
-    :root[data-theme=dark]{--wg-bg:#13171d;--wg-surface:#1e252e;--wg-text:#eef3f6;--wg-muted:#adbbc6;--wg-border:#36414c;--wg-accent:#66dac1;--wg-success:#71d598;--wg-danger:#ff9285;--wg-warning:#eeb96b}
-    html,body{margin:0;height:100%;color:var(--wg-text);background:var(--wg-bg);font:15px system-ui}${styles.join("\n")}</style>
+    <style>:root{--wg-bg:#fffefa;--wg-surface:#f7f6f2;--wg-sunken:#ece9e1;--wg-text:#1d1c19;--wg-muted:#514f48;--wg-faint:#6c685f;--wg-border:#e4e1d9;--wg-border-strong:#cdc9bf;--wg-accent:#b84222;--wg-accent-soft:rgba(184,66,34,0.09);--wg-success:#276e52;--wg-danger:#b54139;--wg-warning:#895917;--wg-info:#3d699e;--wg-font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;--wg-font-serif:"Iowan Old Style","Charter","Georgia","Noto Serif CJK SC","Songti SC",serif;--wg-font-mono:"SF Mono","JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;--wg-radius:10px}
+    :root[data-theme=dark]{--wg-bg:#1f2024;--wg-surface:#25272c;--wg-sunken:#18191c;--wg-text:#e4e2dc;--wg-muted:#a3a19a;--wg-faint:#8c8a83;--wg-border:#2b2d33;--wg-border-strong:#3b3e46;--wg-accent:#f18a6a;--wg-accent-soft:rgba(212,101,69,0.14);--wg-success:#70bd99;--wg-danger:#ed837c;--wg-warning:#c99647;--wg-info:#89b5eb}
+    html{height:100%;color:var(--wg-text);font:15px/1.55 var(--wg-font-sans);-webkit-font-smoothing:antialiased}
+    body{margin:0;min-height:100%;background:var(--wg-bg)}${styles.join("\n")}</style>
     <script type="importmap">${JSON.stringify({imports}).replaceAll("<","\\u003c")}</script>${html}`);
   document.close();
 }

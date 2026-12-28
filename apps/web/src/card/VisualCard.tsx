@@ -4,6 +4,7 @@ import { ArtifactHost, checkArtifact, type ArtifactTheme, type ArtifactPhase, ty
 import { useApp } from "../lib/app.tsx";
 import { useLang } from "../lib/i18n.ts";
 import { useIsDark } from "../lib/settings.ts";
+import { artifactVars, dark, light } from "../lib/theme.ts";
 import { visualDelivery, loadArtifact } from "./visualLibs.ts";
 
 interface Props {
@@ -49,6 +50,7 @@ export function VisualCard(p: Props) {
             ...data,
             phase: cb.phase,
             theme: cb.theme,
+            themeTokens: artifactVars(cb.theme === "dark" ? dark : light),
             capabilities: visual.capabilities,
             seed: cb.seed,
             context: cb.onResult ? "review" : "preview",
@@ -96,7 +98,7 @@ export function VisualCard(p: Props) {
     };
   }, [db, visual.bundleId, JSON.stringify(visual.props), p.itemId, p.seed]);
   useEffect(() => {
-    host.current?.setTheme(theme);
+    host.current?.setTheme(theme, artifactVars(theme === "dark" ? dark : light));
   }, [theme]);
   useEffect(() => {
     host.current?.setPhase(p.phase);
@@ -104,28 +106,29 @@ export function VisualCard(p: Props) {
   }, [p.phase]);
   return (
     <div className="visual-card" data-testid="visual-card">
-      {!!visual.capabilities.capturesKeys?.length && !finished && p.phase === "question" && (
-        <button
-          type="button"
-          className="chip visual-toggle"
-          style={{ alignSelf: "center", marginBlock: 6 }}
-          aria-pressed={active}
-          onClick={(e) => {
-            e.currentTarget.blur();
-            host.current?.focus(!active);
-            setActive(!active);
-          }}
-        >
-          {lang === "zh"
-            ? active
-              ? "退出交互 · Esc"
-              : "进入交互 · 键盘"
-            : active
-              ? "Exit interaction · Esc"
-              : "Enable keyboard"}
-        </button>
-      )}
       <div ref={stage} className="visual-card-host" />
+      {!!visual.capabilities.capturesKeys?.length && !finished && p.phase === "question" && (
+        <div className="visual-card-bar">
+          <button
+            type="button"
+            className={`chip visual-toggle${active ? " is-visual" : ""}`}
+            aria-pressed={active}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              host.current?.focus(!active);
+              setActive(!active);
+            }}
+          >
+            {lang === "zh"
+              ? active
+                ? "退出交互 · Esc"
+                : "进入交互 · 键盘"
+              : active
+                ? "Exit interaction · Esc"
+                : "Enable keyboard"}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
