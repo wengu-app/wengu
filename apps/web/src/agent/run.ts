@@ -14,6 +14,7 @@ import type {
 import { checkArtifact, versions } from "@wengu/runtime";
 
 import type { VisualVerifier } from "../card/verifyVisual.ts";
+import { DESIGN_STYLES, formatDesignGuide, inspectCardDesign, type DesignStyle } from "./designGuide.ts";
 import type { AgentClient } from "./tools.ts";
 
 export type AgentDb = Pick<
@@ -357,6 +358,21 @@ export async function runAgentTool(
       return { result: { total: notes.length, notes } };
     }
 
+    case "get_card_design_guide": {
+      const rawStyle = args["style"] === undefined ? "all" : str(args["style"], "style").toLowerCase();
+      if (!(DESIGN_STYLES as readonly string[]).includes(rawStyle)) {
+        fail(`style must be one of: ${DESIGN_STYLES.join(", ")}`);
+      }
+      const style = rawStyle as DesignStyle;
+      return {
+        result: {
+          uri: "wengu://guide/card-design",
+          style,
+          guide: formatDesignGuide(style),
+        },
+      };
+    }
+
     case "list_visual_works":{
       const q=String(args.query??"").toLowerCase();
       return {result:(await db.listVisualWorks()).filter(w=>(w.title+" "+JSON.stringify(w.propsHint)).toLowerCase().includes(q))};
@@ -389,9 +405,11 @@ export async function runAgentTool(
       const libraries=[...new Set([...names,...checked.libraries])] as VisualLibraryId[];
       const input:WorkInput={workId:old?.workId,title,html,assets,libraries,propsHint:obj(args.propsHint??old?.propsHint),capabilities:obj(args.capabilities??old?.capabilities)};
       await options.verifyVisual?.({...input,props:obj(args.props??args.propsHint)});
+      const hints=inspectCardDesign(html);
+      const hintField=hints.length?{designHints:hints}:{};
       if(tool!=="create_artifact_card"){
         const work=await db.saveVisualWork(input);
-        return {result:work,change:{kind:"update",id:0}};
+        return {result:{...work,...hintField},change:{kind:"update",id:0}};
       }
       const link=binding({...args,noteId:args.noteId??0});
       let created:AgentOutcome|undefined;
@@ -405,7 +423,7 @@ export async function runAgentTool(
       const replaced=(await db.listVisualCards(noteId)).some(c=>c.ord===link.ord);
       const work=await db.saveVisualWork(input);
       await db.bindVisualCards(work.workId,[link]);
-      return {result:{...work,noteId,ord:link.ord,verified:true,replaced},structure:created?.structure,
+      return {result:{...work,noteId,ord:link.ord,verified:true,replaced,...hintField},structure:created?.structure,
         change:created?.change??{kind:"visual-set",noteId,title,replaced,undoStepId:null}};
     }
     case "remove_visual_card":{

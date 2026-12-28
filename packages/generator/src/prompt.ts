@@ -15,6 +15,14 @@ export function contractText(): string {
   return readFileSync(path.join(RUNTIME_ROOT, 'src/component-api.ts'), 'utf8');
 }
 
+/** Single-source visual card design guide shared with MCP agents. */
+export function designGuideText(): string {
+  return readFileSync(path.join(RUNTIME_ROOT, 'card-design.md'), 'utf8')
+    .replace(/<!--\s*section:[a-z0-9-]+\s*-->/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 function librariesText(): string {
   const libs = loadLibraries();
   const three = libs.three!;
@@ -33,10 +41,12 @@ function librariesText(): string {
 
 export function systemPrompt(){
   return `Create one offline HTML Artifact. Return JSON with title, design, source (complete HTML with inline CSS and scripts), reviewTest.
-The runtime provides window.wengu, as defined below. Use onPhaseChange to reveal the explanation in place.
-Use --wg-bg, --wg-text, --wg-accent, --wg-muted, --wg-border and adapt to narrow screens. No remote resources.
+The runtime provides window.wengu, as defined below. Follow the Wengu Visual Card Design Guide closely.
 In review mode, include two paths calling wengu.reportInteraction with correct or incorrect after a user action.
 Provide reviewTest.correct and reviewTest.incorrect arrays of concrete steps targeting your controls.
+
+${designGuideText()}
+
 ${contractText()}
 ${librariesText()}`;
 }

@@ -16,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const desktopRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const mcpDir = path.join(desktopRoot, "mcp");
 const toolsTs = path.resolve(desktopRoot, "../web/src/agent/tools.ts");
+const designGuideMd = path.resolve(desktopRoot, "../../packages/runtime/card-design.md");
 const manifestOut = path.join(mcpDir, "cmd/wengu-mcp/tools_gen.json");
 
 const OS_TO_GOOS = { mac: "darwin", linux: "linux", win: "windows" };
@@ -41,6 +42,7 @@ export async function generateManifest() {
   const manifest = {
     version: pkg.version,
     instructions: mod.AGENT_INSTRUCTIONS,
+    designGuide: readFileSync(designGuideMd, "utf8"),
     tools: mod.AGENT_TOOLS,
   };
   mkdirSync(path.dirname(manifestOut), { recursive: true });

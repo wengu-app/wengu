@@ -38,6 +38,7 @@ describe("agent tools", () => {
       "add_notes",
       "update_note",
       "list_weak_notes",
+      "get_card_design_guide",
       "create_artifact_card","create_visual_work","update_visual_work","bind_visual_cards","list_visual_works","get_visual_work",
       "remove_visual_card",
     ]);
@@ -98,6 +99,33 @@ describe("agent tools", () => {
     await expect(runAgentTool(d, "search_notes", { deck: "Missing" }, client)).rejects.toThrow(/no deck named "Missing"/);
     await expect(runAgentTool(d, "get_note", { id: 42 }, client)).rejects.toThrow(/no note 42/);
     await expect(runAgentTool(d, "nope", {}, client)).rejects.toThrow(/unknown tool/);
+  });
+
+  it("serves sliced design guides and returns non-blocking designHints on pitfalls", async () => {
+    const d = await db();
+    const paper = await run<{ uri: string; style: string; guide: string }>(d, "get_card_design_guide", { style: "paper" });
+    expect(paper.uri).toBe("wengu://guide/card-design");
+    expect(paper.style).toBe("paper");
+    expect(paper.guide).toContain("--wg-bg");
+    expect(paper.guide).toContain("Reference Pattern: `paper`");
+    expect(paper.guide).not.toContain("Reference Pattern: `stage`");
+    await expect(run(d, "get_card_design_guide", { style: "unknown" })).rejects.toThrow(/style must be one of/);
+
+    const rough = await run<{ workId: string; designHints?: string[] }>(d, "create_visual_work", {
+      title: "Rough card",
+      html: "<style>.box{width:800px}</style><div class='box'><button>Show Answer</button></div>",
+    });
+    expect(rough.designHints?.length).toBeGreaterThanOrEqual(3);
+    expect(rough.designHints?.some((h) => /onPhaseChange/i.test(h))).toBe(true);
+    expect(rough.designHints?.some((h) => /--wg-/i.test(h))).toBe(true);
+    expect(rough.designHints?.some((h) => /Reveal or FSRS rating/i.test(h))).toBe(true);
+    expect(rough.designHints?.some((h) => /fixed pixel width/i.test(h))).toBe(true);
+
+    const polished = await run<{ workId: string; designHints?: string[] }>(d, "create_visual_work", {
+      title: "Polished card",
+      html: "<style>body{background:var(--wg-bg);color:var(--wg-text)}</style><main>Hi</main><script>wengu.onPhaseChange(()=>{})</script>",
+    });
+    expect(polished.designHints).toBeUndefined();
   });
 
   it("checks, publishes, reads and removes per-card HTML",async()=>{

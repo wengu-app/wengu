@@ -164,8 +164,31 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     },
     annotations: read,
   },
-  artifactTool("create_artifact_card","Attach an Artifact to noteId and ord, or create one Basic note using front, back and deck.",{...work,...binding,workTitle:string,front:string,back:string,deck:string,tags:{type:"array",items:string}},["html"]),
-  artifactTool("create_visual_work","Create reusable HTML and return workId and bundleId.",{...work,title:string},["title","html"]),
+  artifactTool(
+    "get_card_design_guide",
+    "Returns Wengu's visual card design guide: host --wg-* theme tokens, framed-canvas layout rules, seamless paper vs. custom-stage patterns, and reference skeletons. Call once before authoring your first interactive HTML card.",
+    {
+      style: {
+        type: "string",
+        enum: ["all", "paper", "stage", "3d"],
+        description: 'Section to return: "paper" (seamless editorial), "stage" (custom-themed game/arena), "3d" (Three.js/GLB), or "all" (default).',
+      },
+    },
+    [],
+    true,
+  ),
+  artifactTool(
+    "create_artifact_card",
+    "Call get_card_design_guide once before authoring your first visual card. Attach an interactive HTML Artifact to noteId and ord, or create one Basic note using front, back and deck.",
+    {...work,...binding,workTitle:string,front:string,back:string,deck:string,tags:{type:"array",items:string}},
+    ["html"],
+  ),
+  artifactTool(
+    "create_visual_work",
+    "Call get_card_design_guide once before authoring your first visual card. Create reusable offline HTML and return workId and bundleId.",
+    {...work,title:string},
+    ["title","html"],
+  ),
   artifactTool("update_visual_work","Publish a new bundle for all unpinned cards. Supply the complete HTML and assets.",{...work,title:string,workId:string},["workId","html"]),
   artifactTool("bind_visual_cards","Bind one or more notes by ordinal, with individual props.",{workId:string,cards:{type:"array",minItems:1,items:{type:"object",properties:binding,required:["noteId"]}}},["workId","cards"]),
   artifactTool("list_visual_works","Search reusable works by title and props hint.",{query:string},[],true),
@@ -177,11 +200,13 @@ export const AGENT_TOOL_NAMES = new Set(AGENT_TOOLS.map((t) => t.name));
 
 /** Server instructions shown to agents when they connect. */
 export const AGENT_INSTRUCTIONS =
-  "Wengu (温故) is the user's spaced-repetition app (compatible with Anki). These tools read and write the collection in the running desktop app. " +
-  "Before adding, call list_note_types to see the fields, and search_notes to avoid duplicates. Keep each note to one fact; prefer short, precise fronts. " +
-  "Use Cloze ({{c1::…}}) for facts embedded in a sentence. " +
-  "Notes you add usually wait for the user's review in Wengu before they are studied; tell the user to review them there. " +
-  "Use list_weak_notes to spot leeches and hard cards, and create_artifact_card to attach interactive 3D/2D memory cards with two-phase in-place reveal (validated locally before saving).";
+  "Wengu (温故) is the user's spaced-repetition app (compatible with Anki). These tools read and write the collection in the running desktop app.\n" +
+  "- Before adding notes, call list_note_types to check fields and search_notes to avoid duplicates. Keep each note focused on one fact; use Cloze ({{c1::…}}) for in-sentence recall.\n" +
+  "- Agent-added notes usually wait in Wengu's review queue before study; tell the user to accept them there.\n" +
+  "- Before creating your first interactive visual card, call get_card_design_guide (or read resource wengu://guide/card-design).\n" +
+  "- Visual card essentials: Wengu already draws the rounded card frame, top bar, and bottom Reveal/rating dock—never nest an outer card frame or duplicate Reveal/rating buttons.\n" +
+  "- Use --wg-* host theme tokens (warm paper / matte charcoal) by default so cards blend seamlessly; for games or dark scenes, paint your custom theme full-bleed on body.\n" +
+  "- Never spoil the answer in question phase; use wengu.onPhaseChange to reveal explanations in place, and always keep the text front/back self-contained.";
 
 /** Who is calling: the agent's MCP clientInfo. */
 export interface AgentClient {

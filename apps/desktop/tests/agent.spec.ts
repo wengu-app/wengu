@@ -60,9 +60,20 @@ test("an agent adds notes through MCP while access is on", async () => {
       "add_notes",
       "update_note",
       "list_weak_notes",
+      "get_card_design_guide",
       "create_artifact_card","create_visual_work","update_visual_work","bind_visual_cards","list_visual_works","get_visual_work",
       "remove_visual_card",
     ]);
+
+    const guide = await mcp.call("get_card_design_guide", { style: "paper" });
+    expect(guide.isError).toBe(false);
+    expect(guide.data).toMatchObject({ uri: "wengu://guide/card-design", style: "paper" });
+    expect((guide.data as { guide: string }).guide).toContain("--wg-bg");
+
+    const resList = (await mcp.request("resources/list")).result!["resources"] as { uri: string }[];
+    expect(resList.map((r) => r.uri)).toContain("wengu://guide/card-design");
+    const resRead = (await mcp.request("resources/read", { uri: "wengu://guide/card-design" })).result!["contents"] as { text: string }[];
+    expect(resRead[0]?.text).toContain("Wengu Visual Card Design Guide");
 
     const added = await mcp.call("add_notes", {
       deck: "Agent::Biology",

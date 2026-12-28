@@ -29,9 +29,11 @@ func testManifest() Manifest {
 	return Manifest{
 		Version:      "0.1.6",
 		Instructions: "Test instructions",
+		DesignGuide:  "# Core\nRules.\n<!-- section:paper -->\n## Paper\nPaper body.\n<!-- section:stage -->\n## Stage\nStage body.\n",
 		Tools: []json.RawMessage{
 			json.RawMessage(`{"name":"list_decks","title":"List decks"}`),
 			json.RawMessage(`{"name":"add_notes","title":"Add notes"}`),
+			json.RawMessage(`{"name":"get_card_design_guide","title":"get card design guide"}`),
 		},
 	}
 }
@@ -94,8 +96,8 @@ func TestInitializePingToolsListAndNotifications(t *testing.T) {
 
 	toolsRes := msgs[2]["result"].(map[string]any)
 	tools := toolsRes["tools"].([]any)
-	if len(tools) != 2 {
-		t.Fatalf("expected 2 tools, got %d", len(tools))
+	if len(tools) != 3 {
+		t.Fatalf("expected 3 tools, got %d", len(tools))
 	}
 
 	if int(msgs[3]["error"].(map[string]any)["code"].(float64)) != -32601 {
@@ -271,5 +273,45 @@ func TestResolveUserData(t *testing.T) {
 	p, err = ResolveUserData(nil, func(string) string { return "" })
 	if err != nil || filepath.Base(p) != "Wengu" {
 		t.Fatalf("expected default Wengu dir, got %q err=%v", p, err)
+	}
+}
+
+func TestDesignGuideToolAndResources(t *testing.T) {
+	input := strings.Join([]string{
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"resources/list"}`,
+		`{"jsonrpc":"2.0","id":3,"method":"resources/read","params":{"uri":"wengu://guide/card-design"}}`,
+		`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_card_design_guide","arguments":{"style":"paper"}}}`,
+		`{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"get_card_design_guide","arguments":{"style":"bogus"}}}`,
+	}, "\n") + "\n"
+
+	code, msgs := runSession(t, input, Config{
+		SocketPath: filepath.Join(t.TempDir(), "missing.sock"),
+		Manifest:   testManifest(),
+	})
+	if code != 0 || len(msgs) != 5 {
+		t.Fatalf("expected 5 responses exit 0, got code=%d len=%d", code, len(msgs))
+	}
+	caps := msgs[0]["result"].(map[string]any)["capabilities"].(map[string]any)
+	if _, ok := caps["resources"]; !ok {
+		t.Fatalf("expected resources capability, got %#v", caps)
+	}
+	resources := msgs[1]["result"].(map[string]any)["resources"].([]any)
+	if len(resources) != 1 || resources[0].(map[string]any)["uri"] != DesignGuideURI {
+		t.Fatalf("unexpected resources/list: %#v", resources)
+	}
+	contents := msgs[2]["result"].(map[string]any)["contents"].([]any)
+	text := contents[0].(map[string]any)["text"].(string)
+	if !strings.Contains(text, "Paper body.") || !strings.Contains(text, "Stage body.") || strings.Contains(text, "section:") {
+		t.Fatalf("unexpected resources/read text: %q", text)
+	}
+	toolRes := msgs[3]["result"].(map[string]any)["structuredContent"].(map[string]any)
+	guide := toolRes["guide"].(string)
+	if toolRes["style"] != "paper" || !strings.Contains(guide, "Paper body.") || strings.Contains(guide, "Stage body.") {
+		t.Fatalf("unexpected paper slice: %#v", toolRes)
+	}
+	errRes := msgs[4]["result"].(map[string]any)
+	if errRes["isError"] != true {
+		t.Fatalf("expected isError for bogus style, got %#v", errRes)
 	}
 }

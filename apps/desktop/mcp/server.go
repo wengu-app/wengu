@@ -16,14 +16,20 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
 
-var ProtocolVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
+var (
+	ProtocolVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
+	sectionMarkerRE  = regexp.MustCompile(`(?i)<!--\s*section:([a-z0-9-]+)\s*-->`)
+	multiBlankRE     = regexp.MustCompile(`\n{3,}`)
+)
 
 const (
 	NotReachable       = "Wengu (温故) is not reachable. Ask the user to open the Wengu desktop app and turn on Settings → Agents → “Allow local agents” (设置 → Agent → 允许本机 agent 访问), then try again."
+	DesignGuideURI     = "wengu://guide/card-design"
 	MaxLine            = 16 * 1024 * 1024
 	DefaultCallTimeout = 120 * time.Second
 )
@@ -34,10 +40,11 @@ var (
 	errTooLarge     = errors.New("Wengu reply exceeds the size limit.")
 )
 
-// Manifest holds the build-time metadata embedded from apps/web/src/agent/tools.ts and apps/desktop/package.json.
+// Manifest holds the build-time metadata embedded from apps/web/src/agent/tools.ts, docs/card-design.md, and apps/desktop/package.json.
 type Manifest struct {
 	Version      string            `json:"version"`
 	Instructions string            `json:"instructions"`
+	DesignGuide  string            `json:"designGuide,omitempty"`
 	Tools        []json.RawMessage `json:"tools"`
 }
 
@@ -302,9 +309,13 @@ func RunServer(stdin io.Reader, stdout io.Writer, cfg Config) int {
 					}
 				}
 			}
+			caps := map[string]any{"tools": map[string]any{"listChanged": false}}
+			if strings.TrimSpace(cfg.Manifest.DesignGuide) != "" {
+				caps["resources"] = map[string]any{"subscribe": false, "listChanged": false}
+			}
 			ok = sendResult(msg.ID, map[string]any{
 				"protocolVersion": proto,
-				"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
+				"capabilities":    caps,
 				"serverInfo": map[string]any{
 					"name":    "wengu",
 					"title":   "温故 Wengu",
@@ -315,6 +326,36 @@ func RunServer(stdin io.Reader, stdout io.Writer, cfg Config) int {
 
 		case "ping":
 			ok = sendResult(msg.ID, map[string]any{})
+
+		case "resources/list":
+			resources := []map[string]any{}
+			if strings.TrimSpace(cfg.Manifest.DesignGuide) != "" {
+				resources = append(resources, map[string]any{
+					"uri":         DesignGuideURI,
+					"name":        "card-design",
+					"title":       "Wengu Visual Card Design Guide",
+					"description": "Host --wg-* theme tokens, framed-canvas layout rules, seamless paper vs. custom-stage patterns, and reference skeletons for Wengu HTML Artifacts.",
+					"mimeType":    "text/markdown",
+				})
+			}
+			ok = sendResult(msg.ID, map[string]any{"resources": resources})
+
+		case "resources/read":
+			var uri string
+			if rawURI, exists := params["uri"]; exists {
+				_ = json.Unmarshal(rawURI, &uri)
+			}
+			if uri != DesignGuideURI || strings.TrimSpace(cfg.Manifest.DesignGuide) == "" {
+				ok = sendError(msg.ID, -32602, fmt.Sprintf("Unknown resource: %s", uri))
+				break
+			}
+			ok = sendResult(msg.ID, map[string]any{
+				"contents": []map[string]string{{
+					"uri":      DesignGuideURI,
+					"mimeType": "text/markdown",
+					"text":     sliceDesignGuide(cfg.Manifest.DesignGuide, "all"),
+				}},
+			})
 
 		case "tools/list":
 			tools := cfg.Manifest.Tools
@@ -339,6 +380,10 @@ func RunServer(stdin io.Reader, stdout io.Writer, cfg Config) int {
 					bad = string(bytes.TrimSpace(rawName))
 				}
 				ok = sendError(msg.ID, -32602, fmt.Sprintf("Unknown tool: %s", bad))
+				break
+			}
+			if name == "get_card_design_guide" && strings.TrimSpace(cfg.Manifest.DesignGuide) != "" {
+				ok = sendDesignGuideToolResult(sendResult, msg.ID, cfg.Manifest.DesignGuide, params["arguments"])
 				break
 			}
 			reply := CallApp(cfg.SocketPath, name, params["arguments"], client, cfg.CallTimeout)
@@ -461,4 +506,72 @@ func formatPrettyJSON(raw []byte) (string, error) {
 		return "", err
 	}
 	return string(b), nil
+}
+
+func sliceDesignGuide(source string, style string) string {
+	loc := sectionMarkerRE.FindAllStringSubmatchIndex(source, -1)
+	if len(loc) == 0 || style == "all" {
+		cleaned := sectionMarkerRE.ReplaceAllString(source, "")
+		return strings.TrimSpace(multiBlankRE.ReplaceAllString(cleaned, "\n\n"))
+	}
+	core := strings.TrimRight(source[:loc[0][0]], " \t\r\n")
+	for i, m := range loc {
+		name := strings.ToLower(source[m[2]:m[3]])
+		if name != style {
+			continue
+		}
+		start := m[1]
+		end := len(source)
+		if i+1 < len(loc) {
+			end = loc[i+1][0]
+		}
+		return strings.TrimSpace(core + "\n\n" + strings.TrimSpace(source[start:end]))
+	}
+	cleaned := sectionMarkerRE.ReplaceAllString(source, "")
+	return strings.TrimSpace(multiBlankRE.ReplaceAllString(cleaned, "\n\n"))
+}
+
+func sendDesignGuideToolResult(sendResult func(json.RawMessage, any) bool, id json.RawMessage, source string, rawArgs json.RawMessage) bool {
+	style := "all"
+	if len(bytes.TrimSpace(rawArgs)) > 0 {
+		var args map[string]any
+		if err := json.Unmarshal(rawArgs, &args); err != nil {
+			return sendResult(id, map[string]any{
+				"content": []map[string]string{{"type": "text", "text": "arguments must be an object"}},
+				"isError": true,
+			})
+		}
+		if rawStyle, exists := args["style"]; exists && rawStyle != nil {
+			s, ok := rawStyle.(string)
+			if !ok {
+				return sendResult(id, map[string]any{
+					"content": []map[string]string{{"type": "text", "text": "style must be a string"}},
+					"isError": true,
+				})
+			}
+			style = strings.ToLower(strings.TrimSpace(s))
+		}
+	}
+	switch style {
+	case "all", "paper", "stage", "3d":
+	default:
+		return sendResult(id, map[string]any{
+			"content": []map[string]string{{"type": "text", "text": "style must be one of: all, paper, stage, 3d"}},
+			"isError": true,
+		})
+	}
+	payload := map[string]any{
+		"uri":   DesignGuideURI,
+		"style": style,
+		"guide": sliceDesignGuide(source, style),
+	}
+	raw, _ := marshalJSON(payload, false)
+	pretty, err := formatPrettyJSON(raw)
+	if err != nil {
+		pretty = string(raw)
+	}
+	return sendResult(id, map[string]any{
+		"content":           []map[string]string{{"type": "text", "text": pretty}},
+		"structuredContent": json.RawMessage(raw),
+	})
 }
