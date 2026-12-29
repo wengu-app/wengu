@@ -30,17 +30,17 @@ export interface Palette {
 }
 
 export const light: Palette = {
-  bg: "#f7f6f2",
-  surface: "#fffefa",
-  sunken: "#ece9e1",
-  raised: "#fffefa",
-  ink: "#1d1c19",
-  muted: "#514f48",
-  faint: "#6c685f",
-  line: "#e4e1d9",
-  lineStrong: "#cdc9bf",
+  bg: "#f6f6f4",
+  surface: "#ffffff",
+  sunken: "#efefec",
+  raised: "#ffffff",
+  ink: "#1c1c1a",
+  muted: "#55544f",
+  faint: "#73716b",
+  line: "#e6e5e1",
+  lineStrong: "#cfcec9",
   accent: "#b84222",
-  accentInk: "#fffefa",
+  accentInk: "#ffffff",
   accentSoft: "rgba(184, 66, 34, 0.09)",
   again: "#b54139",
   hard: "#895917",
@@ -50,7 +50,7 @@ export const light: Palette = {
   learn: "#b54139",
   review: "#276e52",
   focus: "#b84222",
-  shadow: "0 0 0 1px #e4e1d9, 0 14px 36px rgba(29, 28, 25, 0.10)",
+  shadow: "0 0 0 1px #e6e5e1, 0 14px 36px rgba(24, 24, 22, 0.08)",
   scrim: "rgba(24, 22, 18, 0.32)",
 };
 

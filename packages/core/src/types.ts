@@ -554,6 +554,12 @@ export interface Stats {
   upcoming: number[];
   /** Daily review counts ending today (chronological, oldest first), up to `historyDays` entries (default 168 = 24 weeks). */
   history: DailyReviewCount[];
+  /** Review counts within the history window grouped by local hour of day (index 0 = 00:00–00:59 … 23). */
+  byHour: number[];
+  /** Daily review-card retention over the last 30 scheduler days (chronological, oldest first). */
+  retentionTrend: DailyRetention[];
+  /** Review-queue items grouped by current interval: 1–6d, 7–20d, 21–59d, 60–179d, 180+d. */
+  intervals: [number, number, number, number, number];
   overdue: number;
   totals: { new: number; learning: number; review: number; suspended: number; buried: number; knowledgePoints: number };
 }
@@ -562,6 +568,13 @@ export interface DailyReviewCount {
   /** Start of the scheduler day (at rollover hour), unix ms. */
   dayStartMs: number;
   reviews: number;
+}
+
+export interface DailyRetention {
+  /** Start of the scheduler day (at rollover hour), unix ms. */
+  dayStartMs: number;
+  passed: number;
+  failed: number;
 }
 
 export interface RetentionSample {

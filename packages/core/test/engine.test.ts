@@ -512,6 +512,9 @@ describe("statistics, media, export of one deck", () => {
     engine.answer({ itemId: engine.study(deck).card!.item.id, rating: 1, takenMs: 1, deckId: deck });
     st = engine.stats({ deckId: deck });
     expect(st.retention.last7Days).toEqual({ passed: 1, failed: 1, rate: 0.5 });
+    expect(st.retentionTrend).toHaveLength(30);
+    expect(st.retentionTrend.at(-1)).toMatchObject({ passed: 1, failed: 1 });
+    expect(st.intervals.reduce((a, b) => a + b, 0)).toBe(st.totals.review);
     expect(st.overdue).toBeGreaterThan(0);
   });
 
@@ -648,6 +651,8 @@ describe("visual presentations", () => {
     const all = engine.stats({ historyDays: 5 });
     expect(all.history).toHaveLength(5);
     expect(all.history.map((d) => d.reviews)).toEqual([0, 0, 2, 0, 1]);
+    expect(all.byHour).toHaveLength(24);
+    expect(all.byHour.reduce((a, b) => a + b, 0)).toBe(3);
 
     const mainOnly = engine.stats({ deckId: deck, historyDays: 5 });
     expect(mainOnly.history.map((d) => d.reviews)).toEqual([0, 0, 2, 0, 0]);

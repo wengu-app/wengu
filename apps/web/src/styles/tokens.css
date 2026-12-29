@@ -1,16 +1,16 @@
 /* Shared by the application and design-system.html. theme.ts supplies runtime palette and font overrides. */
 :root {
-  --c-bg: #f7f6f2;
-  --c-surface: #fffefa;
-  --c-sunken: #ece9e1;
-  --c-raised: #fffefa;
-  --c-ink: #1d1c19;
-  --c-muted: #514f48;
-  --c-faint: #6c685f;
-  --c-line: #e4e1d9;
-  --c-line-strong: #cdc9bf;
+  --c-bg: #f6f6f4;
+  --c-surface: #ffffff;
+  --c-sunken: #efefec;
+  --c-raised: #ffffff;
+  --c-ink: #1c1c1a;
+  --c-muted: #55544f;
+  --c-faint: #73716b;
+  --c-line: #e6e5e1;
+  --c-line-strong: #cfcec9;
   --c-accent: #b84222;
-  --c-accent-ink: #fffefa;
+  --c-accent-ink: #ffffff;
   --c-accent-soft: rgba(184, 66, 34, 0.09);
   --c-again: #b54139;
   --c-hard: #895917;
@@ -20,7 +20,7 @@
   --c-learn: #b54139;
   --c-review: #276e52;
   --c-focus: #b84222;
-  --c-shadow: 0 0 0 1px #e4e1d9, 0 14px 36px rgba(29, 28, 25, 0.1);
+  --c-shadow: 0 0 0 1px #e6e5e1, 0 14px 36px rgba(24, 24, 22, 0.08);
   --c-scrim: rgba(24, 22, 18, 0.32);
 
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
@@ -84,13 +84,13 @@
   /* Top bar and review bar height. Desktop centres macOS traffic lights on TITLEBAR_HEIGHT in main.ts. */
   --titlebar-h: 56px;
   --hover: color-mix(in srgb, var(--c-ink) 3.8%, transparent);
-  --c-tea: #895224;
-  --forecast-bar: #b18d6b;
-  --h0: #eae4d8;
-  --h1: #e7cd9f;
-  --h2: #cc9c56;
-  --h3: #a67234;
-  --h4: #744217;
+  --c-tea: #845127;
+  --forecast-bar: #b69b82;
+  --h0: #ecebe7;
+  --h1: #dfd0bc;
+  --h2: #c9a273;
+  --h3: #a47340;
+  --h4: #70431c;
 }
 [data-theme="dark"] {
   --c-tea: #edbd86;

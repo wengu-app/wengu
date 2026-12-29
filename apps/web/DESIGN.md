@@ -2,18 +2,18 @@
 name: 温故 Web
 description: 暖纸与炭灰两套阅读底色，朱印标记当前位置。
 colors:
-  bg: "#f7f6f2"
-  surface: "#fffefa"
-  ink: "#1d1c19"
-  muted: "#514f48"
-  line: "#e4e1d9"
-  line-strong: "#cdc9bf"
+  bg: "#f6f6f4"
+  surface: "#ffffff"
+  ink: "#1c1c1a"
+  muted: "#55544f"
+  line: "#e6e5e1"
+  line-strong: "#cfcec9"
   accent: "#b84222"
   again: "#b54139"
   hard: "#895917"
   good: "#276e52"
   easy: "#3d699e"
-  tea: "#895224"
+  tea: "#845127"
 typography:
   wordmark:
     fontFamily: '"Allo Friendly", system-ui, sans-serif'

@@ -121,7 +121,7 @@ var i = new Image(); i.onload = function () { d.img = "loaded"; }; i.onerror = f
   const body = previewFrame(page).locator("body");
   await expect(body).toHaveClass(/wg-interactive card card1/);
   await expect(body).not.toHaveCSS("font-family", /arial/i);
-  await expect(body).toHaveCSS("background-color", "rgb(255, 254, 250)");
+  await expect(body).toHaveCSS("background-color", "rgb(255, 255, 255)");
   const prompt = previewFrame(page).locator(".front span");
   await expect(prompt).not.toHaveCSS("font-family", /Georgia/i);
   await expect(prompt).toHaveCSS("font-size", await body.evaluate(el => getComputedStyle(el).fontSize));

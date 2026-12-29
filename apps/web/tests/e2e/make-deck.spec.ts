@@ -165,7 +165,7 @@ test("home shows only today’s queues and decks, with history and forecast in s
   await expect(page.getByTestId("queue-sum")).toHaveText("3张待学习");
   // The bar only draws queues that have cards.
   await expect(overview.locator(".queue-bar i")).toHaveCount(1);
-  await expect(page.locator(".review-charts, .deck-stack")).toHaveCount(0);
+  await expect(page.locator(".stats-bento, .deck-stack")).toHaveCount(0);
   const spacing = () => overview.evaluate(root => ({
     label: getComputedStyle(root.querySelector(".queue-totals > div")!).gap,
     section: getComputedStyle(root.parentElement!).rowGap,
@@ -193,11 +193,15 @@ test("home shows only today’s queues and decks, with history and forecast in s
   for (const link of links) expect((await link.boundingBox())!.y).toBe(bar!.y);
   await expect(page.getByTestId("deck-row").first()).toBeInViewport();
   await nav.locator('[href="#/stats"]').click();
+  const todayCard = page.getByRole("region", { name: "今日表现" });
   const forecast = page.getByRole("region", { name: "复习预测" });
+  const retention = page.getByRole("region", { name: "记忆保持率" });
   const history = page.getByRole("region", { name: "复习历史" });
   await expect(forecast).toContainText("未来 7 天暂无卡片到期");
   await expect(history).toContainText("首次复习后");
-  expect((await forecast.boundingBox())!.y).toBe((await history.boundingBox())!.y);
+  expect((await todayCard.boundingBox())!.y).toBe((await retention.boundingBox())!.y);
+  expect((await retention.boundingBox())!.y).toBeLessThan((await forecast.boundingBox())!.y);
+  expect((await forecast.boundingBox())!.y).toBeLessThan((await history.boundingBox())!.y);
   await nav.locator('[href="#/"]').click();
   await action.click();
   await expect(page.getByTestId("reveal")).toBeVisible();
@@ -208,7 +212,7 @@ test("home shows only today’s queues and decks, with history and forecast in s
   await page.locator(".review-exit").click();
   await expect(totals).toHaveText(["2", "0", "0"]);
   await expect(overview).not.toContainText(/已复习|用时|预计/);
-  await expect(page.locator(".review-charts")).toHaveCount(0);
+  await expect(page.locator(".stats-bento")).toHaveCount(0);
   // Like Anki’s deck overview: anywhere on a row opens the deck page, and Space starts that deck.
   await expect(page.getByTestId("deck-row").getByRole("button", { name: "学习" })).toHaveCount(0);
   const cell = (await page.locator('[data-testid="deck-row"]:not(.deck-idle) .num').first().boundingBox())!;
@@ -221,9 +225,9 @@ test("home shows only today’s queues and decks, with history and forecast in s
   await expect(totals).toHaveText(["2", "0", "0"]);
   await nav.locator('[href="#/stats"]').click();
   await expect(page.getByTestId("stats-today-reviews")).toHaveText("1");
-  await expect(history).toContainText("今天 · 1 次复习 · 新学 1 张");
-  await expect(history).toContainText("近 28 周");
-  await expect(history.locator(".heatmap i")).toHaveCount(196);
+  await expect(history).not.toContainText("今天 · 1 次复习");
+  await expect(history).toContainText("近 3 个月");
+  await expect(history.locator(".heatmap i")).toHaveCount(91);
   await expect(history.locator(".is-today")).toHaveAttribute("data-level", "4");
   const day = history.getByRole("slider");
   await day.press("Home");
@@ -237,6 +241,8 @@ test("home shows only today’s queues and decks, with history and forecast in s
   await day.press("Space");
   await expect(page.getByTestId("stats")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
+  expect((await todayCard.boundingBox())!.y).toBeLessThan((await retention.boundingBox())!.y);
+  expect((await retention.boundingBox())!.y).toBeLessThan((await forecast.boundingBox())!.y);
   expect((await forecast.boundingBox())!.y).toBeLessThan((await history.boundingBox())!.y);
   await nav.locator('[href="#/"]').click();
   await expect(totals.first()).toBeInViewport();
