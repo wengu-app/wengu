@@ -23,11 +23,11 @@ const queues = ["new", "learning", "review"] as const;
 const queueLabels = { new: "decks.new", learning: "decks.learning", review: "home.review" } as const;
 
 export function Decks() {
-  const { db, version, changed, openImport, openExport } = useApp();
+  const { db, version, changed, openExport } = useApp();
   const t = useT();
   const lang = useLang();
   const [tree, setTree] = useState<DeckNode[] | null>(null);
-  const [dialog, setDialog] = useState<{ kind: "create" } | { kind: "rename"; deck: DeckNode } | null>(null);
+  const [renaming, setRenaming] = useState<{ kind: "rename"; deck: DeckNode } | null>(null);
 
   const load = useCallback(async () => {
     setTree(await db.deckTree());
@@ -107,31 +107,19 @@ export function Decks() {
           decks={roots}
           empty={t("decks.empty")}
           onPlan={setPlanning}
-          onRename={(deck) => setDialog({ kind: "rename", deck })}
+          onRename={(deck) => setRenaming({ kind: "rename", deck })}
           onExport={(id) => openExport(id)}
         />
-        <div className="deck-section-acts">
-          <button type="button" className="btn btn-ghost btn-small" onClick={() => setDialog({ kind: "create" })}>
-            <Icon name="plus" size={15} /> {t("decks.create")}
-          </button>
-          <button type="button" className="btn btn-quiet btn-small" aria-label={t("nav.import")} onClick={() => openImport()}>
-            <Icon name="import" size={15} /> {t("nav.import")}
-          </button>
-          <button type="button" className="btn btn-quiet btn-small" aria-label={t("nav.export")} onClick={() => openExport()}>
-            <Icon name="export" size={15} /> {t("nav.export")}
-          </button>
-          {import.meta.env.DEV && <Starter />}
-        </div>
+        {import.meta.env.DEV && <Starter />}
       </section>
 
       <DeckNameDialog
-        state={dialog}
-        onClose={() => setDialog(null)}
+        state={renaming}
+        onClose={() => setRenaming(null)}
         onSubmit={async (name) => {
-          if (!dialog) return;
-          if (dialog.kind === "create") await db.createDeck(name);
-          else await db.renameDeck(dialog.deck.id, name);
-          setDialog(null);
+          if (!renaming) return;
+          await db.renameDeck(renaming.deck.id, name);
+          setRenaming(null);
           await changed();
         }}
       />
