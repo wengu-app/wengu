@@ -56,6 +56,8 @@ export function Decks() {
   const [planning, setPlanning] = useState<DeckNode | null>(null);
   const limited = roots.reduce((n, d) => n + d.limitedReviews, 0);
   const doneToday = roots.reduce((n, d) => n + d.doneToday, 0);
+  const collectionEmpty = roots.every((d) => d.totalItems === 0);
+  const planDecks = roots.filter((d) => d.plan);
   // Parent counts already include descendants and respect the parent’s daily limits.
   const totals = roots.reduce(
     (sum, deck) => {
@@ -107,12 +109,13 @@ export function Decks() {
       <QueueSummary
         counts={totals}
         done={doneToday}
-        empty={roots.every((d) => d.totalItems === 0)}
+        empty={collectionEmpty}
         limited={limited}
         deckId={null}
         studyLabel={t("decks.studyAll")}
         testId="study-overview"
         labelledBy="today-title"
+        footer={planDecks.length > 0 && !collectionEmpty ? <HomePlan decks={planDecks} onPlan={setPlanning} /> : undefined}
         head={
           <header className="day-head">
             <h1 id="today-title">{t("home.session")}</h1>
@@ -254,6 +257,34 @@ export function QueueSummary(props: {
   );
 }
 
+/**
+ * The home panel's way into daily limits: with one deck it opens that deck's plan and shows its limits, like the deck
+ * page; with several it lists the top-level decks (subdecks keep their plan in the row menu and on their page).
+ */
+function HomePlan(props: { decks: DeckNode[]; onPlan(d: DeckNode): void }) {
+  const t = useT();
+  const { decks } = props;
+  if (decks.length === 0) return null;
+  const only = decks.length === 1 ? decks[0]! : null;
+  return (
+    <div className="study-foot-acts">
+      {only ? (
+        <button type="button" className="deck-plan-link" onClick={() => props.onPlan(only)} data-testid="home-plan">
+          <Icon name="settings" size={15} />{opensDialog(t("plan.title"))} · {t("plan.summary", { n: only.plan!.newToday, r: only.plan!.reviewsToday })}
+        </button>
+      ) : (
+        <Menu
+          className="home-plan"
+          align="start"
+          label={t("plan.title")}
+          trigger={<><Icon name="settings" size={15} /><span>{t("plan.title")}</span><Icon name="chevronDown" size={14} /></>}
+          items={decks.map((d) => ({ label: opensDialog(d.shortName), onSelect: () => props.onPlan(d) }))}
+        />
+      )}
+    </div>
+  );
+}
+
 /** Decks with their three queue columns; the home page lists the roots, a deck page its subdecks. */
 export function DeckTable(props: {
   title: ReactNode; label?: string; decks: DeckNode[]; empty?: string;
@@ -289,9 +320,7 @@ function DeckRows(props: { deck: DeckNode; depth: number; onPlan(d: DeckNode): v
   const key = String(deck.id);
   const collapsed = settings.collapsedDecks[key] ?? deck.collapsed;
   const hasKids = deck.children.length > 0;
-  const n = (v: number) => v === 0
-    ? <><span className="zero" aria-hidden="true">—</span><span className="sr-only">0</span></>
-    : formatNumber(v, lang);
+  const n = (v: number) => v === 0 ? <span className="zero">0</span> : formatNumber(v, lang);
   const due = dueOf(deck);
   return (
     <>
