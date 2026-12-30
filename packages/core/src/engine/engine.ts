@@ -426,10 +426,27 @@ export class Engine implements WenguApi {
     return this.totalsCache;
   }
 
+  /**
+   * Per deck: items answered today that have left today's queue, i.e. are not a learning step due before the day
+   * rollover and not an interday-learning or review item due today. Buried and suspended items count as done.
+   */
+  private doneTodayByDeck(t: DayTiming): Map<number, number> {
+    const out = new Map<number, number>();
+    for (const r of this.db.values(
+      `SELECT deck_id, count(*) FROM review_items
+       WHERE id IN (SELECT card_id FROM revlog WHERE id >= ? AND ease > 0)
+         AND NOT ((queue IN (1, 4) AND due < ?) OR (queue IN (2, 3) AND due <= ?))
+       GROUP BY deck_id`,
+      [t.dayStartMs, Math.floor(t.nextDayAtMs / 1000), t.today],
+    )) out.set(Number(r[0]), Number(r[1]));
+    return out;
+  }
+
   deckTree(): DeckNode[] {
     const t = this.timing();
     this.maybeUnbury(t);
     const totals = this.deckTotals();
+    const done = this.doneTodayByDeck(t);
     const build = (id: number): DeckNode => {
       const d = this.decks.get(id)!;
       const children = this.childDecks(id).map(build);
@@ -449,6 +466,7 @@ export class Engine implements WenguApi {
         presetId: d.configId,
         collapsed: d.collapsed,
         counts: { new: Math.min(lim.new, sum("new")), learning: sum("learning"), review },
+        doneToday: (done.get(id) ?? 0) + children.reduce((a, c) => a + c.doneToday, 0),
         totalItems: (totals.get(id) ?? 0) + children.reduce((a, c) => a + c.totalItems, 0),
         children,
       };

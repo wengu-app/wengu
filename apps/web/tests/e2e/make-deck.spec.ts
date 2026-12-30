@@ -210,7 +210,10 @@ test("home shows only today’s queues and decks, with history and forecast in s
   await page.getByTestId("rate-easy").click();
   await expect(page.locator(".review-left")).toHaveText("剩余 2 张");
   await page.locator(".review-exit").click();
-  await expect(totals).toHaveText(["2", "0", "0"]);
+  // The finished card closes the legend as a last item while others are still left.
+  await expect(totals).toHaveText(["2", "0", "0", "1"]);
+  await expect(overview.getByTestId("queue-done")).toHaveText("已完成1");
+  await expect(overview.locator('.queue-bar [data-queue="done"]')).toHaveCount(1);
   await expect(overview).not.toContainText(/已复习|用时|预计/);
   await expect(page.locator(".stats-bento")).toHaveCount(0);
   // Like Anki’s deck overview: anywhere on a row opens the deck page, and Space starts that deck.
@@ -222,7 +225,7 @@ test("home shows only today’s queues and decks, with history and forecast in s
   await expect(page.locator(".review-left")).toHaveText("剩余 2 张");
   await page.locator(".review-exit").click();
   await nav.locator('[href="#/"]').click();
-  await expect(totals).toHaveText(["2", "0", "0"]);
+  await expect(totals).toHaveText(["2", "0", "0", "1"]);
   await nav.locator('[href="#/stats"]').click();
   await expect(page.getByTestId("stats-today-reviews")).toHaveText("1");
   await expect(history).not.toContainText("今天 · 1 次复习");

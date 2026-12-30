@@ -194,6 +194,8 @@ export interface DeckNode {
   collapsed: boolean;
   /** Due today, including subdecks, after daily limits (like Anki's deck list). */
   counts: QueueCounts;
+  /** Items answered today that are no longer due today, including subdecks. */
+  doneToday: number;
   /** All review items in this deck and its subdecks. */
   totalItems: number;
   children: DeckNode[];

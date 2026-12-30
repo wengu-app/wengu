@@ -480,6 +480,8 @@ kbd {
 [data-queue="new"] { --q: var(--c-newc); }
 [data-queue="learning"] { --q: var(--c-learn); }
 [data-queue="review"] { --q: var(--c-review); }
+/* Cards done today: a quiet gray after the three queues. */
+[data-queue="done"] { --q-mark: color-mix(in srgb, var(--c-ink) 30%, var(--c-surface)); }
 .summary-list dt[data-queue]::before, .review-counts [data-queue]::before {
   content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; vertical-align: middle;
   margin: -2px var(--space-2) 0 0; background: var(--q-mark);

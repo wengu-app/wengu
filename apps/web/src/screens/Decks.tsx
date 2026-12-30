@@ -48,6 +48,7 @@ export function Decks() {
   const roots = tree ? visibleRoots(tree) : [];
   const [planning, setPlanning] = useState<DeckNode | null>(null);
   const limited = roots.reduce((n, d) => n + d.limitedReviews, 0);
+  const doneToday = roots.reduce((n, d) => n + d.doneToday, 0);
   // Parent counts already include descendants and respect the parent’s daily limits.
   const totals = roots.reduce(
     (sum, deck) => {
@@ -88,6 +89,7 @@ export function Decks() {
       <ReviewNotice />
       <QueueSummary
         counts={totals}
+        done={doneToday}
         limited={limited}
         deckId={null}
         studyLabel={t("decks.studyAll")}
@@ -131,10 +133,13 @@ export type QueueCounts = { new: number; learning: number; review: number };
 
 /**
  * Today's queue for every deck (home) or one deck: the total with the start action, its split across queues as a bar
- * and a legend, or a finished line with tomorrow's due count.
+ * and a legend, or a finished line with tomorrow's due count. Cards already done today close the bar as a gray
+ * segment and the legend as a last item, only while some are done and some are left.
  */
 export function QueueSummary(props: {
   counts: QueueCounts; limited: number; deckId: Id | null; studyLabel: string;
+  /** Cards answered today that have left today's queue. */
+  done: number;
   /** Today's plan was cut below the daily limits, so finishing it is not the same as finishing the deck. */
   planCut?: boolean;
   head?: ReactNode; footer?: ReactNode; testId?: string; labelledBy?: string; studyTestId?: string;
@@ -175,6 +180,7 @@ export function QueueSummary(props: {
               {queues.map(queue => counts[queue] > 0 && (
                 <i key={queue} data-queue={queue} style={{ flexGrow: counts[queue] }} />
               ))}
+              {props.done > 0 && <i data-queue="done" style={{ flexGrow: props.done }} />}
             </div>
             <dl className="queue-totals">
               {queues.map(queue => (
@@ -183,6 +189,12 @@ export function QueueSummary(props: {
                   <dd><strong>{n(counts[queue])}</strong></dd>
                 </div>
               ))}
+              {props.done > 0 && (
+                <div data-queue="done" data-testid="queue-done">
+                  <dt>{t("decks.done")}</dt>
+                  <dd><strong>{n(props.done)}</strong></dd>
+                </div>
+              )}
             </dl>
           </>
         ) : (

@@ -134,6 +134,7 @@ export function DeckPage({ deckId }: { deckId: Id }) {
 
       <QueueSummary
         counts={deck.counts}
+        done={deck.doneToday}
         limited={limited}
         deckId={deckId}
         studyLabel={t("deck.study")}
