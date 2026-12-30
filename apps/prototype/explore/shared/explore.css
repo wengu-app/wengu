@@ -1,0 +1,33 @@
+/* Prototype-only chrome: the version switcher and the screenshot view of V0. Tokens only. */
+#root { height: 100%; }
+.xp-shot { min-height: 100%; display: grid; justify-items: center; align-content: start; background: var(--c-bg); overflow: auto; }
+.xp-shot img { display: block; max-width: 100%; height: auto; }
+.xp-missing { padding: var(--space-12); color: var(--c-muted); }
+
+.xp-switcher {
+  position: fixed; z-index: 1000; left: var(--space-4); bottom: var(--space-4); width: min(420px, calc(100vw - var(--space-8)));
+  display: grid; gap: var(--gap-inline); padding: var(--space-3) var(--space-4);
+  background: var(--c-surface); color: var(--c-ink); border-radius: var(--r-lg); box-shadow: var(--c-shadow);
+  font-size: var(--meta); line-height: 1.45;
+}
+.xp-row { display: flex; align-items: center; gap: var(--gap-inline); min-width: 0; }
+.xp-page { font-size: var(--ui); }
+.xp-current { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xp-arrow, .xp-theme, .xp-hide, .xp-num {
+  display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 var(--space-2);
+  border-radius: var(--r-sm); border: 1px solid var(--c-line-strong); background: transparent; color: var(--c-muted);
+  text-decoration: none; font: inherit; cursor: pointer;
+}
+.xp-arrow { font-size: var(--section); line-height: 1; }
+.xp-hide { border-color: transparent; }
+.xp-idea { color: var(--c-muted); }
+.xp-nums { display: flex; flex-wrap: wrap; gap: var(--gap-label); }
+.xp-num { min-width: 26px; height: 26px; padding: 0; font-variant-numeric: tabular-nums; }
+.xp-num[aria-current] { background: var(--c-ink); border-color: var(--c-ink); color: var(--c-bg); }
+@media (hover: hover) {
+  .xp-arrow:hover, .xp-theme:hover, .xp-hide:hover, .xp-num:hover:not([aria-current]) { color: var(--c-ink); border-color: var(--c-ink); }
+}
+@media (max-width: 760px) {
+  .xp-switcher { left: var(--space-2); right: var(--space-2); width: auto; bottom: calc(var(--bottom-nav-height) + var(--space-2)); padding: var(--space-2) var(--space-3); }
+  .xp-idea { display: none; }
+}

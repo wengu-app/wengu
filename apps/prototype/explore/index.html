@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<title>温故 · 三个主页面的设计探索</title>
+<link rel="stylesheet" href="../../web/src/styles/app.css">
+<style>
+  body { overflow: auto; }
+  .hub { max-width: 1100px; margin: auto; padding: var(--space-10) var(--gutter) var(--space-16); display: grid; gap: var(--gap-section); }
+  .hub > header p { color: var(--c-muted); margin-top: var(--gap-inline); max-width: 46em; }
+  .hub-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap-group); align-items: start; }
+  .hub-page { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-lg); padding: var(--panel-inset); }
+  .hub-page header { display: grid; gap: var(--gap-label); margin-bottom: var(--gap-group); }
+  .hub-page h2 { font-size: var(--section); }
+  .hub-page header span { color: var(--c-muted); font-size: var(--meta); }
+  .hub-page header a { margin-inline-start: var(--gap-inline); color: var(--c-ink); }
+  .hub-page ol { list-style: none; margin: 0; padding: 0; display: grid; }
+  .hub-page li { display: grid; gap: var(--gap-label); padding: var(--space-3) 0; border-top: 1px solid var(--c-line); }
+  .hub-v { text-decoration: none; font-weight: 600; }
+  .hub-v b { display: inline-block; min-width: 2.4em; color: var(--c-accent); font-variant-numeric: tabular-nums; }
+  .hub-page p { color: var(--c-muted); font-size: var(--meta); line-height: 1.5; }
+  .hub-thumbs { display: flex; gap: var(--gap-field); font-size: var(--meta); }
+  .hub-thumbs a { color: var(--c-faint); }
+  .hub kbd { margin-inline: var(--space-1); }
+  @media (hover: hover) { .hub-v:hover { color: var(--c-accent); } }
+  @media (max-width: 1000px) { .hub-grid { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<main class="hub">
+  <header>
+    <h1 class="page-title">三个主页面的设计探索</h1>
+    <p>按“13 步设计流程”给卡组、笔记、统计各做了 10 个版本，V0 是现状截图。所有版本读同一份由真实引擎算出的模拟资料库（shared/data.js），只用 tokens.css 和 app.css 的变量与组件。页面里按 <kbd>[</kbd><kbd>]</kbd> 切换版本，<kbd>.</kbd> 切换深色，<kbd>\</kbd> 隐藏切换器。</p>
+    <p><a class="btn btn-primary" href="decide.html">去做选择</a></p>
+  </header>
+  <div class="hub-grid"><section class="hub-page">
+      <header><h2>卡组</h2><span>11 个版本 · 现状审查：<a href="shots/audit/home-polish.png">打磨</a><a href="shots/audit/home-states.png">状态</a><a href="shots/audit/home-break.png">极端数据</a></span></header>
+      <ol>
+      <li>
+        <a class="hub-v" href="decks.html#0"><b>V0</b> 现状</a>
+        <p>当前产品的截图，同一套数据。</p>
+        
+      </li>
+      <li>
+        <a class="hub-v" href="decks.html#1"><b>V1</b> 时间预算优先</a>
+        <p>先说今天大约要多久，再说多少张；每个卡组也给出预计用时，超出上限的提示可以直接加量。按今天的平均作答时间估算，新卡按 3 次作答计。</p>
+        <span class="hub-thumbs"><a href="shots/versions/decks/v1-desktop.png">桌面</a><a href="shots/versions/decks/v1-desktop-dark.png">深色</a><a href="shots/versions/decks/v1-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="decks.html#2"><b>V2</b> 负荷条</a>
+        <p>每个卡组一条横条表示今天的量，按新卡、学习中、复习中分段，条长按最多的卡组（83 张）归一化，子卡组的条更细；条右侧写总数，悬停或聚焦才显示三类明细；没有到期的卡组不画条，只写&quot;今天没有&quot;。今日面板保留现状结构，收紧行距，加上预计用时和今天已作答。</p>
+        <span class="hub-thumbs"><a href="shots/versions/decks/v2-desktop.png">桌面</a><a href="shots/versions/decks/v2-desktop-dark.png">深色</a><a href="shots/versions/decks/v2-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="decks.html#3"><b>V3</b> 今日清单</a>
+        <p>只列今天有到期的卡组，按到期张数从多到少排，每行右侧一个学习按钮；子卡组只列有到期的，接在所属卡组下面，单线的子卡组链合并成一行（医学 / 解剖学 / 上肢）。超出上限的提示放进对应卡组那一行。没有到期的卡组收在底部，点开才显示，并写出下次到期（perDeck[id].upcoming 里明天起第一个非零的日子）。</p>
+        <span class="hub-thumbs"><a href="shots/versions/decks/v3-desktop.png">桌面</a><a href="shots/versions/decks/v3-desktop-dark.png">深色</a><a href="shots/versions/decks/v3-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="decks.html#4"><b>V4</b> 双栏</a>
+        <p>宽屏左边是卡组树（顶部是全部卡组，每项带今天的数量），右边是所选卡组的概览：待学总数和三类明细、开始学习、学习计划、近况、最近 5 条笔记和管理操作；点左边只换右边，不跳页。最近笔记取 search.rows 里属于该卡组或其子卡组的前 5 条。窄于 1100px 时并成一栏：概览在上，树在下。</p>
+        <span class="hub-thumbs"><a href="shots/versions/decks/v4-desktop.png">桌面</a><a href="shots/versions/decks/v4-desktop-dark.png">深色</a><a href="shots/versions/decks/v4-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="decks.html#5"><b>V5</b> 紧凑表格</a>
+        <p>照 Anki 的高密度表格：行高 40px，列为卡组、新卡、学习中、复习中、卡片总数（totalItems），零值留空，表头吸顶，父卡组可折叠；今日信息压成表格上方一行，'⋯'只在悬停或聚焦的行出现。给有几十个卡组的重度用户，一屏放得下更多行。</p>
+        <span class="hub-thumbs"><a href="shots/versions/decks/v5-desktop.png">桌面</a><a href="shots/versions/decks/v5-desktop-dark.png">深色</a><a href="shots/versions/decks/v5-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="decks.html#6"><b>V6</b> 卡组磁贴</a>
+        <p>根卡组做成磁贴，宽屏三列、手机一列：卡组名、今天待学的大数字和预计用时、按三类分段的细条和明细、子卡组名（可点，带各自待学数）；顶部今日面板只剩一行总数和开始学习。超出上限的提示放进对应磁贴。磁贴只有文字，不加图标和插画。</p>
+        <span class="hub-thumbs"><a href="shots/versions/decks/v6-desktop.png">桌面</a><a href="shots/versions/decks/v6-desktop-dark.png">深色</a><a href="shots/versions/decks/v6-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="decks.html#7"><b>V7</b> 今日进度</a>
+        <p>把今天写成进度：已作答 58 次、还剩 223 张，进度条只用墨色和浅灰。比例按作答次数算，剩下的张数按新卡 3 次、学习中 1.5 次、复习中 1 次折成约 329 次，所以已完成约 15%；下面一行预告学完后明天有多少到期（stats.upcoming[1]）。卡组表沿用现状结构，零值留空，折叠按钮挂在左边距里、没有底色。</p>
+        <span class="hub-thumbs"><a href="shots/versions/decks/v7-desktop.png">桌面</a><a href="shots/versions/decks/v7-desktop-dark.png">深色</a><a href="shots/versions/decks/v7-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="decks.html#8"><b>V8</b> 一周负荷</a>
+        <p>今日面板右侧是今天起 7 天每天到期的复习（stats.upcoming，今天用茶褐色），并提示今天不学的后果：明天会有 318 张，等于今天还到期的复习和学习中（upcoming[0] = 187，含逾期和超出上限的）加上明天本来到期的（upcoming[1] = 131），新卡不会累积所以不算。卡组表多一列&quot;明天&quot;（perDeck[id].upcoming[1]）。</p>
+        <span class="hub-thumbs"><a href="shots/versions/decks/v8-desktop.png">桌面</a><a href="shots/versions/decks/v8-desktop-dark.png">深色</a><a href="shots/versions/decks/v8-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="decks.html#9"><b>V9</b> 键盘优先</a>
+        <p>顶部是'输入卡组名开始学习…'的过滤框，输入即按名称（含上级卡组名）过滤，Enter 学选中的那个；可见的前 9 个卡组行前标着数字键，按数字直接学它，空格学全部，↑↓ 选择、Enter 进入卡组页，/ 回到过滤框，Esc 清空；底部一行快捷键提示。触屏和窄屏隐藏键帽、序号和提示行，过滤框照常可用。</p>
+        <span class="hub-thumbs"><a href="shots/versions/decks/v9-desktop.png">桌面</a><a href="shots/versions/decks/v9-desktop-dark.png">深色</a><a href="shots/versions/decks/v9-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="decks.html#10"><b>V10</b> 一句话</a>
+        <p>首页只有一句话和一个按钮：今天有多少张、大约多久；已作答和超出上限各一句小字，加量是句子里的链接；卡组收在'按卡组学习'里，默认收起，展开后只有名称和待学数。不放比例条、三类明细和管理按钮，管理留给卡组页。</p>
+        <span class="hub-thumbs"><a href="shots/versions/decks/v10-desktop.png">桌面</a><a href="shots/versions/decks/v10-desktop-dark.png">深色</a><a href="shots/versions/decks/v10-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="decks.html#11"><b>V11</b> 现状加已完成</a>
+        <p>只在现状上加一样东西：色条最后一段灰色表示今天已完成的卡，图例最后加“已完成 N”。其余和现状一样。右下角可以切换今天完成了 0%–100% 的几个中间状态。</p>
+        <span class="hub-thumbs"><a href="shots/versions/decks/v11-desktop.png">桌面</a><a href="shots/versions/decks/v11-desktop-dark.png">深色</a><a href="shots/versions/decks/v11-phone.png">手机</a></span>
+      </li></ol>
+    </section><section class="hub-page">
+      <header><h2>笔记</h2><span>10 个版本 · 现状审查：<a href="shots/audit/notes-polish.png">打磨</a><a href="shots/audit/notes-states.png">状态</a><a href="shots/audit/notes-break.png">极端数据</a></span></header>
+      <ol>
+      <li>
+        <a class="hub-v" href="notes.html#0"><b>V0</b> 现状</a>
+        <p>当前产品的截图，同一套数据。</p>
+        
+      </li>
+      <li>
+        <a class="hub-v" href="notes.html#1"><b>V1</b> 表格视图</a>
+        <p>可排序的表格：点表头按到期、间隔、遗忘次数或修改时间排序，行高 40px，一屏约 18 条；右侧默认打开第一条，不留空白。手机上退化为两行的列表。</p>
+        <span class="hub-thumbs"><a href="shots/versions/notes/v1-desktop.png">桌面</a><a href="shots/versions/notes/v1-desktop-dark.png">深色</a><a href="shots/versions/notes/v1-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="notes.html#2"><b>V2</b> 三栏侧边栏</a>
+        <p>左侧常驻卡组树、状态、标签和笔记类型，每项带数量，点一下就筛选；中间列表，右侧详情。窄一些时先收起详情，手机上侧栏变成“筛选”面板。</p>
+        <span class="hub-thumbs"><a href="shots/versions/notes/v2-desktop.png">桌面</a><a href="shots/versions/notes/v2-desktop-dark.png">深色</a><a href="shots/versions/notes/v2-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="notes.html#3"><b>V3</b> 筛选片与视图</a>
+        <p>只有一个搜索框；条件以可删除的筛选片显示，“+ 筛选”再加；下面一行是保存的视图（今天到期、顽固卡、已暂停）。排序单独放在结果数右侧。</p>
+        <span class="hub-thumbs"><a href="shots/versions/notes/v3-desktop.png">桌面</a><a href="shots/versions/notes/v3-desktop-dark.png">深色</a><a href="shots/versions/notes/v3-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="notes.html#4"><b>V4</b> 顽固卡优先</a>
+        <p>打开先看需要处理的 30 条顽固卡：遗忘次数是最醒目的数字，旁边是难度和稳定性；右侧说明这张卡为什么难，并给出改写、编辑、暂停三个操作。</p>
+        <span class="hub-thumbs"><a href="shots/versions/notes/v4-desktop.png">桌面</a><a href="shots/versions/notes/v4-desktop-dark.png">深色</a><a href="shots/versions/notes/v4-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="notes.html#5"><b>V5</b> 卡面网格</a>
+        <p>笔记以小卡片网格排开，上半是正面，下半的背面先遮住，点一下显示，像翻卡一样自测；底部一行是卡组和状态。适合扫一遍内容找写错的卡。</p>
+        <span class="hub-thumbs"><a href="shots/versions/notes/v5-desktop.png">桌面</a><a href="shots/versions/notes/v5-desktop-dark.png">深色</a><a href="shots/versions/notes/v5-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="notes.html#6"><b>V6</b> 原地展开</a>
+        <p>单栏列表，点一行就在原处展开编辑区（正面、背面、标签、卡组、暂停），点的那一行和上面的行都不动，可以同时展开几条对照着改。适合中等宽度和平板。</p>
+        <span class="hub-thumbs"><a href="shots/versions/notes/v6-desktop.png">桌面</a><a href="shots/versions/notes/v6-desktop-dark.png">深色</a><a href="shots/versions/notes/v6-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="notes.html#7"><b>V7</b> 批量操作</a>
+        <p>每行左侧有复选框，勾选后列表顶部换成操作栏：移动到卡组、添加标签、暂停、导出、删除，并可一键选中全部结果；右侧汇总所选笔记的卡组和状态分布。</p>
+        <span class="hub-thumbs"><a href="shots/versions/notes/v7-desktop.png">桌面</a><a href="shots/versions/notes/v7-desktop-dark.png">深色</a><a href="shots/versions/notes/v7-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="notes.html#8"><b>V8</b> 按时间分组</a>
+        <p>列表按今天、昨天、本周、本月、更早分组，组标题吸顶并带数量，行内是相对时间；可在“上次复习”和“添加时间”之间切换，刚复习完想改的卡就在最上面。</p>
+        <span class="hub-thumbs"><a href="shots/versions/notes/v8-desktop.png">桌面</a><a href="shots/versions/notes/v8-desktop-dark.png">深色</a><a href="shots/versions/notes/v8-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="notes.html#9"><b>V9</b> 紧凑单行</a>
+        <p>每条一行 40px：“正面 — 背面摘要”，右边是卡组和状态文字（新卡、3 天后到期、已暂停），一屏 19 条；筛选只留卡组和状态两个下拉，其余收进“更多筛选”。详情点开后从右侧滑出。</p>
+        <span class="hub-thumbs"><a href="shots/versions/notes/v9-desktop.png">桌面</a><a href="shots/versions/notes/v9-desktop-dark.png">深色</a><a href="shots/versions/notes/v9-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="notes.html#10"><b>V10</b> 先读后改</a>
+        <p>右侧先显示只读的“这张卡”：卡面预览、记忆状态、一条迷你历史，确认问题后按 E 或点“编辑”才换成表单。左侧列表行高 56px，状态写成文字，按到期排序。</p>
+        <span class="hub-thumbs"><a href="shots/versions/notes/v10-desktop.png">桌面</a><a href="shots/versions/notes/v10-desktop-dark.png">深色</a><a href="shots/versions/notes/v10-phone.png">手机</a></span>
+      </li></ol>
+    </section><section class="hub-page">
+      <header><h2>统计</h2><span>10 个版本 · 现状审查：<a href="shots/audit/stats-polish.png">打磨</a><a href="shots/audit/stats-states.png">状态</a><a href="shots/audit/stats-break.png">极端数据</a></span></header>
+      <ol>
+      <li>
+        <a class="hub-v" href="stats.html#0"><b>V0</b> 现状</a>
+        <p>当前产品的截图，同一套数据。</p>
+        
+      </li>
+      <li>
+        <a class="hub-v" href="stats.html#1"><b>V1</b> 一句话总结</a>
+        <p>先用一段由数据生成的话回答记得牢吗、跟得上吗、明天多忙，再给三个大指标，图只留未来 7 天和近 13 周。目标记住率 = 各卡组的目标按该卡组近 30 天自己的答题数加权（父卡组的数减去子卡组，避免重复计入）；“今天要学”与首页同口径（新卡 + 学习中 + 上限内的复习）。</p>
+        <span class="hub-thumbs"><a href="shots/versions/stats/v1-desktop.png">桌面</a><a href="shots/versions/stats/v1-desktop-dark.png">深色</a><a href="shots/versions/stats/v1-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="stats.html#2"><b>V2</b> 目标对照</a>
+        <p>记住率与目标是主角：按学习计划（预设）对照目标（desiredRetention）和实际。实际 = 属于该计划的卡组近 30 天自己的答题合计（父卡组减去子卡组）；偏离用百分点，相差不到 1 个百分点算接近目标；全部卡组的目标按答题数加权。成熟卡（间隔 21 天及以上）与新近卡（其余）分开；每日折线的参考线是加权目标，不写死 90%。</p>
+        <span class="hub-thumbs"><a href="shots/versions/stats/v2-desktop.png">桌面</a><a href="shots/versions/stats/v2-desktop-dark.png">深色</a><a href="shots/versions/stats/v2-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="stats.html#3"><b>V3</b> 负荷日历</a>
+        <p>把未来 30 天的到期量排成周一开头的月历，格子写日期和张数，底色按 4 档（≤25、26–50、51–100、100 以上）用 --forecast-bar 的浓淡区分；今天写“187（含逾期 119）”。旁边是积压建议：每天在当天到期量之外多学 N 张，天数 = ⌈逾期 ÷ N⌉，并给出这几天每天的张数范围（今天按 187 − 119 = 68 张新到期计）。</p>
+        <span class="hub-thumbs"><a href="shots/versions/stats/v3-desktop.png">桌面</a><a href="shots/versions/stats/v3-desktop-dark.png">深色</a><a href="shots/versions/stats/v3-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="stats.html#4"><b>V4</b> 日历热力图</a>
+        <p>近 52 周的复习热力图做主角：行固定为周一到周日，列按自然周对齐（共 53 列，首尾两列不满），月份标在上方，约 12px 的方块，今天用朱印描边；手机上拆成三段。颜色按当天复习次数分 5 档（平方根刻度，图例写出每档范围）。下方汇总复习总次数、学习天数占比（从第一次复习那天算起）和最长中断天数，不显示连胜。悬停或点格子显示当天数字。</p>
+        <span class="hub-thumbs"><a href="shots/versions/stats/v4-desktop.png">桌面</a><a href="shots/versions/stats/v4-desktop-dark.png">深色</a><a href="shots/versions/stats/v4-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="stats.html#5"><b>V5</b> 问答式单列</a>
+        <p>约 680px 的单栏，按四个问题排成四节：记得牢吗、跟得上吗、接下来多忙、坚持得怎么样。每节先给一句由数据生成的结论（大字），再给一张小图和一行说明。积压用“逾期张数”对比“近 30 天日均作答次数”判断是否跟得上；坚持只看学习天数和复习量，不算连胜。</p>
+        <span class="hub-thumbs"><a href="shots/versions/stats/v5-desktop.png">桌面</a><a href="shots/versions/stats/v5-desktop-dark.png">深色</a><a href="shots/versions/stats/v5-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="stats.html#6"><b>V6</b> 卡组对比表</a>
+        <p>一张表比较所有卡组（子卡组缩进，父卡组含子卡组）：今天待学（与首页同口径，超出上限另注）、逾期、近 7 天和近 30 天记住率（与该卡组目标比，相差不到 1 个百分点算接近），以及未来 7 天的迷你柱（每行按自身最大值）。点表头排序，只在同级之间排，层级不打乱；底部是全部卡组的汇总行。</p>
+        <span class="hub-thumbs"><a href="shots/versions/stats/v6-desktop.png">桌面</a><a href="shots/versions/stats/v6-desktop-dark.png">深色</a><a href="shots/versions/stats/v6-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="stats.html#7"><b>V7</b> 精简仪表盘</a>
+        <p>只留 4 个指标和 2 个图，去掉学习时段、卡片集和记忆深度。每个指标带一个对比：记住率是近 7 天对近 30 天，日均复习是近 30 天对前 30 天（都取自 history），明天到期对未来 7 天日均；今天待学没有昨天的数据，改为写出构成和今天已作答次数。图是未来 30 天预测（虚线是日均）和近 26 周复习热力图（行周一到周日，列是自然周）。</p>
+        <span class="hub-thumbs"><a href="shots/versions/stats/v7-desktop.png">桌面</a><a href="shots/versions/stats/v7-desktop-dark.png">深色</a><a href="shots/versions/stats/v7-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="stats.html#8"><b>V8</b> 记忆稳定性</a>
+        <p>从 FSRS 的记忆模型看卡片：稳定性分布用复习间隔分档近似（目标 90% 时间隔等于稳定性）；“低于目标记住率”估算为已逾期的张数，因为到期日就是回忆概率降到目标的那天，再用笔记详情里 52 张复习卡按 FSRS-6 遗忘曲线 R = (1 + f·t/S)^(−w20) 核对此刻有几张低于目标；难度只有样本（顽固卡 30 张 + 普通复习卡 22 张），明确标成样本。每个指标配一句它是什么意思，顽固卡给数量和处理入口。</p>
+        <span class="hub-thumbs"><a href="shots/versions/stats/v8-desktop.png">桌面</a><a href="shots/versions/stats/v8-desktop-dark.png">深色</a><a href="shots/versions/stats/v8-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="stats.html#9"><b>V9</b> 统一时间范围</a>
+        <p>页首一个全局范围切换（7 天 / 30 天 / 3 个月 / 1 年，默认 30 天），汇总和所有图表一起变，每张卡的副标题写同一个范围。复习次数从 history 截取（7、30 天按天，3 个月和 1 年按每 7 天合计）；记住率从 retentionTrend 截取，超过 30 天时写明“记住率仅有近 30 天数据”；到期预测最多 30 天，超出时同样写明。</p>
+        <span class="hub-thumbs"><a href="shots/versions/stats/v9-desktop.png">桌面</a><a href="shots/versions/stats/v9-desktop-dark.png">深色</a><a href="shots/versions/stats/v9-phone.png">手机</a></span>
+      </li>
+      <li>
+        <a class="hub-v" href="stats.html#10"><b>V10</b> 本周回顾</a>
+        <p>把统计和动作连起来：近 7 天对比前 7 天（复习次数、学习天数取自 history，记住率取自 retentionTrend 的两个 7 天），记住率最低的 3 个卡组（只比较没有子卡组的卡组，按近 30 天记住率从低到高，带目标和“去学习”），最常忘的 5 张卡（weak 前 5，带“编辑”“暂停”），以及下周预计（upcoming 第 1–7 天合计）和消化逾期的建议。</p>
+        <span class="hub-thumbs"><a href="shots/versions/stats/v10-desktop.png">桌面</a><a href="shots/versions/stats/v10-desktop-dark.png">深色</a><a href="shots/versions/stats/v10-phone.png">手机</a></span>
+      </li></ol>
+    </section></div>
+</main>
+</body>
+</html>
