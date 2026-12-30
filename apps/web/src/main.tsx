@@ -60,6 +60,8 @@ function connect(attempt: number): Promise<WenguClient> {
         /* no storage */
       }
       if (debug) window.__wenguDb = db;
+      // Ask the browser not to evict the collection under storage pressure.
+      void navigator.storage?.persist?.().catch(() => {});
       return db;
     },
     (e: unknown) => {

@@ -62,6 +62,9 @@ export class FrameController {
   private receiveText?: (text: string) => void;
   private lastCard: FrameCard | null = null;
   private awaiting: { seq: number; side: "question" | "answer" } | null = null;
+  private shown: { seq: number; side: "question" | "answer" } | null = null;
+  /** The frame has run deck scripts since it loaded. They stay alive across cards, so this sticks until a reload. */
+  private scripted = false;
   private theme: FrameTheme | null = null;
   private watchdog: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
@@ -80,6 +83,8 @@ export class FrameController {
     this.sentSeq = null;
     this.sentMedia.clear();
     this.mathSent = false;
+    this.shown = null;
+    this.scripted = false;
   }
 
   private onLoad = () => {
@@ -108,6 +113,7 @@ export class FrameController {
         break;
       case "shown":
         if (this.awaiting && this.awaiting.seq === m.seq && this.awaiting.side === m.side) {
+          this.shown = { seq: m.seq, side: m.side };
           this.clearWatchdog();
           this.events.onShown?.(m.seq, m.side);
         }
@@ -173,6 +179,7 @@ export class FrameController {
       tapToReveal: !!this.events.onRequestReveal,
     };
     this.sentSeq = seq;
+    if (card.mode !== "wengu") this.scripted = true;
     this.post(msg);
   }
 
@@ -226,6 +233,16 @@ export class FrameController {
 
   get currentSeq(): number {
     return this.seq;
+  }
+
+  /** The frame has painted this side of the current card. */
+  isShown(side: "question" | "answer"): boolean {
+    return this.shown?.seq === this.seq && this.shown.side === side;
+  }
+
+  /** Deck scripts may be running in the frame, so keys it forwards are not trusted for destructive shortcuts. */
+  get runsScripts(): boolean {
+    return this.scripted;
   }
 
   /** A deck script that breaks the frame (or loops) must not leave the reviewer stuck: reload and show again. */

@@ -548,6 +548,13 @@ export function Review({ deckId, onExit }: { deckId: number | null; onExit(): vo
       },
       onKey(m) {
         if (document.querySelector("dialog[open]")) return;
+        const { key: k, ctrlKey, metaKey } = m.ev;
+        const mod = ctrlKey || metaKey;
+        const v = viewRef.current;
+        // Rate only the side the frame has actually painted for the current card.
+        if (!mod && /^[1-4]$/.test(k) && !(v.kind === "card" && c.isShown(v.side))) return;
+        // Deck scripts can rewrite keys typed into the frame: suspend, bury, undo and flags need a key on the app page.
+        if (c.runsScripts && (k === "@" || k === "-" || k === "z" || (mod && (k === "Z" || /^[1-7]$/.test(k))))) return;
         onKeyRef.current(m.ev, m.inInput);
       },
       onPlay(side, index) {

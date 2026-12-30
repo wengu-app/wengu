@@ -1135,6 +1135,8 @@ export class Engine implements WenguApi {
     const preset = this.presetForDeck(this.homeDeck(row));
     const nowSecs = Math.floor(t.nowMs / 1000);
     const taken = Math.max(0, Math.min(Math.round(input.takenMs), (preset.capAnswerTimeToSecs || 60) * 1000));
+    // The cached deck counters change only once the transaction has committed.
+    const studied = new Map<Deck, Deck["stats"]>();
 
     this.db.transaction(() => {
       const undo = new UndoRecorder(this.db, `Answer ${RATING_NAMES[rating - 1]}`);
@@ -1169,7 +1171,7 @@ export class Engine implements WenguApi {
           s.millisecondsStudied,
           did,
         ]);
-        d.stats = s;
+        studied.set(d, s);
       }
 
       // bury siblings
@@ -1197,6 +1199,7 @@ export class Engine implements WenguApi {
       undo.commit(t.nowMs, UNDO_LIMIT);
       bodyEnd = performance.now();
     });
+    for (const [d, s] of studied) d.stats = s;
     const t2 = performance.now();
     void cfg;
     const state = this.study(input.deckId ?? null);

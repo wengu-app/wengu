@@ -149,4 +149,62 @@ describe("importing into a non-empty collection", () => {
     const card = original.cards.find((c) => c.queue === 2)!;
     expect(engine.getItemRow(card.id)!.due).toBe(card.due - 10);
   });
+
+  it("keeps a local preset that has the same id as a newer one in the package", async () => {
+    const original = await readFixture("full-latest.apkg");
+    const { engine } = await engineAt(FIXTURE_NOW_SECS);
+    await engine.importAnki(original);
+    const local = engine.presets.get(1)!;
+    engine.savePreset({ ...local, newPerDay: 7, mtime: local.mtime + 10 });
+
+    const changed: AnkiPackage = structuredClone(original);
+    const theirs = changed.deckConfigs.find((p) => p.id === 1)!;
+    theirs.newPerDay = 99;
+    theirs.mtime += 1000;
+    await engine.importAnki(changed);
+    expect(engine.presets.get(1)!.newPerDay).toBe(7);
+    engine.reload();
+    expect(engine.presets.get(1)!.newPerDay).toBe(7);
+  });
+
+  it("renames only whole references to a clashing media file", async () => {
+    const original = await readFixture("full-latest.apkg");
+    const { engine } = await engineAt(FIXTURE_NOW_SECS);
+    const file = (name: string, byte: number) => ({ name, data: new Uint8Array([byte]), sha1: null });
+    const first: AnkiPackage = structuredClone(original);
+    first.media.push(file("1.png", 1));
+    await engine.importAnki(first);
+
+    const changed: AnkiPackage = structuredClone(original);
+    changed.media.push(file("1.png", 2), file("image1.png", 3), file("11.png", 4));
+    const source = original.notes[2]!;
+    const note = { ...structuredClone(source), id: 1800000000000, guid: "media-refs", mtime: source.mtime + 100 };
+    note.fields = [`<img src="1.png"> <img src="image1.png"> <img src=11.png> [sound:1.png] [sound:11.png]`, ...note.fields.slice(1)];
+    changed.notes.push(note);
+    changed.cards.push({ ...structuredClone(original.cards.find((c) => c.noteId === source.id)!), id: 1800000000001, noteId: note.id });
+
+    const r = await engine.importAnki(changed);
+    expect(r.media.renamed).toBe(1);
+    const field = engine.getKnowledgePoint(note.id)!.fields[0]!;
+    const renamed = /src="(1-[0-9a-f]{8}\.png)"/.exec(field)?.[1];
+    expect(renamed).toBeDefined();
+    expect(field).toBe(`<img src="${renamed}"> <img src="image1.png"> <img src=11.png> [sound:${renamed}] [sound:11.png]`);
+    expect((await engine.getMedia([renamed!]))[renamed!]!.size).toBe(1);
+  });
+
+  it("skips review history of cards that were not imported", async () => {
+    const original = await readFixture("full-latest.apkg");
+    const { engine } = await engineAt(FIXTURE_NOW_SECS);
+    await engine.importAnki(original);
+    const deck = engine.createDeck("Mine");
+    const local = engine.addKnowledgePoint({ noteTypeId: engine.createStockNoteType("basic"), deckId: deck, fields: ["local", "note"] }).itemIds[0]!;
+
+    const changed: AnkiPackage = structuredClone(original);
+    // A card missing from the package whose id happens to be a local card's.
+    changed.revlog.push({ ...structuredClone(original.revlog[0]!), id: 1900000000000, cardId: local });
+    const r = await engine.importAnki(changed);
+    expect(r.reviewLog).toEqual({ added: 0, duplicates: original.revlog.length });
+    expect(r.warnings).toContain("1 review log entries of cards that were not imported; skipped");
+    expect(Number(engine.db.value("SELECT count(*) FROM revlog WHERE card_id = ?", [local]))).toBe(0);
+  });
 });

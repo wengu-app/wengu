@@ -150,8 +150,9 @@ gh run watch <run-id> --exit-status
   ```sh
   # 使用本机钥匙串里的 Developer ID Application 证书 + App Store Connect API 密钥（或 APPLE_KEYCHAIN_PROFILE）
   APPLE_API_KEY=/绝对路径/AuthKey_XXXX.p8 APPLE_API_KEY_ID=XXXX APPLE_API_ISSUER=XXXX \
-    ./apps/desktop/scripts/release-mac-local.sh
+    ./apps/desktop/scripts/release-mac-local.sh --no-latest
   # 仅本地验证打包公证不发布：加 --no-publish
+  # 发布必须带 --no-latest 或 --force-latest：只有 macOS 包的 Release 设为 latest 会让 Windows/Linux 自动更新 404
   ```
 - 仅在 `main` 分支或推送 `v*` tag（需与 `apps/desktop/package.json` 版本一致）时才会触发自动发布；若目标版本 Release 已存在于 `wengu-app/wengu`，`release` job 会直接报错退出，避免覆盖已发布的版本。
 - 应用启动 15 秒后检查一次，之后每 6 小时一次，"帮助 → 检查更新…"和"设置 → 更新"立即检查（设置里的入口走 `wengu:update-check`，结果直接显示在设置行里）。

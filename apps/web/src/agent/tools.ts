@@ -10,11 +10,12 @@ export interface AgentToolDef {
   title: string;
   description: string;
   inputSchema: Record<string, unknown>;
-  annotations: { readOnlyHint: boolean; destructiveHint: false; idempotentHint: boolean; openWorldHint: false };
+  annotations: { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: false };
 }
 
 const read = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
-const write = (idempotent: boolean) => ({ readOnlyHint: false, destructiveHint: false, idempotentHint: idempotent, openWorldHint: false }) as const;
+/** `destructive`: the call can overwrite or remove what the user already has. */
+const write = (idempotent: boolean, destructive = false) => ({ readOnlyHint: false, destructiveHint: destructive, idempotentHint: idempotent, openWorldHint: false }) as const;
 
 const fieldsSchema = {
   description:
@@ -40,8 +41,8 @@ const work={
   capabilities:{type:"object",properties:{autoRate:{type:"boolean"},preferredHeight:integer,capturesKeys:{type:"array",items:string}}},
   propsHint:object,
 };
-function artifactTool(name:string,description:string,properties:Record<string,unknown>,required:string[],readonly=false):AgentToolDef{
-  return {name,title:name.replaceAll("_"," "),description,inputSchema:{type:"object",properties,required,additionalProperties:false},annotations:readonly?read:write(false)};
+function artifactTool(name:string,description:string,properties:Record<string,unknown>,required:string[],annotations:AgentToolDef["annotations"]=write(false)):AgentToolDef{
+  return {name,title:name.replaceAll("_"," "),description,inputSchema:{type:"object",properties,required,additionalProperties:false},annotations};
 }
 export const AGENT_TOOLS: AgentToolDef[] = [
   {
@@ -143,7 +144,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
       required: ["id"],
       additionalProperties: false,
     },
-    annotations: write(true),
+    annotations: write(true, true),
   },
   {
     name: "list_weak_notes",
@@ -175,13 +176,15 @@ export const AGENT_TOOLS: AgentToolDef[] = [
       },
     },
     [],
-    true,
+    read,
   ),
   artifactTool(
     "create_artifact_card",
     "Call get_card_design_guide once before authoring your first visual card. Attach an interactive HTML Artifact to noteId and ord, or create one Basic note using front, back and deck.",
     {...work,...binding,workTitle:string,front:string,back:string,deck:string,tags:{type:"array",items:string}},
     ["html"],
+    // Replaces a visual card already bound to noteId and ord.
+    write(false, true),
   ),
   artifactTool(
     "create_visual_work",
@@ -189,11 +192,11 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     {...work,title:string},
     ["title","html"],
   ),
-  artifactTool("update_visual_work","Publish a new bundle for all unpinned cards. Supply the complete HTML and assets.",{...work,title:string,workId:string},["workId","html"]),
-  artifactTool("bind_visual_cards","Bind one or more notes by ordinal, with individual props.",{workId:string,cards:{type:"array",minItems:1,items:{type:"object",properties:binding,required:["noteId"]}}},["workId","cards"]),
-  artifactTool("list_visual_works","Search reusable works by title and props hint.",{query:string},[],true),
-  artifactTool("get_visual_work","Read work metadata and HTML.",{workId:string},["workId"],true),
-  artifactTool("remove_visual_card","Remove only this binding. Text and review history are retained.",{noteId:integer,ord:integer},["noteId"]),
+  artifactTool("update_visual_work","Publish a new bundle for all unpinned cards. Supply the complete HTML and assets.",{...work,title:string,workId:string},["workId","html"],write(false,true)),
+  artifactTool("bind_visual_cards","Bind one or more notes by ordinal, with individual props.",{workId:string,cards:{type:"array",minItems:1,items:{type:"object",properties:binding,required:["noteId"]}}},["workId","cards"],write(false,true)),
+  artifactTool("list_visual_works","Search reusable works by title and props hint.",{query:string},[],read),
+  artifactTool("get_visual_work","Read work metadata and HTML.",{workId:string},["workId"],read),
+  artifactTool("remove_visual_card","Remove only this binding. Text and review history are retained.",{noteId:integer,ord:integer},["noteId"],write(false,true)),
 ];
 
 export const AGENT_TOOL_NAMES = new Set(AGENT_TOOLS.map((t) => t.name));

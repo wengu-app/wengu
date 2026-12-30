@@ -30,3 +30,17 @@ test("HTML policy checks events, inline scripts and remote styles",()=>{
   for(const html of ['<img src="https://invalid.example/">','<b onclick="fetch(1)">','<script>parent.postMessage(1)</script>','<style>@import "a"</style>'])expect(checkArtifact(html).ok).toBe(false);
   expect(checkArtifact('<script type="module">import * as D from "d3"</script>').libraries).toEqual(["d3"]);
 });
+test("A benign ResizeObserver loop does not fail the Artifact, other errors still do",async({page})=>{
+  await openHarness(page);
+  await mount(page,{html:`<div id="box">Resize</div><script>
+  const box=document.getElementById("box");let n=0;
+  new ResizeObserver(()=>{if(n++<5)box.style.width=(100+n*10)+"px"}).observe(box);
+  dispatchEvent(new ErrorEvent("error",{message:"ResizeObserver loop limit exceeded"}));
+  </script>`});
+  await waitForStatus(page,"ready");
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(()=>window.harness.status())).toBe("ready");
+  expect((await events(page)).filter(e=>e.type==="error")).toHaveLength(0);
+  await componentFrame(page).evaluate(()=>dispatchEvent(new ErrorEvent("error",{message:"boom"})));
+  await waitForStatus(page,"error");
+});

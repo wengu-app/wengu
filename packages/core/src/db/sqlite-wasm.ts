@@ -279,7 +279,11 @@ export class SqliteWasmDatabase implements SqlDatabase {
       return r;
     } catch (e) {
       this.depth = depth;
-      this.db.exec(depth === 0 ? "ROLLBACK" : `ROLLBACK TO ${sp}; RELEASE ${sp}`);
+      try {
+        this.db.exec(depth === 0 ? "ROLLBACK" : `ROLLBACK TO ${sp}; RELEASE ${sp}`);
+      } catch {
+        // SQLite may have rolled back already (a failed COMMIT, an I/O error): report the error that caused it.
+      }
       throw e;
     }
   }

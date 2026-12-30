@@ -7,20 +7,22 @@
  * Into a non-empty collection (re-import / another deck), matching follows Anki's importer:
  *  - note types by id; reused when fields and templates line up, updated if the incoming one is newer;
  *    an incompatible note type with the same id is added as a copy under a new id;
- *  - deck presets by id, updated if the incoming one is newer;
+ *  - deck presets by id; an existing one is kept as it is (every package carries a "Default" with id 1);
  *  - decks by name (case-insensitive), so re-importing a deck lands in the same deck;
  *  - knowledge points by guid: updated (fields, tags) only if the incoming note is newer, otherwise left alone;
  *  - review items by (knowledge point, template): existing ones keep their schedule (progress made here is
  *    never overwritten); missing ones are added with the package's schedule;
  *  - review log by id (answer time in ms): duplicates are skipped;
  *  - media by name: same content is skipped; different content under an existing name is stored under
- *    "name-<hash8>.ext" and the imported fields are rewritten to it.
+ *    "name-<hash8>.ext" and the imported fields' references to it (src/data, url(), [sound:]) are rewritten;
+ *  - review log entries of cards that were not imported are skipped.
  * Ids that are already taken by unrelated rows get fresh ids. Day-based due dates are shifted when the
  * package's collection was created on a different day than this one.
  */
 import type { AnkiPackage, Card, Deck, Notetype } from "@wengu/anki";
 import { noteSortFieldAndChecksum } from "@wengu/anki";
 
+import { replaceMediaReferences } from "../media/refs.js";
 import { sha256Hex } from "../media/store.js";
 import type { ImportOptions, ImportPhase, ImportResult } from "../types.js";
 import type { Engine } from "./engine.js";
@@ -50,8 +52,6 @@ function compatible(a: Notetype, b: Notetype): boolean {
     a.templates.length === b.templates.length
   );
 }
-
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Whether a card's due (or original due) counts days rather than seconds/positions. */
 function dayBased(type: number, due: number): boolean {
@@ -105,8 +105,22 @@ export async function importPackage(e: Engine, pkg: AnkiPackage, options: Import
     result.media.added++;
   }
   report("media", pkg.media.length, pkg.media.length, true);
-  const renameRes = [...renames].map(([from, to]) => [new RegExp(escapeRe(from), "g"), to] as const);
-  const applyRenames = (fields: string[]) => (renameRes.length ? fields.map((f) => renameRes.reduce((acc, [re, to]) => acc.replace(re, to), f)) : fields);
+  // Whole references only: renaming "1.png" must not touch "image1.png" or "11.png". Anki may percent-encode src.
+  const renamed = (name: string) => {
+    if (renames.has(name)) return renames.get(name);
+    try {
+      return renames.get(decodeURIComponent(name));
+    } catch {
+      return undefined;
+    }
+  };
+  const applyRenames = (fields: string[]) =>
+    renames.size
+      ? fields.map((f) => replaceMediaReferences(f, renamed).replace(/\[sound:(.+?)\]/g, (whole, name: string) => {
+          const to = renamed(name);
+          return to === undefined ? whole : `[sound:${to}]`;
+        }))
+      : fields;
 
   e.db.transaction(() => {
     const db = e.db;
@@ -161,7 +175,8 @@ export async function importPackage(e: Engine, pkg: AnkiPackage, options: Import
         e.savePreset(p);
         result.presets.added++;
       } else {
-        if (!preserveLocal && p.mtime > ex.mtime) e.savePreset(p);
+        // Only an empty collection takes the package's presets over; otherwise the user's settings stay.
+        if (empty && !preserveLocal && p.mtime > ex.mtime) e.savePreset(p);
         result.presets.reused++;
       }
     }
@@ -324,14 +339,21 @@ export async function importPackage(e: Engine, pkg: AnkiPackage, options: Import
 
     // ---- review log ----
     const rl = pkg.revlog;
+    let orphans = 0;
     for (let i = 0; i < rl.length; i++) {
       const r = rl[i]!;
       if (i % 5000 === 0) report("review-log", i, rl.length);
-      const cid = cardMap.get(r.cardId) ?? r.cardId;
+      // An empty collection keeps history of deleted cards as is. Here the id may belong to an unrelated local card.
+      const cid = cardMap.get(r.cardId) ?? (empty ? r.cardId : undefined);
+      if (cid === undefined) {
+        orphans++;
+        continue;
+      }
       const changes = db.run(empty ? REVLOG_INSERT : REVLOG_INSERT.replace("INSERT", "INSERT OR IGNORE"), [r.id, cid, r.usn, r.ease, r.interval, r.lastInterval, r.factor, r.taken, r.kind]).changes;
       if (changes) result.reviewLog.added++;
       else result.reviewLog.duplicates++;
     }
+    if (orphans) result.warnings.push(`${orphans} review log entries of cards that were not imported; skipped`);
     report("review-log", rl.length, rl.length, true);
 
     report("finishing", 0, 1, true);

@@ -19,6 +19,26 @@ import { BASE_CSS, ORIGINAL_CSS, WENGU_CSS } from "./styles.ts";
 // Captured before any deck script runs, so a template cannot intercept or forge our messages by patching prototypes.
 const portPost = MessagePort.prototype.postMessage;
 const apply = Reflect.apply;
+function protoGetter<T, K extends keyof T>(proto: object, name: K): (this: T) => T[K] {
+  for (let p: object | null = proto; p; p = Object.getPrototypeOf(p)) {
+    const g = Object.getOwnPropertyDescriptor(p, name)?.get;
+    if (g) return g as (this: T) => T[K];
+  }
+  throw new Error(`Missing getter: ${String(name)}`);
+}
+const getData = protoGetter<MessageEvent, "data">(MessageEvent.prototype, "data");
+const getSource = protoGetter<MessageEvent, "source">(MessageEvent.prototype, "source");
+const getPorts = protoGetter<MessageEvent, "ports">(MessageEvent.prototype, "ports");
+const getKey = protoGetter<KeyboardEvent, "key">(KeyboardEvent.prototype, "key");
+const getCode = protoGetter<KeyboardEvent, "code">(KeyboardEvent.prototype, "code");
+const getCtrlKey = protoGetter<KeyboardEvent, "ctrlKey">(KeyboardEvent.prototype, "ctrlKey");
+const getMetaKey = protoGetter<KeyboardEvent, "metaKey">(KeyboardEvent.prototype, "metaKey");
+const getAltKey = protoGetter<KeyboardEvent, "altKey">(KeyboardEvent.prototype, "altKey");
+const getShiftKey = protoGetter<KeyboardEvent, "shiftKey">(KeyboardEvent.prototype, "shiftKey");
+const getIsComposing = protoGetter<KeyboardEvent, "isComposing">(KeyboardEvent.prototype, "isComposing");
+const getKeyCode = protoGetter<KeyboardEvent, "keyCode">(KeyboardEvent.prototype, "keyCode");
+const getTarget = protoGetter<Event, "target">(Event.prototype, "target");
+const preventDefault = Event.prototype.preventDefault;
 const createObjectURL = URL.createObjectURL.bind(URL);
 const raf = window.requestAnimationFrame.bind(window);
 let send: (m: FrameToHost) => void = () => {};
@@ -71,14 +91,22 @@ function setup(): void {
 // ------------------------------------------------------------------------------------------ input
 
 function onKey(e: KeyboardEvent): void {
-  if (!e.isTrusted || e.isComposing || e.keyCode === 229) return;
-  if (e.key === "Shift" || e.key === "Control" || e.key === "Alt" || e.key === "Meta") return;
-  const t = e.target as HTMLElement | null;
+  if (!e.isTrusted || apply(getIsComposing, e, []) || apply(getKeyCode, e, []) === 229) return;
+  const key = apply(getKey, e, []);
+  if (key === "Shift" || key === "Control" || key === "Alt" || key === "Meta") return;
+  const t = apply(getTarget, e, []) as HTMLElement | null;
   // Once the answer is being revealed, the type-in box is on its way out: keys typed into it are reviewer keys.
   const inInput = !!t && (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t.isContentEditable) && !(revealed && t.id === "typeans");
-  if (inInput && e.key !== "Enter" && e.key !== "Escape") return;
-  if (e.key === " " || (inInput && e.key === "Enter")) e.preventDefault();
-  const ev: FrameKey = { key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey };
+  if (inInput && key !== "Enter" && key !== "Escape") return;
+  if (key === " " || (inInput && key === "Enter")) apply(preventDefault, e, []);
+  const ev: FrameKey = {
+    key,
+    code: apply(getCode, e, []),
+    ctrlKey: apply(getCtrlKey, e, []),
+    metaKey: apply(getMetaKey, e, []),
+    altKey: apply(getAltKey, e, []),
+    shiftKey: apply(getShiftKey, e, []),
+  };
   send({ t: "key", ev, inInput });
 }
 
@@ -439,12 +467,13 @@ function handle(m: HostToFrame): void {
 }
 
 window.addEventListener("message", function init(ev: MessageEvent) {
-  const data = ev.data as { t?: string } | null;
-  if (ev.source !== window.parent || !data || data.t !== "wengu-init" || !ev.ports[0]) return;
+  const data = apply(getData, ev, []) as { t?: string } | null;
+  const port = (apply(getPorts, ev, []) as readonly MessagePort[])[0];
+  if (apply(getSource, ev, []) !== window.parent || !data || data.t !== "wengu-init" || !port) return;
   window.removeEventListener("message", init);
-  const port = ev.ports[0];
   send = (m) => apply(portPost, port, [m]);
-  port.onmessage = (e: MessageEvent) => handle(e.data as HostToFrame);
+  // A deck script that patches MessageEvent.prototype.data would otherwise get each event, and through it the port.
+  port.onmessage = (e: MessageEvent) => handle(apply(getData, e, []) as HostToFrame);
   send({ t: "ready" });
 });
 

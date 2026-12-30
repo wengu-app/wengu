@@ -108,7 +108,9 @@ function boot(data:Artifact,port:MessagePort){
       document.addEventListener("play",e=>{if(e.target instanceof HTMLMediaElement){e.target.muted=true;e.target.pause()}},true);
     }
     addEventListener("pagehide",cleanup,{once:true});
-    addEventListener("error",e=>e instanceof ErrorEvent&&send({type:"error",message:e.message||"Resource error"}),true);
+    // Chromium reports a ResizeObserver callback that changes layout as an error. It is harmless: a real loop
+    // would flood the port and be killed as such.
+    addEventListener("error",e=>e instanceof ErrorEvent&&!/^ResizeObserver loop/.test(e.message)&&send({type:"error",message:e.message||"Resource error"}),true);
     addEventListener("unhandledrejection",e=>send({type:"error",message:String(e.reason)}));
     // Only this bootstrap owns the private port. Synthetic DOM events cannot
     // provide the trusted input signal used by the host's grading policy.

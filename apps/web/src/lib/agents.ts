@@ -117,18 +117,18 @@ export function useAgentBridge(): void {
           verifyVisual: verifyVisualCard,
           review: getSettings().agentReview !== "auto",
         });
-        bridge.reply({ id: call.id, ok: true, result: out.result });
         const c = out.change;
+        const who = agentName(call.client);
+        // The notes are already suspended: list them for review before anything else can fail or the page reload.
+        if (c?.kind === "add" && c.pending) addPending(c.pending.map((id) => ({ id, agent: who, deck: c.deck, at: Date.now() })));
+        bridge.reply({ id: call.id, ok: true, result: out.result });
         record(call.client, {
           added: c?.kind === "add" ? c.count : 0,
           updated: c?.kind === "update" || c?.kind === "visual-set" || c?.kind === "visual-remove" ? 1 : 0,
         });
         if (!c) return;
         await changed(out.structure ?? false);
-        const who = agentName(call.client);
         if (c.kind === "add" && c.pending) {
-          const at = Date.now();
-          addPending(c.pending.map((id) => ({ id, agent: who, deck: c.deck, at })));
           toast(
             t("agent.pending", { agent: who, n: c.count, deck: c.deck }),
             { label: t("agentReview.open"), run: () => navigate({ name: "agent-review" }) },

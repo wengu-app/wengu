@@ -238,11 +238,13 @@ export function writeTags(e: Engine, kpId: number, tags: readonly string[], nowS
   }
 }
 
-function newItemsFor(e: Engine, kpId: number, nt: Notetype, ords: number[], deckId: number, nowSecs: number, undo: UndoRecorder, suspended = false): number[] {
+/** The lowest free new-card position. A full scan of review_items: run it once per batch. */
+const firstFreeNewPos = (e: Engine) => Number(e.db.value("SELECT coalesce(max(due), 0) FROM review_items WHERE type = 0") ?? 0) + 1;
+
+function newItemsFor(e: Engine, kpId: number, nt: Notetype, ords: number[], deckId: number, nowSecs: number, undo: UndoRecorder, suspended = false, minPos = firstFreeNewPos(e)): number[] {
   const config = e.ankiConfig();
   let pos = typeof config["nextPos"] === "number" ? (config["nextPos"] as number) : 1;
-  const maxNewDue = Number(e.db.value("SELECT coalesce(max(due), 0) FROM review_items WHERE type = 0") ?? 0);
-  pos = Math.max(pos, maxNewDue + 1);
+  pos = Math.max(pos, minPos);
   const ids: number[] = [];
   for (const ord of ords) {
     const template = nt.kind === "cloze" ? null : nt.templates.find((t) => t.ord === ord);
@@ -296,6 +298,8 @@ export function addKnowledgePoints(e: Engine, inputs: AddKnowledgePointInput[]):
   if (!prepared.length) return [];
   const nowSecs = Math.floor(e.clock.now() / 1000);
   return e.undoable("Add", (undo) => {
+    // Each note's items move nextPos past their own position, so one scan covers the whole batch.
+    const minPos = firstFreeNewPos(e);
     const results = prepared.map(({ input, nt, fields, ords }) => {
       const id = e.newId("knowledge_points");
       let guid = newGuid();
@@ -304,7 +308,7 @@ export function addKnowledgePoints(e: Engine, inputs: AddKnowledgePointInput[]):
       undo.kp(id);
       e.db.run(KP_INSERT, [...kpValues(row)]);
       writeTags(e, id, input.tags ?? [], nowSecs);
-      const itemIds = newItemsFor(e, id, nt, ords, input.deckId, nowSecs, undo, input.suspended === true);
+      const itemIds = newItemsFor(e, id, nt, ords, input.deckId, nowSecs, undo, input.suspended === true, minPos);
       return { id, itemIds };
     });
     e.touch();

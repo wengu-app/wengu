@@ -12,15 +12,21 @@
 #     APPLE_KEYCHAIN_PROFILE="wengu-notary"
 #
 # Usage:
-#   ./apps/desktop/scripts/release-mac-local.sh [--publish | --no-publish] [--notes "..."]
+#   ./apps/desktop/scripts/release-mac-local.sh [--publish | --no-publish] [--no-latest | --force-latest] [--notes "..."]
+#
+# Publishing needs --no-latest or --force-latest: this script builds only macOS, and marking a macOS-only release as
+# latest makes the Windows and Linux updaters' latest.yml / latest-linux.yml downloads 404.
 set -euo pipefail
 
 PUBLISH=1
+LATEST=""
 RELEASE_NOTES=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --no-publish) PUBLISH=0; shift ;;
     --publish) PUBLISH=1; shift ;;
+    --no-latest) LATEST=no; shift ;;
+    --force-latest) LATEST=force; shift ;;
     --notes) RELEASE_NOTES="${2:-}"; shift 2 ;;
     *) echo "Unknown arg: $1" >&2; exit 1 ;;
   esac
@@ -31,6 +37,14 @@ DESKTOP="$ROOT/apps/desktop"
 DIST="$DESKTOP/dist"
 VERSION="$(node -p "require('$DESKTOP/package.json').version")"
 TAG="v$VERSION"
+
+UPDATE_MANIFESTS=(latest.yml latest-mac.yml latest-linux.yml)
+if [[ "$PUBLISH" -eq 1 && -z "$LATEST" ]]; then
+  echo "Refusing to publish $TAG as --latest: this script builds only macOS, so $DIST will lack latest.yml and latest-linux.yml." >&2
+  echo "Windows and Linux read their update manifests from releases/latest/download/ and would get 404 until a full release." >&2
+  echo "Re-run with --no-latest (publish without moving latest), let desktop.yml release all three platforms, or pass --force-latest." >&2
+  exit 1
+fi
 
 if [[ "$PUBLISH" -eq 1 ]] && gh release view "$TAG" -R wengu-app/wengu >/dev/null 2>&1; then
   echo "Release $TAG already exists in wengu-app/wengu; bump apps/desktop/package.json version first." >&2
@@ -142,8 +156,18 @@ else
       git -C "$ROOT" log -n 1 --format='- %s' HEAD
     fi
     echo ""
-    echo "本版本由本机 macOS 构建、签名并公证发布（仅含 macOS arm64 / x64）。已安装 0.1.1 及以后版本的 macOS 用户会在应用内收到更新。"
+    if [[ "$LATEST" == force ]]; then
+      echo "本版本由本机 macOS 构建、签名并公证发布（仅含 macOS arm64 / x64）。已安装 0.1.1 及以后版本的 macOS 用户会在应用内收到更新。"
+    else
+      echo "本版本由本机 macOS 构建、签名并公证发布（仅含 macOS arm64 / x64），未设为 latest，应用内更新不会推送，请手动下载。"
+    fi
   } > "$NOTES_FILE"
+fi
+
+missing=()
+for m in "${UPDATE_MANIFESTS[@]}"; do [[ -f "$DIST/$m" ]] || missing+=("$m"); done
+if [[ "$LATEST" == force && ${#missing[@]} -gt 0 ]]; then
+  echo "WARNING: --force-latest without ${missing[*]}: Windows/Linux updates will 404 until a full release." >&2
 fi
 
 echo "== Publishing $TAG to wengu-app/wengu"
@@ -151,8 +175,13 @@ gh release create "$TAG" -R wengu-app/wengu \
   --target "$(git -C "$ROOT" rev-parse HEAD)" \
   --title "温故 $VERSION" \
   --notes-file "$NOTES_FILE" \
-  --latest \
+  "--latest=$([[ "$LATEST" == force ]] && echo true || echo false)" \
   "${ASSETS[@]}"
+
+if [[ "$LATEST" != force ]]; then
+  echo "== Published $TAG without marking it latest"
+  exit 0
+fi
 
 published="$(curl --retry 5 --retry-all-errors -fsSL "https://github.com/wengu-app/wengu/releases/latest/download/latest-mac.yml" | sed -n '1p' | tr -d '\r')"
 echo "== Published latest-mac.yml -> $published"

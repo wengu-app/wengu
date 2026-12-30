@@ -65,10 +65,17 @@ export async function hardenSession(ses: Session, origins: AppOrigins, chinese =
       callback(true);
       return;
     }
+    // The app page (not the opaque-origin card frame, which loads from the same URL space) may keep its data from eviction.
+    if (permission === "persistent-storage" && details.isMainFrame && isAppUrl(details.requestingUrl, origins)) {
+      callback(true);
+      return;
+    }
     if (process.env.WENGU_DEBUG === "1") console.log(`[wengu] permission request denied: ${permission} from ${details.requestingUrl}`);
     callback(false);
   });
-  ses.setPermissionCheckHandler((_wc, permission, origin) => {
+  ses.setPermissionCheckHandler((_wc, permission, origin, details) => {
+    // Chromium reads the persistent-storage status through this check, so the grant above only holds if it agrees.
+    if (permission === "persistent-storage" && details.isMainFrame && isAppUrl(origin, origins)) return true;
     if (process.env.WENGU_DEBUG === "1") console.log(`[wengu] permission check denied: ${permission} from ${origin}`);
     return false;
   });
