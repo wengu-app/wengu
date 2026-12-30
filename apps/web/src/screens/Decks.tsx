@@ -27,10 +27,17 @@ export function Decks() {
   const t = useT();
   const lang = useLang();
   const [tree, setTree] = useState<DeckNode[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [renaming, setRenaming] = useState<{ kind: "rename"; deck: DeckNode } | null>(null);
 
+  // A failed refresh keeps the last tree; only a first load that fails shows the error.
   const load = useCallback(async () => {
-    setTree(await db.deckTree());
+    try {
+      setTree(await db.deckTree());
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
   }, [db]);
 
   useEffect(() => {
@@ -74,7 +81,17 @@ export function Decks() {
     return () => window.removeEventListener("keydown", onKey);
   }, [due]);
 
-  if (!tree) return <div className="page" aria-busy="true" />;
+  if (!tree) {
+    if (!failed) return <div className="page" aria-busy="true" />;
+    return (
+      <div className="page page-home">
+        <div className="overview-error" role="alert" data-testid="decks-error">
+          {t("decks.loadError")}
+          <button type="button" className="btn btn-ghost" onClick={() => void load()}>{t("common.retry")}</button>
+        </div>
+      </div>
+    );
+  }
 
   const n = (v: number) => formatNumber(v, lang);
   const today = new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en", {
@@ -90,6 +107,7 @@ export function Decks() {
       <QueueSummary
         counts={totals}
         done={doneToday}
+        empty={roots.every((d) => d.totalItems === 0)}
         limited={limited}
         deckId={null}
         studyLabel={t("decks.studyAll")}
@@ -142,9 +160,11 @@ export function QueueSummary(props: {
   done: number;
   /** Today's plan was cut below the daily limits, so finishing it is not the same as finishing the deck. */
   planCut?: boolean;
+  /** No cards at all (not even suspended ones): offer adding and importing instead of a finished day. */
+  empty?: boolean;
   head?: ReactNode; footer?: ReactNode; testId?: string; labelledBy?: string; studyTestId?: string;
 }) {
-  const { db, version } = useApp();
+  const { db, version, openImport } = useApp();
   const t = useT();
   const lang = useLang();
   const n = (v: number) => formatNumber(v, lang);
@@ -152,7 +172,7 @@ export function QueueSummary(props: {
   const due = counts.new + counts.learning + counts.review;
   // Only once today is finished: how many reviews come due tomorrow.
   const [tomorrow, setTomorrow] = useState<number | null>(null);
-  const finished = due === 0;
+  const finished = due === 0 && !props.empty;
   useEffect(() => {
     if (!finished) return setTomorrow(null);
     let live = true;
@@ -165,7 +185,22 @@ export function QueueSummary(props: {
     <section className="study-overview" data-testid={props.testId} aria-labelledby={props.labelledBy}>
       <div className="study-queue">
         {props.head}
-        {due > 0 ? (
+        {props.empty && due === 0 ? (
+          <div className="queue-empty" data-testid="queue-empty">
+            <div>
+              <p className="queue-clear-title">{t(deckId === null ? "home.emptyTitle" : "deck.emptyTitle")}</p>
+              <p className="queue-clear-next">{t("home.emptyHint")}</p>
+            </div>
+            <div className="queue-empty-acts">
+              <button type="button" className="btn btn-primary" onClick={() => navigate({ name: "make", deckId })}>
+                <Icon name="plus" size={16} />{t("nav.make")}
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={() => openImport()}>
+                <Icon name="import" size={16} />{t("start.import")}
+              </button>
+            </div>
+          </div>
+        ) : due > 0 ? (
           <>
             <p className="queue-sum" data-testid="queue-sum">
               <strong>{n(due)}</strong>

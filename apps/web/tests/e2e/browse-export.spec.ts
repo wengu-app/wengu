@@ -29,7 +29,9 @@ test("browse, edit, add, delete; export with progress and read it back", async (
   await expect(page.getByText("Saved")).toBeVisible();
   // rich-text editing of the front field
   const front = editor.getByTestId("field-0").locator(".fe-rich");
-  await front.click();
+  // Click past the end of the text (End does not move the caret on macOS).
+  const box = (await front.boundingBox())!;
+  await front.click({ position: { x: box.width - 4, y: box.height / 2 } });
   await page.keyboard.press("End");
   await page.keyboard.type(" (city)");
 
@@ -40,11 +42,15 @@ test("browse, edit, add, delete; export with progress and read it back", async (
 
   // filters: tag
   await page.getByTestId("browse-search").fill("");
-  await pick(page.getByTestId("filter-tag"), "edited");
+  const filters = page.getByTestId("browse-filters");
+  await filters.locator('[data-filter="tag:edited"]').click();
   await expect(page.getByTestId("browse-count")).toHaveAttribute("data-total", "1");
-  await pick(page.getByTestId("filter-tag"), "Any tag");
+  await filters.locator('[data-filter="tag:edited"]').click();
+  await expect(filters.locator('[data-filter="all"]')).toHaveAttribute("aria-pressed", "true");
 
   // suspend the card, move it to another deck
+  const suspendedCount = filters.locator('[data-filter="state:suspended"] .bf-count');
+  const suspendedBefore = Number(await suspendedCount.textContent());
   const item = editor.getByTestId("item-row").first();
   await item.getByTestId("item-suspend").click();
   await expect(item).toContainText("Suspended");
@@ -53,9 +59,12 @@ test("browse, edit, add, delete; export with progress and read it back", async (
     const r = await window.__wenguDb!.search({ text: "France" });
     return r.rows[0]?.deckIds;
   })).toHaveLength(1);
-  await pick(page.getByTestId("filter-state"), "Suspended");
+  // The filter counts follow the change.
+  await expect(suspendedCount).toHaveText(String(suspendedBefore + 1));
+  await filters.locator('[data-filter="state:suspended"]').click();
   await expect(page.getByTestId("browse-row").filter({ hasText: "France" })).toHaveCount(1);
-  await pick(page.getByTestId("filter-state"), "Any state");
+  await expect(page.getByTestId("browse-row").filter({ hasText: "France" })).toContainText("Suspended");
+  await filters.locator('[data-filter="state:suspended"]').click();
 
   // add a note (Tab flows directly from front to back)
   await page.getByTestId("add-note").click();

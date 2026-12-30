@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { DailyRetention, RetentionSample, Stats } from "@wengu/core";
 
-import { formatNumber, formatPercent } from "../lib/format.ts";
+import { formatCompact, formatNumber, formatPercent } from "../lib/format.ts";
 import { useLang, useT, type MessageKey } from "../lib/i18n.ts";
 
 function polar(cx: number, cy: number, r: number, deg: number) {
@@ -174,7 +174,7 @@ export function RetentionCard({ stats }: { stats: Stats }) {
             <line x1={tick90In.x} y1={tick90In.y} x2={tick90Out.x} y2={tick90Out.y} className="ret-gauge-tick" />
             <text x={cx} y={cy + 3} className="ret-gauge-val">{formatPercent(last30Days.rate, lang, 1)}</text>
             <text x={cx} y={cy + 20} className="ret-gauge-sub">
-              {total30 ? `${formatNumber(last30Days.passed, lang)} / ${formatNumber(total30, lang)}` : t("stats.noData")}
+              {total30 ? `${formatCompact(last30Days.passed, lang)} / ${formatCompact(total30, lang)}` : t("stats.noData")}
             </text>
           </svg>
         </div>
@@ -246,7 +246,7 @@ export function CollectionCard({ stats }: { stats: Stats }) {
               ))}
             </g>
             <text x={cx} y={cy + 2} className="col-donut-val">
-              {focused ? n(focused.count) : n(totalCards)}
+              {formatCompact(focused ? focused.count : totalCards, lang)}
             </text>
             <text x={cx} y={cy + 20} className="col-donut-sub">
               {focused ? focused.label : t("stats.cardsUnit", { n: totalCards })}
@@ -265,7 +265,7 @@ export function CollectionCard({ stats }: { stats: Stats }) {
               >
                 <span className="col-dot" style={{ background: s.color }} />
                 <span className="col-name">{s.label}</span>
-                <strong className="col-num">{n(s.count)}</strong>
+                <strong className="col-num">{formatCompact(s.count, lang)}</strong>
                 <span className="col-pct">{totalCards > 0 && s.count > 0 ? `${pct}%` : ""}</span>
               </li>
             );

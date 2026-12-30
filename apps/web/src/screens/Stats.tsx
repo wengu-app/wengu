@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { DeckNode, Id, Stats as StatsData } from "@wengu/core";
 
 import { useApp } from "../lib/app.tsx";
@@ -6,8 +6,9 @@ import { formatDuration, formatNumber, formatPercent } from "../lib/format.ts";
 import { useLang, useT, type MessageKey } from "../lib/i18n.ts";
 import { PageHead } from "../ui/PageHead.tsx";
 import { deckOptions, Select } from "../ui/Select.tsx";
+import { dueOf, visibleRoots } from "./Decks.tsx";
 import { flattenDecks } from "./Editor.tsx";
-import { FORECAST_MONTH_DAYS, ForecastCard, HISTORY_DAYS, HistoryCard, StudyHoursCard } from "./ReviewCharts.tsx";
+import { FORECAST_MONTH_DAYS, ForecastCard, HISTORY_DAYS, HistoryCard, StudyHoursCard, type TodayQueue } from "./ReviewCharts.tsx";
 import { CollectionCard, IntervalCard, RetentionCard } from "./StatsVisuals.tsx";
 
 const RATINGS: { key: MessageKey; cls: string }[] = [
@@ -17,13 +18,12 @@ const RATINGS: { key: MessageKey; cls: string }[] = [
   { key: "review.easy", cls: "easy" },
 ];
 
-function TodayCard({ stats }: { stats: StatsData }) {
+function TodayCard({ stats, queue }: { stats: StatsData; queue: TodayQueue }) {
   const t = useT();
   const lang = useLang();
   const n = (v: number) => formatNumber(v, lang);
   const { reviews, newItems, timeMs, byRating } = stats.today;
   const answers = byRating.reduce((a, b) => a + b, 0);
-  const todayDue = stats.upcoming[0] ?? 0;
   const empty = reviews === 0 && newItems === 0;
   const todayMs = stats.history.at(-1)?.dayStartMs ?? Date.now();
   const when = new Intl.DateTimeFormat(lang, { month: "short", day: "numeric", weekday: "short" })
@@ -41,9 +41,9 @@ function TodayCard({ stats }: { stats: StatsData }) {
       {empty ? (
         <div className="today-empty-wrap">
           <p className="stats-empty" data-testid="stats-today-empty">{t("home.noReviewsToday")}</p>
-          {todayDue > 0 && (
+          {queue.due > 0 && (
             <p className="today-empty-sub">
-              {t("stats.dueToday")} · <strong>{t("home.cardCount", { n: n(todayDue) })}</strong>
+              {t("stats.toStudyToday")} · <strong>{t("home.cardCount", { n: n(queue.due) })}</strong>
             </p>
           )}
         </div>
@@ -99,15 +99,22 @@ function TodayCard({ stats }: { stats: StatsData }) {
 export function Stats() {
   const { db, version } = useApp();
   const t = useT();
-  const [decks, setDecks] = useState<DeckNode[]>([]);
+  const [tree, setTree] = useState<DeckNode[] | null>(null);
   const [deckId, setDeckId] = useState<Id | null>(null);
   const [stats, setStats] = useState<StatsData | null>(null);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    void db.deckTree().then((tree) => setDecks(flattenDecks(tree)));
+    db.deckTree().then(setTree, () => setTree([]));
   }, [db, version]);
+  const decks = useMemo(() => flattenDecks(tree ?? []), [tree]);
+  // The same "today" as the home page and the deck page: the scope's queue after daily limits.
+  const queue = useMemo<TodayQueue | null>(() => {
+    if (!tree) return null;
+    const scope = deckId === null ? visibleRoots(tree) : decks.filter((d) => d.id === deckId);
+    return { due: scope.reduce((n, d) => n + dueOf(d), 0), limited: scope.reduce((n, d) => n + d.limitedReviews, 0) };
+  }, [tree, decks, deckId]);
   useEffect(() => {
     let active = true;
     setFailed(false);
@@ -135,13 +142,13 @@ export function Stats() {
           <button type="button" className="btn btn-ghost" onClick={() => setRetry(n => n + 1)}>{t("common.retry")}</button>
         </div>
       )}
-      {stats && (
+      {stats && queue && (
         <div className="stats-bento">
           <div className="stats-row-hero">
-            <TodayCard stats={stats} />
+            <TodayCard stats={stats} queue={queue} />
             <RetentionCard stats={stats} />
           </div>
-          <ForecastCard stats={stats} />
+          <ForecastCard stats={stats} queue={queue} />
           <div className="stats-row-rhythm">
             <HistoryCard history={stats.history} newItems={stats.today.newItems} />
             <StudyHoursCard byHour={stats.byHour} />

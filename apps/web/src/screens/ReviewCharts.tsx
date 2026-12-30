@@ -12,32 +12,33 @@ export const HISTORY_DAYS = WEEKS * 7;
 
 type ForecastRange = 7 | 30;
 
-// One keyboard stop per plot. Include the gutters in the hit area for small touch screens.
-function usePlot(columns: number, rows: number, initial = columns === 1 ? 0 : columns * rows - 1) {
+// One keyboard stop per plot. Include the gutters in the hit area for small touch screens. Cells outside
+// [first, last] (padding around the data) cannot be selected.
+function usePlot(columns: number, rows: number, initial = columns === 1 ? 0 : columns * rows - 1, first = 0, last = columns * rows - 1) {
   const [selected, select] = useState<number | null>(null);
-  const last = columns * rows - 1;
   const step = columns === 1 ? 1 : rows;
   const cursor = selected ?? initial;
   function point(e: PointerEvent<HTMLDivElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = Math.floor((e.clientX - rect.left) / rect.width * columns);
     const y = Math.floor((e.clientY - rect.top) / rect.height * rows);
-    if (x >= 0 && x < columns && y >= 0 && y < rows) select(x * rows + y);
+    const cell = x * rows + y;
+    if (x >= 0 && x < columns && y >= 0 && y < rows && cell >= first && cell <= last) select(cell);
   }
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     const keys: Record<string, number> = {
-      Home: 0, End: last, ArrowLeft: cursor - step, ArrowRight: cursor + step,
+      Home: first, End: last, ArrowLeft: cursor - step, ArrowRight: cursor + step,
       ArrowUp: cursor - 1, ArrowDown: cursor + 1,
     };
     if (e.key === " ") e.preventDefault(); // Keep the global study shortcut out of the plot.
     if (!Object.hasOwn(keys, e.key)) return;
     e.preventDefault();
-    select(Math.min(last, Math.max(0, keys[e.key]!)));
+    select(Math.min(last, Math.max(first, keys[e.key]!)));
   }
   return {
     selected, cursor,
     props: {
-      role: "slider", tabIndex: 0, "aria-valuemin": 0, "aria-valuemax": last, "aria-valuenow": cursor,
+      role: "slider", tabIndex: 0, "aria-valuemin": first, "aria-valuemax": last, "aria-valuenow": cursor,
       onKeyDown, onPointerDown: point,
       onPointerMove: point,
       onPointerLeave(e: PointerEvent<HTMLDivElement>) {
@@ -125,12 +126,14 @@ function ForecastCols({ counts, dates, avg, avgLabel }: { counts: number[]; date
   );
 }
 
-export function ForecastCard({ stats }: { stats: Stats }) {
+/** Today's queue as the home page counts it: new, learning and review cards within the daily limits. */
+export interface TodayQueue { due: number; limited: number }
+
+export function ForecastCard({ stats, queue }: { stats: Stats; queue: TodayQueue }) {
   const t = useT();
   const lang = useLang();
   const [range, setRange] = useState<ForecastRange>(FORECAST_DAYS);
   const today = stats.history.at(-1)!.dayStartMs;
-  const todayDue = stats.upcoming[0] ?? 0;
   const { counts, total } = forecast(stats.upcoming, range);
   const dates = counts.map((_, i) => reviewDate(today, i + 1));
   const avg = total / range;
@@ -157,13 +160,16 @@ export function ForecastCard({ stats }: { stats: Stats }) {
       </header>
       <div className="forecast-strip">
         <div className="forecast-stat">
-          <span className="forecast-stat-label">{t("stats.dueToday")}</span>
+          <span className="forecast-stat-label">{t("stats.toStudyToday")}</span>
           <span className="forecast-stat-val">
-            <strong data-testid="forecast-today">{t("home.cardCount", { n: n(todayDue) })}</strong>
+            <strong data-testid="forecast-today">{t("home.cardCount", { n: n(queue.due) })}</strong>
             {stats.overdue > 0 && (
               <em className="kpi-warn" data-testid="forecast-overdue">
                 {t("stats.includingOverdue", { n: n(stats.overdue) })}
               </em>
+            )}
+            {queue.limited > 0 && (
+              <em className="kpi-warn" data-testid="forecast-limited">{t("stats.overLimit", { n: n(queue.limited) })}</em>
             )}
           </span>
         </div>
@@ -204,10 +210,18 @@ function computeStreak(history: DailyReviewCount[]) {
   return streak;
 }
 
+/** A Monday, for weekday names (local time). */
+const MONDAY = new Date(2024, 0, 1);
+
 export function HistoryCard({ history, newItems }: { history: DailyReviewCount[]; newItems: number }) {
   const t = useT();
   const lang = useLang();
-  const plot = usePlot(WEEKS, 7);
+  // Rows are Monday to Sunday and columns calendar weeks, so a weekday keeps its row from one day to the next. The
+  // first week starts with padding before the window's first day, the last ends with the rest of this week.
+  const offset = (new Date(history[0]!.dayStartMs).getDay() + 6) % 7;
+  const weeks = Math.ceil((offset + history.length) / 7);
+  const todayCell = offset + history.length - 1;
+  const plot = usePlot(weeks, 7, todayCell, offset, todayCell);
   const counts = history.map(day => day.reviews);
   const active = counts.filter(n => n > 0).length;
   const total = counts.reduce((sum, n) => sum + n, 0);
@@ -217,11 +231,14 @@ export function HistoryCard({ history, newItems }: { history: DailyReviewCount[]
   const date = new Intl.DateTimeFormat(lang, { month: "short", day: "numeric" });
   const month = new Intl.DateTimeFormat(lang, { month: "short" });
   const dayMark = new Intl.DateTimeFormat(lang, { weekday: "narrow" });
-  const rowLabels = history.slice(0, 7).map((d) => dayMark.format(d.dayStartMs));
-  const describe = (i: number) => t("home.heatmapDay", {
-    date: i === history.length - 1 ? t("stats.todayLabel") : date.format(history[i]!.dayStartMs),
-    n: formatNumber(counts[i]!, lang),
-  });
+  const rowLabels = Array.from({ length: 7 }, (_, r) => dayMark.format(new Date(MONDAY.getFullYear(), MONDAY.getMonth(), MONDAY.getDate() + r)));
+  const describe = (cell: number) => {
+    const i = cell - offset;
+    return t("home.heatmapDay", {
+      date: i === history.length - 1 ? t("stats.todayLabel") : date.format(history[i]!.dayStartMs),
+      n: formatNumber(counts[i]!, lang),
+    });
+  };
 
   return (
     <section className="stat-card card-history history" aria-label={t("home.history")} key={history.at(-1)!.dayStartMs}>
@@ -235,12 +252,12 @@ export function HistoryCard({ history, newItems }: { history: DailyReviewCount[]
           <span>{t("home.activityDays", { n: active })}</span>
           {streak > 0 && <span className="streak-pill">{t("stats.streak", { n: formatNumber(streak, lang) })}</span>}
         </p>
-        <div className="history-plot">
+        <div className="history-plot" style={{ "--hm-cols": weeks } as CSSProperties}>
           <div className="heatmap-months" aria-hidden="true">
             {history.map(({ dayStartMs }, i) => {
-              const week = Math.floor(i / 7);
-              if (new Date(dayStartMs).getDate() !== 1 || week > WEEKS - 2) return null;
-              return <span key={i} style={{ gridColumn: `${week + 1} / span ${Math.min(3, WEEKS - week)}` }}>{month.format(dayStartMs)}</span>;
+              const week = Math.floor((offset + i) / 7);
+              if (new Date(dayStartMs).getDate() !== 1 || week > weeks - 2) return null;
+              return <span key={i} style={{ gridColumn: `${week + 1} / span ${Math.min(3, weeks - week)}` }}>{month.format(dayStartMs)}</span>;
             })}
           </div>
           <div className="heatmap-frame">
@@ -250,10 +267,14 @@ export function HistoryCard({ history, newItems }: { history: DailyReviewCount[]
               ))}
             </div>
             <div className="heatmap" {...plot.props} aria-label={t("home.breakdown")} aria-valuetext={describe(plot.cursor)}>
-              {counts.map((n, i) => (
-                <i key={i} aria-hidden="true" data-level={Math.ceil(4 * Math.sqrt(n / max))}
-                  className={i === history.length - 1 ? "is-today" : i === plot.selected ? "is-selected" : ""} />
-              ))}
+              {Array.from({ length: weeks * 7 }, (_, cell) => {
+                const i = cell - offset;
+                if (i < 0 || i >= history.length) return <i key={cell} aria-hidden="true" className="is-pad" />;
+                return (
+                  <i key={cell} aria-hidden="true" data-level={Math.ceil(4 * Math.sqrt(counts[i]! / max))}
+                    className={cell === todayCell ? "is-today" : cell === plot.selected ? "is-selected" : ""} />
+                );
+              })}
             </div>
           </div>
         </div>
@@ -262,7 +283,7 @@ export function HistoryCard({ history, newItems }: { history: DailyReviewCount[]
             {plot.selected !== null && (
               <>
                 {describe(plot.selected)}
-                {plot.selected === history.length - 1 && newItems > 0 && ` · ${t("home.newLearned", { n: formatNumber(newItems, lang) })}`}
+                {plot.selected === todayCell && newItems > 0 && ` · ${t("home.newLearned", { n: formatNumber(newItems, lang) })}`}
               </>
             )}
           </span>

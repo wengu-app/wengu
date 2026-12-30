@@ -14,6 +14,7 @@ import type {
   AddResult,
   AnkiTemplatePresentation,
   AnswerInput,
+  BrowseCounts,
   BrowsePage,
   BrowseQuery,
   CollectionInfo,
@@ -1298,6 +1299,10 @@ export class Engine implements WenguApi {
   search(query: BrowseQuery, options: SearchOptions = {}): BrowsePage {
     const ms = options.timeoutMs ?? 3000;
     return this.db.withTimeLimit(ms, () => browse.search(this, query));
+  }
+
+  browseCounts(): BrowseCounts {
+    return this.db.withTimeLimit(3000, () => browse.browseCounts(this));
   }
 
   listWeakNotes(query: WeakNotesQuery = {}): WeakNoteRow[] {

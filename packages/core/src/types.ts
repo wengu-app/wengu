@@ -412,6 +412,18 @@ export interface BrowseRow {
   modifiedAt: number;
 }
 
+/** Note counts for the browse sidebar. Each number is the `total` a search with only that filter returns. */
+export interface BrowseCounts {
+  notes: number;
+  /** By deck id, including subdecks. */
+  decks: Record<Id, number>;
+  states: Record<ItemFilter, number>;
+  /** Notes tagged `leech` (Anki and Wengu tag a note when one of its cards keeps lapsing). */
+  leech: number;
+  /** By note type id. */
+  noteTypes: Record<Id, number>;
+}
+
 export interface SearchOptions {
   /**
    * Time budget for the query in the worker (default 3000 ms). A query still running after it is stopped and the
@@ -670,6 +682,8 @@ export interface WenguApi {
 
   // browse & edit
   search(query: BrowseQuery, options?: SearchOptions): BrowsePage;
+  /** Note counts for the browse sidebar. */
+  browseCounts(): BrowseCounts;
   /** Notes with high lapses, high FSRS difficulty, or the `leech` tag. */
   listWeakNotes(query?: WeakNotesQuery): WeakNoteRow[];
   getKnowledgePoint(id: Id): KnowledgePointDetail | null;

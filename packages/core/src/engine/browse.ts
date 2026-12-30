@@ -6,9 +6,12 @@ import type { SqlValue } from "../db/driver.js";
 import type {
   AddKnowledgePointInput,
   AddResult,
+  BrowseCounts,
   BrowsePage,
   BrowseQuery,
   BrowseRow,
+  Id,
+  ItemFilter,
   ItemState,
   KnowledgePointDetail,
   UpdateKnowledgePointInput,
@@ -160,6 +163,40 @@ export function search(e: Engine, q: BrowseQuery): BrowsePage {
       ));
   }
   return result;
+}
+
+const ITEM_FILTERS: readonly ItemFilter[] = ["new", "learning", "review", "due", "suspended", "buried", "flagged"];
+
+/** Note counts for the browse sidebar; each equals the `total` that `search` returns for that one filter. */
+export function browseCounts(e: Engine): BrowseCounts {
+  const count = (q: BrowseQuery) => {
+    const { whereSql, params } = searchSql(e, q);
+    return Number(e.db.value(`SELECT count(*) FROM knowledge_points k ${whereSql}`, params) ?? 0);
+  };
+  // A deck counts the notes with an item in it or a subdeck, so a note with items in two subdecks counts once.
+  const lineage = new Map<number, number[]>();
+  const byDeck = new Map<number, Set<number>>();
+  for (const [deck, kp] of e.db.values("SELECT DISTINCT deck_id, kp_id FROM review_items")) {
+    const id = Number(deck);
+    let line = lineage.get(id);
+    if (!line) lineage.set(id, (line = [id, ...e.ancestors(id)]));
+    for (const d of line) {
+      let set = byDeck.get(d);
+      if (!set) byDeck.set(d, (set = new Set()));
+      set.add(Number(kp));
+    }
+  }
+  const decks: Record<Id, number> = {};
+  for (const id of e.decks.keys()) decks[id] = byDeck.get(id)?.size ?? 0;
+  const noteTypes: Record<Id, number> = {};
+  for (const [nt, n] of e.db.values("SELECT note_type_id, count(*) FROM knowledge_points GROUP BY note_type_id")) noteTypes[Number(nt)] = Number(n);
+  return {
+    notes: count({}),
+    decks,
+    states: Object.fromEntries(ITEM_FILTERS.map((state) => [state, count({ state })])) as Record<ItemFilter, number>,
+    leech: count({ tags: ["leech"] }),
+    noteTypes,
+  };
 }
 
 export function getKnowledgePoint(e: Engine, id: number): KnowledgePointDetail | null {

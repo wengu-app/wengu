@@ -409,6 +409,32 @@ describe("browse and edit", () => {
     expect(page.rows[0]).toMatchObject({ noteTypeName: "Basic", itemCount: 1, states: ["new"], deckIds: [deck] });
   });
 
+  it("counts notes for the browse sidebar exactly as search totals", async () => {
+    const { engine, nt, deck } = await freshCollection(6);
+    const a = engine.createDeck("Lang::A");
+    const b = engine.createDeck("Lang::B");
+    const lang = engine.decks.get(a)!.parentId!;
+    const reversed = engine.createStockNoteType("basic-reversed");
+    // One note with a card in each subdeck: the parent counts it once.
+    const split = engine.addKnowledgePoint({ noteTypeId: reversed, deckId: a, fields: ["Q", "A"], tags: ["leech"] });
+    engine.moveItems([split.itemIds[1]!], b);
+    engine.addKnowledgePoint({ noteTypeId: nt, deckId: b, fields: ["only b", ""] });
+    const ids = engine.search({ deckId: deck, limit: 10 }).rows.map((r) => r.id);
+    engine.setSuspended(engine.getKnowledgePoint(ids[0]!)!.items.map((i) => i.id), true);
+
+    const c = engine.browseCounts();
+    expect(c.notes).toBe(8);
+    expect(c.decks[a]).toBe(1);
+    expect(c.decks[b]).toBe(2);
+    expect(c.decks[lang]).toBe(2);
+    expect(c.decks[deck]).toBe(6);
+    expect(c.leech).toBe(1);
+    expect(c.noteTypes).toEqual({ [nt]: 7, [reversed]: 1 });
+    for (const id of [a, b, lang, deck]) expect(c.decks[id]).toBe(engine.search({ deckId: id, limit: 1 }).total);
+    for (const state of ["new", "learning", "review", "due", "suspended", "buried", "flagged"] as const) expect(c.states[state]).toBe(engine.search({ state, limit: 1 }).total);
+    expect(c.states).toEqual({ new: 7, learning: 0, review: 0, due: 0, suspended: 1, buried: 0, flagged: 0 });
+  });
+
   it("rejects a stale field replacement without overwriting a concurrent edit or its undo", async () => {
     const engine = await openNodeEngine({ clock: new ManualClock(T0, 0) });
     const noteTypeId = engine.createStockNoteType("basic");

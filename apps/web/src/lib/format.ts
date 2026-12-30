@@ -7,6 +7,12 @@ export function formatNumber(n: number, lang: Lang): string {
   return new Intl.NumberFormat(locale(lang)).format(n);
 }
 
+/** Large counts in a short form ("2,240万", "22.4M") where a full number cannot fit; small ones in full. */
+export function formatCompact(n: number, lang: Lang): string {
+  if (Math.abs(n) < 100_000) return formatNumber(n, lang);
+  return new Intl.NumberFormat(locale(lang), { notation: "compact", maximumSignificantDigits: 3 }).format(n);
+}
+
 export function formatPercent(p: number | null, lang: Lang, digits = 0): string {
   if (p === null || !Number.isFinite(p)) return "—";
   return new Intl.NumberFormat(locale(lang), { style: "percent", maximumFractionDigits: digits, minimumFractionDigits: digits }).format(p);

@@ -14,6 +14,10 @@ test("unified forecast switches between 7-day and 30-day vertical column views w
     name: "forecast.apkg", mimeType: "application/octet-stream", buffer: Buffer.from(await writeAnkiPackage(pkg)),
   });
   const { upcoming, overdue } = await page.evaluate(() => window.__wenguDb!.stats({ days: 31 }));
+  // Today is the home page's number: every queue after the daily limits.
+  const queue = await page.evaluate(async () => (await window.__wenguDb!.deckTree())
+    .reduce((n, d) => n + d.counts.new + d.counts.learning + d.counts.review, 0));
+  expect(queue).not.toBe(upcoming[0]);
   expect(overdue).toBeGreaterThan(0);
   const week = upcoming.slice(1, 8);
   const month = upcoming.slice(1, 31);
@@ -23,7 +27,7 @@ test("unified forecast switches between 7-day and 30-day vertical column views w
   await page.locator('.primary-nav a[href="#/stats"]').click();
 
   const region = page.getByRole("region", { name: "Review forecast" });
-  await expect(region.getByTestId("forecast-today")).toHaveText(`${upcoming[0]} cards`);
+  await expect(region.getByTestId("forecast-today")).toHaveText(`${queue.toLocaleString("en")} cards`);
   await expect(region.getByTestId("forecast-overdue")).toContainText(`${overdue} overdue`);
   await expect(region.getByTestId("forecast-total")).toHaveText(`${sum(week)} cards`);
   await expect(region.locator(".forecast-col-val")).toHaveText(week.map(String));

@@ -1,26 +1,24 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { BrowseQuery, BrowseRow, DeckNode, Id, ItemFilter } from "@wengu/core";
+import type { BrowseCounts, BrowseQuery, BrowseRow, DeckNode, Id } from "@wengu/core";
 
 import { currentPage, makeTarget, navigate, useApp } from "../lib/app.tsx";
 import { formatNumber, noteSummary } from "../lib/format.ts";
 import { useLang, useT, type MessageKey } from "../lib/i18n.ts";
-import { deckOptions, Select } from "../ui/Select.tsx";
+import { Dialog } from "../ui/Dialog.tsx";
+import { Select } from "../ui/Select.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { PageHead } from "../ui/PageHead.tsx";
 import { VirtualList, type VirtualListHandle } from "../ui/VirtualList.tsx";
+import { BrowseFilters, LEECH_TAG, type FilterChoice } from "./BrowseFilters.tsx";
+import { visibleRoots } from "./Decks.tsx";
 import { flattenDecks, NoteEditor } from "./Editor.tsx";
 
 const PAGE = 200;
-const ROW_H = 84;
-const STATES: ItemFilter[] = ["new", "learning", "review", "due", "suspended", "buried", "flagged"];
+const ROW_H = 64;
+const SORTS = ["created", "modified", "sortField"] as const;
 
-interface Filters {
+interface Filters extends FilterChoice {
   text: string;
-  deckId: Id | null;
-  tag: string;
-  state: ItemFilter | "";
-  noteTypeId: Id | null;
-  sort: "created" | "modified" | "sortField";
+  sort: (typeof SORTS)[number];
 }
 
 interface BrowseSnapshot {
@@ -30,7 +28,14 @@ interface BrowseSnapshot {
   active: number;
   focus: "search" | "list";
   caret?: [number, number];
-  expanded: boolean;
+}
+
+/** One state per row, in words: a note is suspended only when all its cards are, otherwise its most urgent card wins. */
+function rowState(r: BrowseRow): "suspended" | "learning" | "review" | "new" | null {
+  if (r.suspended) return "suspended";
+  if (r.states.includes("learning") || r.states.includes("relearning")) return "learning";
+  if (r.states.includes("review")) return "review";
+  return r.states.includes("new") ? "new" : null;
 }
 
 export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | null }) {
@@ -41,12 +46,16 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
   const [saved] = useState(() => entry.browse as BrowseSnapshot | undefined);
   const [filters, setFilters] = useState<Filters>(saved?.filters ?? { text: "", deckId: props.initialDeckId, tag: "", state: "", noteTypeId: null, sort: "created" });
   const [text, setText] = useState(filters.text);
-  const [expanded, setExpanded] = useState(saved?.expanded ?? false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [total, setTotal] = useState<number | null>(null);
+  const [counts, setCounts] = useState<BrowseCounts | null>(null);
+  /** The first page of the current query failed: "timeout" when the worker stopped a slow query. */
+  const [failure, setFailure] = useState<"timeout" | "error" | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [pages, setPages] = useState<Map<number, BrowseRow[]>>(new Map());
   const [selected, setSelected] = useState<Id | null>(props.initialNoteId ?? saved?.selected ?? null);
   const [activeIndex, setActiveIndex] = useState(saved?.active ?? -1);
-  const [decks, setDecks] = useState<DeckNode[]>([]);
+  const [tree, setTree] = useState<DeckNode[]>([]);
   const [tags, setTags] = useState<string[]>([]);
   const loading = useRef(new Set<number>());
   const generation = useRef(0);
@@ -54,9 +63,10 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    void db.deckTree().then((tree) => setDecks(flattenDecks(tree)));
+    void db.deckTree().then((d) => setTree(visibleRoots(d)));
     void db.listTags().then(setTags);
   }, [db, version]);
+  const decks = useMemo(() => flattenDecks(tree), [tree]);
 
   const focus = useRef(saved?.focus ?? "search");
   const caret = useRef(saved?.caret);
@@ -81,8 +91,7 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
     const input = searchRef.current;
     const remember = () => {
       const scroll = el?.scrollTop ?? saved?.scroll ?? 0;
-      entry.browse = { filters: { ...filters, text }, selected, active: activeIndex, scroll, expanded,
-        focus: focus.current, caret: caret.current };
+      entry.browse = { filters: { ...filters, text }, selected, active: activeIndex, scroll, focus: focus.current, caret: caret.current };
     };
     const rememberSearch = () => {
       focus.current = "search";
@@ -101,13 +110,12 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
       input?.removeEventListener("blur", rememberSearch);
       input?.removeEventListener("select", rememberSearch);
     };
-  }, [entry, filters, text, selected, activeIndex, total, saved, expanded]);
+  }, [entry, filters, text, selected, activeIndex, total, saved]);
 
   const openRow = (id: Id, index: number) => {
     focus.current = "list";
     if (matchMedia("(max-width: 860px)").matches) {
-      entry.browse = { filters: { ...filters, text }, selected: null, active: index,
-        scroll: list.current?.element()?.scrollTop ?? 0, focus: "list", expanded };
+      entry.browse = { filters: { ...filters, text }, selected: null, active: index, scroll: list.current?.element()?.scrollTop ?? 0, focus: "list" };
       navigate({ name: "browse", deckId: props.initialDeckId, noteId: id });
       return;
     }
@@ -120,15 +128,14 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
     const narrow = matchMedia("(max-width: 860px)");
     const sync = () => {
       if (narrow.matches && selected !== null && props.initialNoteId === null) {
-        entry.browse = { filters: { ...filters, text }, selected: null, active: activeIndex,
-          scroll: list.current?.element()?.scrollTop ?? 0, focus: "list", expanded };
+        entry.browse = { filters: { ...filters, text }, selected: null, active: activeIndex, scroll: list.current?.element()?.scrollTop ?? 0, focus: "list" };
         navigate({ name: "browse", deckId: props.initialDeckId, noteId: selected });
       }
     };
     sync();
     narrow.addEventListener("change", sync);
     return () => narrow.removeEventListener("change", sync);
-  }, [selected, props.initialNoteId, props.initialDeckId, filters, text, activeIndex, expanded, entry]);
+  }, [selected, props.initialNoteId, props.initialDeckId, filters, text, activeIndex, entry]);
 
   // Debounced text search.
   useEffect(() => {
@@ -164,6 +171,9 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
         }
         setTotal(r.total);
         setPages((m) => new Map(m).set(page, r.rows));
+        if (page === 0) setFailure(null);
+      } catch (e) {
+        if (gen === generation.current && page === 0) setFailure(e instanceof Error && e.name === "QueryTimeout" ? "timeout" : "error");
       } finally {
         if (gen === generation.current) loading.current.delete(page);
       }
@@ -184,7 +194,16 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
     setPages(new Map());
     void fetchPage(0, gen);
     return () => { generation.current++; };
-  }, [fetchPage, version]);
+  }, [fetchPage, version, attempt]);
+
+  // Filter counts after the first page (the worker answers in order), and again whenever the collection changes.
+  const listReady = total !== null;
+  useEffect(() => {
+    if (!listReady) return;
+    let live = true;
+    db.browseCounts().then((c) => { if (live) setCounts(c); }, () => {});
+    return () => { live = false; };
+  }, [db, version, listReady]);
 
   const onRange = useCallback(
     (start: number, end: number) => {
@@ -197,6 +216,7 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
 
   const rowAt = (i: number): BrowseRow | undefined => pages.get(Math.floor(i / PAGE))?.[i % PAGE];
   const deckName = useMemo(() => new Map(decks.map((d) => [d.id, d.name])), [decks]);
+  const manyTypes = noteTypes.length > 1;
 
   const select = (i: number) => {
     if (total === null || i < 0 || i >= total) return;
@@ -224,56 +244,59 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
   }, [filters.deckId]);
   const hasFilters = filters.deckId !== null || filters.tag || filters.state || filters.noteTypeId !== null || filters.text;
 
+  // What the list shows, in words: "日语 / N2 词汇 · 新卡".
+  const scope = [
+    filters.deckId !== null && (deckName.get(filters.deckId) ?? "").split("::").join(" / "),
+    filters.state && t(`browse.state.${filters.state}` as MessageKey),
+    filters.tag && (filters.tag === LEECH_TAG ? t("browse.leech") : `#${filters.tag}`),
+    filters.noteTypeId !== null && noteTypes.find((nt) => nt.id === filters.noteTypeId)?.name,
+  ].filter(Boolean).join(" · ") || t("browse.allNotes");
+
+  const choose = (patch: Partial<FilterChoice>) => setFilters((f) => ({ ...f, ...patch }));
+  const filterList = (onChange: (patch: Partial<FilterChoice>) => void) => (
+    <BrowseFilters tree={tree} counts={counts} tags={tags} choice={filters} onChange={onChange} />
+  );
+
   return (
     <div className={`page page-browse ${selected !== null ? "has-selection" : ""}`}>
-      <PageHead title={t("nav.browse")} className="browse-page-head" />
+      <aside className="browse-side" aria-label={t("browse.filters")} data-testid="browse-filters">
+        <h1 className="page-title browse-side-title">{t("nav.browse")}</h1>
+        {filterList(choose)}
+      </aside>
       <div className="browse-list-pane" aria-busy={text !== filters.text || !pages.has(0)}>
         <header className="browse-head">
-          <div className="search">
-            <Icon name="browse" />
-            <input
-              ref={searchRef}
-              type="search"
-              className="search-input"
-              placeholder={t("browse.search")}
-              aria-label={t("browse.search")}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowDown") {
-                  e.preventDefault();
-                  list.current?.element()?.focus();
-                  select(Math.max(0, activeIndex));
-                }
-              }}
-              aria-keyshortcuts="/"
-              data-testid="browse-search"
-            />
-            <kbd aria-hidden="true">/</kbd>
-          </div>
-          <button className="btn btn-ghost filter-toggle" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
-            <Icon name="filter" />{t("browse.openFilters")}
-          </button>
-          <div className={`filters ${expanded ? "expanded" : ""}`} role="group" aria-label={t("browse.filters")}>
-            <Select size="sm" label={t("browse.deck")} data-testid="filter-deck" value={filters.deckId ?? 0}
-              options={[{ value: 0, label: t("browse.anyDeck") }, ...deckOptions(decks)]}
-              onChange={(v) => setFilters((f) => ({ ...f, deckId: v || null }))} />
-            <Select size="sm" label={t("browse.state")} data-testid="filter-state" value={filters.state}
-              options={[{ value: "" as ItemFilter | "", label: t("browse.anyState") }, ...STATES.map((s) => ({ value: s, label: t(`browse.state.${s}` as MessageKey) }))]}
-              onChange={(v) => setFilters((f) => ({ ...f, state: v }))} />
-            <Select size="sm" label={t("browse.noteType")} data-testid="filter-notetype" value={filters.noteTypeId ?? 0}
-              options={[{ value: 0, label: t("browse.anyNoteType") }, ...noteTypes.map((n) => ({ value: n.id, label: n.name }))]}
-              onChange={(v) => setFilters((f) => ({ ...f, noteTypeId: v || null }))} />
-            <Select size="sm" label={t("browse.tag")} data-testid="filter-tag" value={filters.tag}
-              options={[{ value: "", label: t("browse.anyTag") }, ...tags.map((tg) => ({ value: tg, label: tg }))]}
-              onChange={(v) => setFilters((f) => ({ ...f, tag: v }))} />
-            <Select size="sm" label={t("browse.sort")} data-testid="filter-sort" value={filters.sort}
-              options={(["created", "modified", "sortField"] as const).map((s) => ({ value: s, label: t(`browse.sort.${s}`) }))}
-              onChange={(v) => setFilters((f) => ({ ...f, sort: v }))} />
+          <h1 className="page-title browse-head-title">{t("nav.browse")}</h1>
+          <div className="browse-search">
+            <div className="search">
+              <Icon name="browse" />
+              <input
+                ref={searchRef}
+                type="search"
+                className="search-input"
+                placeholder={t("browse.search")}
+                aria-label={t("browse.search")}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    list.current?.element()?.focus();
+                    select(Math.max(0, activeIndex));
+                  }
+                }}
+                aria-keyshortcuts="/"
+                data-testid="browse-search"
+              />
+              <kbd aria-hidden="true">/</kbd>
+            </div>
+            <button type="button" className="btn btn-ghost filter-toggle" aria-haspopup="dialog" onClick={() => setFiltersOpen(true)} data-testid="filter-toggle">
+              <Icon name="filter" />{t("browse.openFilters")}
+            </button>
           </div>
           <div className="browse-meta">
-            <span className="muted small" data-testid="browse-count" data-total={total ?? ""}>
-              {total === null ? t("common.loading") : t("browse.count", { n: formatNumber(total, lang) })}
+            <span className="browse-scope" title={scope}>{scope}</span>
+            <span className="browse-count" data-testid="browse-count" data-total={total ?? ""}>
+              {failure ? "" : total === null ? t("common.loading") : t("browse.count", { n: formatNumber(total, lang) })}
             </span>
             <span className="spacer" />
             {hasFilters && (
@@ -288,9 +311,22 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
                 {t("browse.clear")}
               </button>
             )}
+            <Select className="btn btn-quiet btn-small browse-sort" label={t("browse.sort")} data-testid="filter-sort" value={filters.sort}
+              options={SORTS.map((s) => ({ value: s, label: t(`browse.sort.${s}`) }))}
+              onChange={(v) => setFilters((f) => ({ ...f, sort: v }))}>
+              {t("browse.sortBy", { by: t(`browse.sort.${filters.sort}`) })}
+              <Icon name="chevronDown" size={14} />
+            </Select>
           </div>
         </header>
-        {total === 0 ? (
+        {failure ? (
+          <div className="browse-error" role="alert" data-testid="browse-error">
+            <p>{t(failure === "timeout" ? "browse.timeout" : "browse.loadError")}</p>
+            <button type="button" className="btn btn-ghost btn-small" onClick={() => { setFailure(null); setAttempt((a) => a + 1); }}>
+              {t("common.retry")}
+            </button>
+          </div>
+        ) : total === 0 ? (
           <p className="empty-line">{hasFilters ? t("browse.empty") : t("browse.emptyCollection")}</p>
         ) : (
           <VirtualList
@@ -321,6 +357,7 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
               if (!r) return <div className="brow brow-skeleton" />;
               const isSel = r.id === selected;
               const summary = noteSummary(r.sortField);
+              const state = rowState(r);
               return (
                 <div
                   id={`row-${i}`}
@@ -334,19 +371,17 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
                   <span className="brow-sub">
                     <span className="brow-deck">{(deckName.get(r.deckIds[0] ?? -1) ?? "").split("::").pop()}</span>
                     {drafts.notes.has(r.id) && <span className="unsaved">{t("editor.unsaved")}</span>}
-                    <span className="brow-nt">{r.noteTypeName}</span>
+                    {manyTypes && <span className="brow-nt">{r.noteTypeName}</span>}
                     {r.tags.slice(0, 3).map((tg) => (
-                      <span key={tg} className="brow-tag">
-                        #{tg}
-                      </span>
+                      <span key={tg} className="brow-tag">#{tg}</span>
                     ))}
                   </span>
-                  <span className="brow-states">
-                    {r.suspended && <span className="badge badge-muted">{t("status.suspended")}</span>}
-                    {r.states.map((s) => (
-                      <span key={s} className={`state-dot state-${s}`} title={t(`state.${s}` as MessageKey)} />
-                    ))}
-                  </span>
+                  {state && (
+                    <span className="brow-state" data-queue={state === "suspended" ? undefined : state}>
+                      {state === "suspended" ? <Icon name="pause" size={13} /> : <i className="state-dot" />}
+                      {t(state === "suspended" ? "status.suspended" : `browse.state.${state}`)}
+                    </span>
+                  )}
                 </div>
               );
             }}
@@ -355,9 +390,7 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
       </div>
       <div className="browse-detail">
         {selected !== null ? (
-          <>
-            <NoteEditor key={selected} noteId={selected} full onDeleted={() => setSelected(null)} />
-          </>
+          <NoteEditor key={selected} noteId={selected} full onDeleted={() => setSelected(null)} />
         ) : (
           <div className="empty-detail">
             <Icon name="notes" size={36} />
@@ -366,6 +399,10 @@ export function Browse(props: { initialDeckId: Id | null; initialNoteId: Id | nu
           </div>
         )}
       </div>
+      <Dialog open={filtersOpen} title={t("browse.filters")} onClose={() => setFiltersOpen(false)} width="sm" className="browse-filters-dialog">
+        {filtersOpen && filterList((patch) => { choose(patch); setFiltersOpen(false); })}
+      </Dialog>
     </div>
   );
 }
+

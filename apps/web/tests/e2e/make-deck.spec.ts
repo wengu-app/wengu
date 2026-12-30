@@ -230,13 +230,18 @@ test("home shows only today’s queues and decks, with history and forecast in s
   await expect(page.getByTestId("stats-today-reviews")).toHaveText("1");
   await expect(history).not.toContainText("今天 · 1 次复习");
   await expect(history).toContainText("近 3 个月");
-  await expect(history.locator(".heatmap i")).toHaveCount(91);
+  // 91 days in calendar weeks: rows are Monday to Sunday, padding fills the first and last week.
+  await expect(history.locator(".heatmap i:not(.is-pad)")).toHaveCount(91);
+  const firstRow = await history.locator(".heatmap i").evaluateAll((cells) => cells.findIndex((c) => !c.classList.contains("is-pad")));
+  const firstDay = await page.evaluate(async () => (await window.__wenguDb!.stats({ historyDays: 91 })).history[0]!.dayStartMs);
+  expect(firstRow).toBe((new Date(firstDay).getDay() + 6) % 7);
+  await expect(history.locator(".heatmap-weekdays span").first()).toHaveText("一");
   await expect(history.locator(".is-today")).toHaveAttribute("data-level", "4");
   const day = history.getByRole("slider");
   await day.press("Home");
   await expect(day).toHaveAttribute("aria-valuetext", /0 次复习/);
   await day.press("ArrowRight");
-  await expect(day).toHaveAttribute("aria-valuenow", "7");
+  await expect(day).toHaveAttribute("aria-valuenow", String(firstRow + 7));
   await expect(history).not.toContainText("新学 1 张");
   await day.press("End");
   await expect(day).toHaveAttribute("aria-valuetext", /今天 · 1 次复习/);

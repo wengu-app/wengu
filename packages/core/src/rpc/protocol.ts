@@ -28,6 +28,7 @@ export const API_METHODS = [
   "unbury",
   "setFlag",
   "search",
+  "browseCounts",
   "listWeakNotes",
   "getKnowledgePoint",
   "renderItem",
